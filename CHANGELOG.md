@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## Unreleased
+- Heavy NPC hits in a partner's world now stagger or ragdoll your character on
+  your own screen (with a short cooldown to prevent stun-lock), and stand-in
+  ragdolls from NPC hits are relayed as well.
+
 ## 0.9.0-beta.8.8 (beta, 1 Dec 2026) - protocol 14
 - Story missions sync better: Companion play (a guest playing one of the mission's
   companions on the host's screen, new in beta.8.6) is now OFF unless you switch it
