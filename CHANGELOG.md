@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## Unreleased
+- Guests now get a once-per-mission message (and a note in README-PLAYERS.txt)
+  explaining that objective waypoints inside a running mission stay on the
+  host's map only.
+
 ## 0.9.0-beta.8.8 (beta, 1 Dec 2026) - protocol 14
 - Story missions sync better: Companion play (a guest playing one of the mission's
   companions on the host's screen, new in beta.8.6) is now OFF unless you switch it
