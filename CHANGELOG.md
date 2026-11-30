@@ -3,6 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## Unreleased
+- Co-op menu (F10 twice): guard row labels, actions and drawing against
+  exceptions (closing cleanly instead of locking controls) and log row count,
+  errors and active filter each time the menu opens.
+
 ## 0.9.0-beta.8.8 (beta, 1 Dec 2026) - protocol 14
 - Story missions sync better: Companion play (a guest playing one of the mission's
   companions on the host's screen, new in beta.8.6) is now OFF unless you switch it
