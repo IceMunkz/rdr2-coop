@@ -138,7 +138,9 @@ namespace RDR2Coop.Net
         Pause = 28,
         // Community build (40 and up, clear of upstream's numbers). Wilderness campfires placed by a player
         // (src/Net/Campfire.cs, src/Mod/Campfires.cs). Erekle2909's fork first sent them on 27, which upstream uses for slow motion.
-        Campfire = 53 }
+        Campfire = 53,
+        // A player put a pelt, carcass, or NPC onto a partner's stand-in horse (#15, src/Mod/HorseStow.cs); Erekle2909's fork sent it on 27.
+        HorseStow = 54 }
 
     public struct NoticeMsg
     {
