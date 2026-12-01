@@ -261,7 +261,8 @@ namespace RDR2Coop.Net
         {
             whole = default(WorldSnapshot);
             if (part.PartCount == 0 || part.Part >= part.PartCount) return false;
-            if (_lastDone.TryGetValue(from, out var done) && part.Seq <= done) return false;
+            if (_lastDone.TryGetValue(from, out var done) && Interpolator.Restarted(part.Seq, done)) Forget(from);   // the sender counts again from 1
+            else if (part.Seq <= done && _lastDone.ContainsKey(from)) return false;
             if (!_bySender.TryGetValue(from, out var p) || part.Seq > p.Seq)
                 _bySender[from] = p = new Pending { Seq = part.Seq, Parts = new WorldSnapshot[part.PartCount] };
             else if (part.Seq < p.Seq || p.Parts.Length != part.PartCount) return false;

@@ -58,6 +58,7 @@ namespace RDR2Coop.Mod
             CoopScript.Trace("owned: stealth");
             if (MissionProbe.StoryMission) WatchForGuests(followers.Values, now);
             CoopScript.Trace("owned: scan");
+            if (followers.Count == 0) _lookFollowers = "";   // nobody shows our area now: whoever comes (back) gets every look again
             if (followers.Count == 0 || (!_forceNext && now - _lastSendMs < _intervalMs)) return;
             _forceNext = false;
             _lastSendMs = now;
@@ -149,7 +150,7 @@ namespace RDR2Coop.Mod
             }
             CoopScript.Trace("owned: send");
             link.SendWorld(new WorldSnapshot { Seq = ++_seq, Entities = list, Vehicles = vehicles, Trains = trains });
-            SendLooks(link, picked, list, followers.Count, now);
+            SendLooks(link, picked, list, string.Join(",", followers.Keys.OrderBy(k => k)), now);
             SendNames(link, picked, list, now);
         }
 
@@ -246,14 +247,22 @@ namespace RDR2Coop.Mod
 
         // Full looks (clothes, hats, faces, a horse's saddle and tack): too big for
         // every snapshot, so each NPC's once, then again only if it changed (one
-        // re-check per second, round the list). All again when a player joins.
+        // re-check per second, round the list). All again when the followers change.
+        // Keyed by who follows, not how many: a follower who left and came back (an area owner switch, a pause, a
+        // reconnect) had dropped every look with its copies, and the count alone (1, then 0 with no send, then 1)
+        // never noticed: their NPCs stayed in random clothes and the horses without their tack. enRage's names too.
         readonly Dictionary<ushort, uint> _lookSent = new Dictionary<ushort, uint>();
-        int _lookFollowers = -1, _lookCheck;
+        string _lookFollowers = "";
+        int _lookCheck;
         long _lastLookCheckMs;
 
-        void SendLooks(ServerLink link, List<int> handles, List<EntityState> states, int followers, long now)
+        void SendLooks(ServerLink link, List<int> handles, List<EntityState> states, string followers, long now)
         {
-            if (followers != _lookFollowers || _lookSent.Count > 400) { _lookSent.Clear(); _lookFollowers = followers; }
+            if (followers != _lookFollowers || _lookSent.Count > 400)
+            {
+                if (followers != _lookFollowers) CoopScript.Log($"owned area: followers now {followers}: every NPC's look and name goes out again");
+                _lookSent.Clear(); _lookFollowers = followers; _namesSent = ""; _lastNamesMs = 0;
+            }
             int recheck = now - _lastLookCheckMs > 1000 && states.Count > 0 ? _lookCheck++ % states.Count : -1;
             if (recheck >= 0) _lastLookCheckMs = now;
             for (int i = 0; i < states.Count && i < handles.Count; i++)
