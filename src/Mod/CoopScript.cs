@@ -115,6 +115,7 @@ namespace RDR2Coop.Mod
         readonly DoorSync _doors = new DoorSync();
         readonly Campfires _campfires = new Campfires();
         readonly HorseStow _horseStow = new HorseStow();
+        readonly TackleSync _tackle = new TackleSync();
         long _lastMountCheck, _lastMountSent;
         uint _mountSig;
         Vector3 _travelTo;
@@ -443,6 +444,14 @@ namespace RDR2Coop.Mod
                     if (gid != 0 && _bubbleMirrors.TryGetValue(from, out var bm)) bm.Unbind(gid);
                     return;
                 }
+                if (a.Kind == ActionKind.Tackle && a.EntityId == 0)
+                {
+                    if (_remotes.TryGetValue(from, out var tr) && tr.Puppet != null)
+                        _tackle.OnPartnerTackle(from, _link, tr.Puppet, PLAYER.PLAYER_PED_ID(),
+                            _down.IsDown || Activities.Busy || MissionProbe.InMissionScene || Cutscenes.Playing,
+                            _clock.ElapsedMilliseconds);
+                    return;
+                }
                 if (_remotes.TryGetValue(from, out var r) && r.HasLast && (_bubbleMode ? _linked.Contains(from) : _owner == _link.MyId && r.Last.Following == _link.MyId))
                     _owned.ApplyAction(a, r.Puppet);
             };
@@ -493,6 +502,7 @@ namespace RDR2Coop.Mod
             _explosions.Clear();
             _campfires.Clear();
             _horseStow.Clear();
+            _tackle.Clear();
             _law.Clear();
             Melee.Clear();   // our melee defence back to full
             _doors.Clear();
@@ -605,6 +615,7 @@ namespace RDR2Coop.Mod
             _gamePoker.OnRoster(ids);
             _campfires.OnRoster(ids);
             _horseStow.OnRoster(ids);
+            _tackle.OnRoster(ids);
             string who = string.Join(", ", _link.Roster.Select(e => e.Name + (e.Role == PlayerRole.Host ? " (host)" : "")));
             Say("Co-op: " + who);
             Log("roster: " + who);
@@ -978,6 +989,7 @@ namespace RDR2Coop.Mod
             _explosions.Tick(_link, me, owner, puppets, id => _remotes.TryGetValue(id, out var x) && x.HasLast ? x.Last : (PlayerState?)null, now);
             _campfires.Tick(_link, me, id => _remotes.TryGetValue(id, out var x) && x.HasLast ? x.Last : (PlayerState?)null, now);
             _horseStow.Tick(_link, puppets, now);
+            _tackle.Tick(_link, me.Handle, puppets, now);
 
             PlayerState? hostState = _remotes.TryGetValue(_link.HostId, out var hr) && hr.HasLast ? hr.Last : (PlayerState?)null;
             Trace("tick: party");
@@ -1347,6 +1359,7 @@ namespace RDR2Coop.Mod
             _explosions.Clear();   // nobody stays fire- and explosion-proof
             _campfires.Clear();
             _horseStow.Clear();
+            _tackle.Clear();
             Melee.Clear();         // nor with their melee defence lowered
             _assist?.Clear();
             _missionBlock.Restore();   // a guest's own missions back before the mod goes

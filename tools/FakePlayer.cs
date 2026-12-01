@@ -318,6 +318,10 @@ static class FakePlayer
             snapshots++;
             foreach (var pk in Protocol.World(w)) Record(recorder, t, pk);
         };
+        link.ActionReceived += (from, a) =>
+        {
+            Console.WriteLine($"{DateTime.Now:HH:mm:ss} action from player {from}: {a.Kind} entity={a.EntityId}");
+        };
         link.PartyReceived += (from, m) =>
         {
             Console.WriteLine($"{DateTime.Now:HH:mm:ss} party from player {from}: {m.Kind}");
@@ -380,6 +384,7 @@ static class FakePlayer
         string tableSent = null, lastTable = ""; long tableSentMs = 0;
         int carryLoad = -1;
         long stowStart = -1; int stowStage = 0; uint stowSeq = 0;
+        long lastTackleSent = -1;
         long pausedAt = -1, lastPauseEnd = -30000;
         bool justResumed = false;
 
@@ -745,6 +750,20 @@ static class FakePlayer
                             uint deer = ToolUtil.Joaat("a_c_deer_01");
                             link.SendNotice(other, NoticeKind.HorseStow, HorseStowMsg.Write(++stowSeq, deer, HorseStowKind.Dead));
                             Console.WriteLine($"{DateTime.Now:HH:mm:ss} stow: put deer carcass ({deer:X8}) on player {other}'s horse");
+                        }
+                    }
+                    else if (mode == "tackle" && otherState != null)
+                    {
+                        var o = otherState.Value.Position;
+                        s.Position = new Vec3(o.X + 2.5f, o.Y, o.Z);
+                        s.Velocity = new Vec3(0, 0, 0);
+                        s.Heading = 90f;
+                        if (lastTackleSent < 0) lastTackleSent = now;
+                        if (lastTackleSent > 0 && now - lastTackleSent >= 6000)
+                        {
+                            lastTackleSent = 0;   // once, so the player can break free and tackle back
+                            link.SendAction(other, ActionKind.Tackle, 0);
+                            Console.WriteLine($"{DateTime.Now:HH:mm:ss} tackle: sent ActionKind.Tackle to player {other}");
                         }
                     }
                 }
