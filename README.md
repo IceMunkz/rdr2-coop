@@ -6,9 +6,11 @@
 > The original project's README follows the community section.
 
 ## Install (one program, one question)
-1. Download **`RDR2-Coop-Community-Fixes-<version>.zip`** from this fork's
-   [Releases](https://github.com/IceMunkz/rdr2-coop/releases) and unpack it (right-click > Extract All).
-2. Double-click **`RDR2-Coop-Setup.exe`** and click Yes for administrator rights. If Windows says
+1. Download **`RDR2-Coop-Community-Fixes-<version>-Installer.exe`** from this fork's
+   [Releases](https://github.com/IceMunkz/rdr2-coop/releases): one file, nothing to unpack. It carries that release's
+   zip byte for byte, checks it, and runs the setup inside it ([`tools/community-install/Installer`](tools/community-install/Installer)).
+   (Or download the `.zip`, unpack it and run `RDR2-Coop-Setup.exe` from it.)
+2. Double-click it and click Yes for administrator rights. If Windows says
    "Windows protected your PC": *More info*, then *Run anyway* (it's unsigned; the source is in
    [`tools/community-install/Setup`](tools/community-install/Setup)).
 3. Say whether you **host** or **join**. A host then picks **Tailscale** (their IP stays private, and each friend
