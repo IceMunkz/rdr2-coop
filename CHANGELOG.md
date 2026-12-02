@@ -19,6 +19,9 @@ the server's relay.py together with the mod.
   look is also checked while you stand beside it on foot, not only while riding).
 - Clarified in RDR2Coop.ini and README-PLAYERS.txt that setting AppearAs= skips
   outfit copying (outfits only match your own character model).
+- Partners blown over by an explosion now ragdoll on your screen (ragdolls are
+  no longer skipped when the blast throws them past 3 m or mid-move, and the
+  stand-in takes their launch velocity).
 
 ## 0.9.0-beta.8.8 (beta, 1 Dec 2026) - protocol 14
 - Story missions sync better: Companion play (a guest playing one of the mission's
