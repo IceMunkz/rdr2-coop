@@ -4,7 +4,8 @@
 // other threads. The one exception: while the tick is stalled (pause menu,
 // alt-tab, loading screen: ScriptHookRDR2DotNet doesn't tick then) the
 // receiver thread sends the keepalive Hello itself, so the server never times
-// a living game out, and it drops the packets that would be stale anyway.
+// a living game out, and it drops the packets that would be stale anyway; it
+// also sends the group pause notice the tick left ready (StallNotice).
 // That thread may only touch sockets, Protocol bytes, Environment.TickCount
 // and this class's locked fields: never natives, Game.*, Say, events or Drop
 // (a native from a foreign thread deadlocks or aborts the script).
@@ -108,6 +109,33 @@ namespace RDR2Coop.Net
         }
 
         bool Stalled => unchecked(Environment.TickCount - _lastPollTick) > StallMs;
+
+        // Group pause (src/Net/PauseBook.cs): a notice the receiver sends for us while the tick is stopped (the pause
+        // menu, the map, alt-tab or a loading screen: the tick can't say so itself), every 2 s from 1.5 s in. The tick
+        // sets it (null: say nothing) and, once back, hears from TakeStallSaid that it was said, to send the resume.
+        public volatile byte[] StallNotice;
+        public const int StallNoticeMs = 1500;
+        volatile bool _stallSaid;
+        int _stallSaidTick;
+
+        internal static bool StallNoticeDue(int sincePoll, bool said, int sinceSaid) =>
+            sincePoll > StallNoticeMs && (!said || sinceSaid >= PauseBook.AgainMs);
+
+        public bool TakeStallSaid()
+        {
+            if (!_stallSaid) return false;
+            _stallSaid = false;
+            return true;
+        }
+
+        void SayStall()
+        {
+            var notice = StallNotice;
+            if (notice == null || !StallNoticeDue(unchecked(Environment.TickCount - _lastPollTick), _stallSaid, unchecked(Environment.TickCount - _stallSaidTick))) return;
+            _stallSaidTick = Environment.TickCount;
+            _stallSaid = true;
+            Send(notice);
+        }
 
         // What the receiver keeps while the tick is stalled: positions, snapshots and
         // challenges are stale by the time the game is back (and a minute of them is
@@ -264,7 +292,7 @@ namespace RDR2Coop.Net
                 catch (SocketException) { }   // the 1 s receive timeout, or a reset we couldn't switch off
                 catch (ObjectDisposedException) { return; }
                 // The game isn't ticking: keep our seat on the server from here (sockets only).
-                if (State == LinkState.Connected && Stalled) HelloIfDue(HelloEveryMs);
+                if (State == LinkState.Connected && Stalled) { HelloIfDue(HelloEveryMs); SayStall(); }
             }
         }
 

@@ -167,6 +167,7 @@ static class NetTests
         Run("migration: grant to the nearest follower only when the owner stands back, cooldown, lapse, drop", MigrationRules);
         Run("companion: guests by id take companions by handle, the same on every game", CompanionAssign);
         Run("talk gestures: the marker round trips, only on idle living NPCs, older reads ignore it", TalkGestureRules);
+        Run("group pause: notices, silence, loads, leaving, the limit, play on, our own pause and hold", GroupPauseRules);
         // The same server tests against relay.py and the server built into the mod.
         foreach (bool builtIn in new[] { false, true })
             using (var server = RelayServer.Start(builtIn))
@@ -2358,6 +2359,132 @@ static class NetTests
         }
         for (int i = 0; i < 100; i++) { int g = TalkGestures.GapMs(rng); Check(g >= 2200 && g < 4200, "the gap between gestures"); }
         Check(TalkGestures.Clips.Distinct().Count() == TalkGestures.Clips.Length && TalkGestures.Clips.All(c => c.Length > 0 && c == c.ToLowerInvariant()), "clip names");
+    }
+
+    static void GroupPauseRules()
+    {
+        // The wire: a new kind, its text as sent; older builds read it as a kind they don't know.
+        var bytes = Protocol.NoticePacket(new NoticeMsg { Kind = NoticeKind.GroupPause, Text = PauseBook.Pause }, Protocol.Broadcast);
+        var n = Protocol.Read(bytes, bytes.Length);
+        Check(n != null && (byte)n.Notice.Kind == 41 && n.Notice.Text == "pause", "notice kind 41 round trips");
+
+        PauseBook.Partner P(byte id, long heard, bool quiet = false) => new PauseBook.Partner(id, heard, quiet);
+        var b = new PauseBook();
+        long t = 100000;
+        b.Tick(new[] { P(2, t), P(3, t) }, t);
+        Check(!b.Frozen && b.TakeNotes().Count == 0, "nobody paused: play");
+
+        // Said pause: held at once; said again it lasts; not said again it ends.
+        b.OnNotice(2, "pause", t);
+        b.Tick(new[] { P(2, t), P(3, t) }, t);
+        Check(b.Frozen && b.Holds(2) && !b.Holds(3) && b.Pausers.SequenceEqual(new byte[] { 2 }), "a pause holds us");
+        var notes = b.TakeNotes();
+        Check(notes.Count == 1 && notes[0].id == 2 && notes[0].note == PauseNote.Paused, "told once");
+        for (int i = 1; i <= 5; i++) { b.OnNotice(2, "pause", t + i * PauseBook.AgainMs); b.Tick(new[] { P(2, t + i * PauseBook.AgainMs), P(3, t + i * PauseBook.AgainMs) }, t + i * PauseBook.AgainMs); }
+        Check(b.Frozen && b.TakeNotes().Count == 0, "said again every 2 s: still held, nothing new to tell");
+        long last = t + 5 * PauseBook.AgainMs;
+        b.Tick(new[] { P(2, last + PauseBook.ExpireMs), P(3, last + PauseBook.ExpireMs) }, last + PauseBook.ExpireMs);
+        Check(b.Frozen, "still held right at the expiry");
+        b.Tick(new[] { P(2, last + PauseBook.ExpireMs + 1), P(3, last + PauseBook.ExpireMs + 1) }, last + PauseBook.ExpireMs + 1);
+        notes = b.TakeNotes();
+        Check(!b.Frozen && notes.Count == 1 && notes[0].note == PauseNote.Back, "never said again (a lost resume, a dead game): over after 6 s");
+
+        // Resume ends it at once.
+        t += 100000;
+        b.OnNotice(3, "PAUSE now", t);   // case and later words don't matter
+        b.Tick(new[] { P(2, t), P(3, t) }, t);
+        Check(b.Holds(3), "first word counts, any case");
+        b.OnNotice(3, "resume", t + 10);
+        b.Tick(new[] { P(2, t + 10), P(3, t + 10) }, t + 10);
+        Check(!b.Frozen && b.TakeNotes().Last().note == PauseNote.Back, "resume: play at once");
+        b.OnNotice(3, "nap", t + 20); b.OnNotice(3, "", t + 20); b.OnNotice(3, null, t + 20);
+        b.Tick(new[] { P(2, t + 20), P(3, t + 20) }, t + 20);
+        Check(!b.Frozen, "words we don't know, empty and null are ignored");
+
+        // Silence (a build without group pause): paused after 3 s, unless it's a cutscene, fade or death, a said load, or never heard.
+        t += 100000;
+        b.TakeNotes();
+        b.Tick(new[] { P(2, t - PauseBook.SilentMs), P(3, t) }, t);
+        Check(!b.Frozen, "3 s quiet: not yet");
+        b.Tick(new[] { P(2, t - PauseBook.SilentMs - 1), P(3, t) }, t);
+        Check(b.Holds(2), "quiet longer: paused");
+        b.Tick(new[] { P(2, t + 5), P(3, t + 5) }, t + 5);
+        Check(!b.Frozen, "positions again: back");
+        b.Tick(new[] { P(2, t - 60000, quiet: true), P(3, -1) }, t + 10);
+        Check(!b.Frozen, "quiet in a cutscene or fade, or never heard: not a pause");
+        b.OnNotice(2, "loading", t + 10);
+        b.Tick(new[] { P(2, t - 60000), P(3, t + 20) }, t + 20);
+        Check(!b.Frozen, "a said load isn't a pause, nor its silence");
+        b.Tick(new[] { P(2, t - 60000), P(3, t + 20 + PauseBook.ExpireMs) }, t + 20 + PauseBook.ExpireMs);
+        Check(b.Holds(2), "the load not said again: their silence counts again");
+        b.OnNotice(2, "resume", t + 30 + PauseBook.ExpireMs);
+        b.Tick(new[] { P(2, t + 30 + PauseBook.ExpireMs), P(3, t + 30 + PauseBook.ExpireMs) }, t + 30 + PauseBook.ExpireMs);
+        Check(!b.Frozen, "back");
+
+        // Leaving while paused (a timeout, a quit) lets everyone play.
+        t += 100000;
+        b.TakeNotes();
+        b.OnNotice(3, "pause", t);
+        b.Tick(new[] { P(2, t), P(3, t) }, t);
+        b.Tick(new[] { P(2, t + 10) }, t + 10);
+        notes = b.TakeNotes();
+        Check(!b.Frozen && notes.Count == 2 && notes[1].id == 3 && notes[1].note == PauseNote.Left, "a paused partner who leaves holds nobody");
+
+        // The limit: after it we play on (told once); that pause stays waived, the next one holds again.
+        var c = new PauseBook { LimitMs = 60000 };
+        t = 500000;
+        for (long s = 0; s <= 60000; s += PauseBook.AgainMs) { c.OnNotice(2, "pause", t + s); c.Tick(new[] { P(2, t + s) }, t + s); }
+        Check(c.Frozen && c.LeftMs(t + 60000) == 0 && c.LeftMs(t + 20000) == 40000, "held up to the limit; time left counts down");
+        c.OnNotice(2, "pause", t + 61000); c.Tick(new[] { P(2, t + 61000) }, t + 61000);
+        notes = c.TakeNotes();
+        Check(!c.Frozen && c.Pausers.Count == 0 && notes.Last().note == PauseNote.TimedOut, "past the limit: play on, told");
+        c.OnNotice(2, "pause", t + 63000); c.Tick(new[] { P(2, t + 63000) }, t + 63000);
+        Check(!c.Frozen && !c.Holds(2) && c.TakeNotes().Count == 0, "the same pause said again doesn't hold us again");
+        c.OnNotice(2, "resume", t + 64000); c.Tick(new[] { P(2, t + 64000) }, t + 64000);
+        c.OnNotice(2, "pause", t + 65000); c.Tick(new[] { P(2, t + 65000) }, t + 65000);
+        Check(c.Frozen, "a new pause holds again");
+
+        // Play on from the co-op menu: that pause waived.
+        c.PlayOn();
+        notes = c.TakeNotes();
+        Check(!c.Frozen && notes.Last().note == PauseNote.PlayOn && notes.Last().id == 2, "play on");
+        c.OnNotice(2, "pause", t + 67000); c.Tick(new[] { P(2, t + 67000) }, t + 67000);
+        Check(!c.Frozen, "still not waiting for that pause");
+
+        // Our own side: the pause menu while we tick, said at once and every 2 s; resume said twice, a second apart.
+        var o = new PauseBook();
+        t = 1000;
+        Check(o.OwnTick(false, false, t) == null, "nothing to say");
+        Check(o.OwnTick(true, false, t) == "pause", "paused: said at once");
+        Check(o.OwnTick(true, false, t + PauseBook.AgainMs - 1) == null && o.OwnTick(true, false, t + PauseBook.AgainMs) == "pause", "said again every 2 s");
+        Check(o.OwnTick(false, false, t + 3000) == "resume", "back: resume");
+        Check(o.OwnTick(false, false, t + 3000 + PauseBook.ResumeAgainMs - 1) == null && o.OwnTick(false, false, t + 3000 + PauseBook.ResumeAgainMs) == "resume", "resume said again a second later");
+        Check(o.OwnTick(false, false, t + 9000) == null, "then quiet");
+        // Our tick stopped and the receiver said pause for us: the first tick back says resume.
+        Check(o.OwnTick(false, true, t + 20000) == "resume", "after a stall the receiver spoke for: resume");
+        Check(o.OwnTick(true, true, t + 30000) == "pause", "back from a stall still in the menu: pause again at once");
+
+        // Our hold (co-op menu): we're held too, the others are told, and it runs out at the limit.
+        var h = new PauseBook { LimitMs = 60000 };
+        h.StartHold(0);
+        Check(h.Frozen && h.Holding && h.Pausers.Count == 0, "a hold holds us too");
+        Check(h.OwnTick(false, false, 0) == "pause" && h.OwnTick(false, false, 1000) == null, "and is said");
+        Check(h.OwnTick(false, false, 2000) == "pause" && h.LeftMs(30000) == 30000, "said again; time left");
+        Check(h.OwnTick(false, false, 60001) == "resume" && !h.Holding && !h.Frozen, "past the limit it ends");
+        Check(h.TakeNotes().Single().note == PauseNote.HoldEnded, "told");
+        Check(h.OwnTick(false, false, 62000) == "resume", "its resume said again");
+        h.StartHold(70000); h.StopHold();
+        Check(!h.Frozen && h.OwnTick(false, false, 70000) == null, "a hold stopped before it was said says nothing");
+        h.StartHold(80000); h.OwnTick(false, false, 80000);
+        h.StopHold();
+        Check(h.OwnTick(false, false, 81000) == "resume", "stopping a said hold: resume");
+        h.Clear();
+        Check(!h.Frozen && h.TakeNotes().Count == 0, "clear: nothing held");
+
+        // The receiver's timing: from 1.5 s stalled, then every 2 s.
+        Check(!ServerLink.StallNoticeDue(ServerLink.StallNoticeMs, false, 0), "not before 1.5 s");
+        Check(ServerLink.StallNoticeDue(ServerLink.StallNoticeMs + 1, false, 0), "at 1.5 s");
+        Check(!ServerLink.StallNoticeDue(5000, true, PauseBook.AgainMs - 1) && ServerLink.StallNoticeDue(5000, true, PauseBook.AgainMs), "again every 2 s");
     }
 
     static void WorldCapped()

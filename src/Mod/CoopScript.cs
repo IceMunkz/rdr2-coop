@@ -116,6 +116,7 @@ namespace RDR2Coop.Mod
         readonly Campfires _campfires = new Campfires();
         readonly HorseStow _horseStow = new HorseStow();
         readonly TackleSync _tackle = new TackleSync();
+        readonly GroupPause _groupPause = new GroupPause();   // one player pauses: every game holds still
         long _lastMountCheck, _lastMountSent;
         uint _mountSig;
         int _lastMount;
@@ -206,6 +207,8 @@ namespace RDR2Coop.Mod
                                          () => _updater?.MenuLabel, () => _updater?.Begin());
             _spectate.Key = _teleportKey; ServerBrowser.Extras.Add(new MenuExtra(() => _spectate.MenuLabel, () => _spectate.MenuAct(), help: () => "Watch a partner through their camera while you're down or dead."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _emotes.MenuLabel(_link), () => _emotes.Open(), help: () => "Wave, tip your hat, point, clap and more. Your partners see it."));
+            ServerBrowser.Extras.Add(new MenuExtra(() => _groupPause.MenuLabel(_link), () => _groupPause.MenuAct(_link, _clock.ElapsedMilliseconds), help: () => _groupPause.MenuHelp));
+            _groupPause.MenuKeys = _browserKey != Keys.None ? _browserKey.ToString() : _statusKey + " twice";
             // Not while we're in the host's story as a guest: our own story comes back through this version's leave.
             ServerBrowser.Extras.Add(new MenuExtra(() => _hostWorld?.InHostStory == true ? null : _updater?.SwitchLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.Switch(); }, MenuExtra.More, () => _updater?.SwitchHelp));
             ServerBrowser.Extras.Add(new MenuExtra(() => _hostWorld?.InHostStory == true ? null : _updater?.RcLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.SwitchRc(); }, MenuExtra.More, () => _updater?.RcHelp));
@@ -389,6 +392,7 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.EntityKeys) { _doubles.OnNotice(from, n.Text); return; }
                 if (n.Kind == NoticeKind.WorldShare) { _hostWorld.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Cutscene) { _cutscenes.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
+                if (n.Kind == NoticeKind.GroupPause) { _groupPause.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Ping) { _pings.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Money) { _gifts.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Emote) { _emotes.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
@@ -507,6 +511,7 @@ namespace RDR2Coop.Mod
             _mirror.Clear();
             ClearBubbleMirrors();
             _owned.Clear();   // migration loans: the mirrors' Clear already handed the peds back
+            _groupPause.Clear();   // nobody to wait for: our game runs
             _owner = 0;
         }
 
@@ -649,6 +654,7 @@ namespace RDR2Coop.Mod
                 // models asked for just before it their 15 s again.
                 Log($"tick gap {gap} ms (pause menu, alt-tab or loading)");
                 foreach (var r in _remotes.Values) r.HeardMs = now;
+                _down.Postpone(gap);   // down while paused: no bleeding out meanwhile
                 _mirror.AfterGap();
                 foreach (var bm in _bubbleMirrors.Values) bm.AfterGap();
             }
@@ -697,6 +703,7 @@ namespace RDR2Coop.Mod
             Trace("tick: host world");
             _hostWorld.Tick(_link, now);   // every frame, connected or not: a dropped link takes the guest's own story back
             NoSlowMo.Tick();
+            _down.Postpone(_groupPause.Tick(_link, PausePartners(), _browser.IsOpen, now));   // after NoSlowMo: a hold sets the time scale last
 #if !NET48
             EnrageGuest.Tick(_link.State == LinkState.Connected && !_link.IAmHost && _link.Roster.Count > 1, now);
 #endif
@@ -715,7 +722,8 @@ namespace RDR2Coop.Mod
                                                                          Away = now - kv.Value.HeardMs > Authority.AwayMs
                                                                                 // A game in a cutscene or a loading fade goes quiet for longer: keep its area rather than
                                                                                 // spawning our own people into it and theirs back on top (Kaz's "two of each NPC")
-                                                                                && !((kv.Value.Last.Flags & (StateFlags.InCutscene | StateFlags.ScreenFaded)) != 0 && now - kv.Value.HeardMs < Authority.CutsceneAwayMs) };
+                                                                                && !((kv.Value.Last.Flags & (StateFlags.InCutscene | StateFlags.ScreenFaded)) != 0 && now - kv.Value.HeardMs < Authority.CutsceneAwayMs)
+                                                                                && !_groupPause.Holds(kv.Key) };   // a group pause: nobody plays meanwhile, their area stays theirs
             byte owner = Authority.Pick(myId, myPos, _link.HostId, others, _owner == 0 ? myId : _owner);
             if (Activities.Busy && !Tables.Seated) owner = myId;   // in a mini-game or activity our own game runs our area (a mod table keeps the shared world)
 
@@ -1012,7 +1020,7 @@ namespace RDR2Coop.Mod
             bool allOthersDown = PartyDown.AllDown(partnerIds.Select(id => _remotes.TryGetValue(id, out var dr) && dr.HasLast && (dr.Last.Flags & (StateFlags.Downed | StateFlags.Dead)) != 0));
             bool fight = bubble ? _owned.CombatNear(me.Position, 60f, now) || _bubbleMirrors.Values.Any(m => m.CombatNear(me.Position, 150f))
                        : owner != myId ? _mirror.CombatNear(me.Position, 150f) : _owned.CombatNear(me.Position, 60f, now);
-            if (!TableGames.Busy) _down.Tick(owner != myId, ownerPos, fight, ownerHidden, _link.NameOf(owner), partnerIds.Count, allOthersDown, now);
+            if (!TableGames.Busy) _down.Tick(owner != myId, ownerPos, fight, ownerHidden || GroupPause.Frozen, _link.NameOf(owner), partnerIds.Count, allOthersDown, now);   // held still: the get-up timer waits too
             _spectate.Tick(_down.IsDown || me.IsDead, _link, id => _remotes.TryGetValue(id, out var sr) && sr.Puppet != null && sr.Puppet.Exists ? sr.Puppet.Handle : 0, now);
             var downed = DownedNear(me.Position);
             if (downed != 0 && now - _lastRevivePrompt > 2000)
@@ -1053,6 +1061,16 @@ namespace RDR2Coop.Mod
             if (!names.SequenceEqual(_sharedNames)) { _sharedNames = names; AppDomain.CurrentDomain.SetData("rdr2coop.puppetNames", names); }
             if (!p2.SequenceEqual(_sharedPuppets)) { _sharedPuppets = p2; AppDomain.CurrentDomain.SetData("rdr2coop.puppets", p2); }
             if (!c.SequenceEqual(_sharedCopies)) { _sharedCopies = c; AppDomain.CurrentDomain.SetData("rdr2coop.copies", c); }
+        }
+
+        // Everyone else in the session, for the group pause: when we last heard them, and whether their silence is a
+        // cutscene, a fade or a death (a load) rather than a pause.
+        IEnumerable<PauseBook.Partner> PausePartners()
+        {
+            if (_link.State != LinkState.Connected) return Enumerable.Empty<PauseBook.Partner>();
+            return _link.Roster.Where(p => p.Id != _link.MyId).Select(p => _remotes.TryGetValue(p.Id, out var r) && r.HasLast
+                ? new PauseBook.Partner(p.Id, r.HeardMs, (r.Last.Flags & (StateFlags.InCutscene | StateFlags.ScreenFaded | StateFlags.Dead)) != 0)
+                : new PauseBook.Partner(p.Id, -1, true)).ToList();
         }
 
         // A player who is down within reach of us, or 0.
@@ -1363,6 +1381,7 @@ namespace RDR2Coop.Mod
             Melee.Clear();         // nor with their melee defence lowered
             _assist?.Clear();
             _missionBlock.Restore();   // a guest's own missions back before the mod goes
+            _groupPause.Clear();       // never left held still
             _doors.Clear();    // doors back as our own game had them
             _party?.Leave();   // never leave us faded, frozen or without control
             _contests.Clear(_link);   // the contest we host is called off; its blips and markers go

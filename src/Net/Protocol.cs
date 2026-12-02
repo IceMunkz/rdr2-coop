@@ -136,7 +136,9 @@ namespace RDR2Coop.Net
         // Wilderness campfires placed by a player (src/Net/Campfire.cs, src/Mod/Campfires.cs).
         Campfire = 27,
         // A player put a pelt, carcass, or NPC onto a partner's stand-in horse (#15, src/Mod/HorseStow.cs).
-        HorseStow = 28 }   // 28, not 27: Campfire took 27 (the same numbers as Erekle2909's combined build)
+        HorseStow = 28,   // 28, not 27: Campfire took 27 (the same numbers as Erekle2909's combined build)
+        // A player paused (or is back): everyone's game holds still meanwhile (src/Net/PauseBook.cs).
+        GroupPause = 41 }
 
     public struct NoticeMsg
     {
