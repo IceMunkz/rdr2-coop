@@ -5,13 +5,17 @@
 #  3. installs ScriptHookRDR2 if it's missing. Its author doesn't allow it to be bundled, so this opens its official
 #     page (dev-c.com) for you to download it, then picks the zip up from your Downloads folder and checks its SHA-256;
 #  4. copies the co-op mod (RDR2Coop.asi and the RDR2Coop folder) into the game folder;
-#  5. asks your name and whether you host or join, and writes scripts\RDR2Coop.ini (kept if you already have one);
-#  6. if you host, offers a Windows Firewall rule for RDR2.exe on UDP 27460 (asks Windows for admin rights).
+#  5. if none of your saves is past Chapter 1 (you can't join a friend from the snowy mountains), offers a starter
+#     save at the start of Chapter 2, copied into an EMPTY save slot (your own saves are never overwritten);
+#  6. asks your name and whether you host or join, and writes scripts\RDR2Coop.ini (kept if you already have one);
+#  7. if you host, offers a Windows Firewall rule for RDR2.exe on UDP 27460 (asks Windows for admin rights).
 # Nothing is downloaded except what you download yourself in step 3. Uninstall.bat takes it all out again.
 param(
     [string]$GameDir,                 # skip the search (also for testing)
     [string]$Name, [ValidateSet('', 'host', 'join')][string]$Mode = '',
     [string]$Server, [string]$Password, [string]$Network = '',   # Network: 'private' (Tailscale/LAN) or 'internet'
+    [ValidateSet('', 'yes', 'no')][string]$StarterSave = '',
+    [string]$ProfilesDir,             # the game's Profiles folder (default: Documents\Rockstar Games\Red Dead Redemption 2\Profiles)
     [switch]$SkipSaveBackup, [switch]$NoFirewall, [switch]$NoPause
 )
 $ErrorActionPreference = 'Stop'
@@ -23,6 +27,19 @@ $ShrPage = 'https://www.dev-c.com/rdr2/scripthookrdr2/'
 $GameVersion = '1.0.1491.50'
 $Port = 27460
 $FirewallRule = 'RDR2 Co-op server'
+# Chapter 1's story missions, as a save's title names them: a save titled with one of these is still in the mountains.
+$Chapter1 = '^(\(Autosave\) )?(Outlaws from the West|Enter, Pursued by a Memory|Old Friends|Who the Hell is Leviticus Cornwall\?)'
+if (-not $ProfilesDir) { $ProfilesDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rockstar Games\Red Dead Redemption 2\Profiles' }
+
+# A save's title as the game's Load menu shows it ("Eastward Bound (7.2%) - 12/01/22 14:56:52"): UTF-16 text after a
+# 4-byte header. Empty if it doesn't look like one.
+function Get-SaveTitle([string]$path) {
+    try {
+        $fs = [IO.File]::OpenRead($path); $b = New-Object byte[] 512; $n = $fs.Read($b, 0, 512); $fs.Close()
+        $m = [regex]::Match([Text.Encoding]::Unicode.GetString($b, 4, $n - 4), '^[\x20-\x7E]{3,}')
+        return $m.Value
+    } catch { return '' }
+}
 
 function Say([string]$t, [string]$c = 'Gray') { Write-Host $t -ForegroundColor $c }
 function Step([string]$t) { Write-Host ''; Write-Host "== $t" -ForegroundColor Cyan }
@@ -81,7 +98,7 @@ try {
 
     if (-not $SkipSaveBackup) {
         Step 'Backing up your saves'
-        $profiles = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rockstar Games\Red Dead Redemption 2\Profiles'
+        $profiles = $ProfilesDir
         if (Test-Path $profiles) {
             $bak = "$profiles-backup-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
             Copy-Item $profiles $bak -Recurse
@@ -135,6 +152,39 @@ try {
     $fresh = -not (Test-Path $ini)
     if ($fresh) { Copy-Item (Join-Path $Files 'scripts\RDR2Coop.ini') $ini }
     Say '  Done.' 'Green'
+
+    $starter = Join-Path $Files 'starter-save\SRDR30000'
+    if (Test-Path $starter) {
+        Step 'A save past Chapter 1'
+        # The profile the game uses now: the account folder (8 hex digits) whose files changed last.
+        $active = $null
+        if (Test-Path $ProfilesDir) {
+            $active = Get-ChildItem $ProfilesDir -Directory | Where-Object { $_.Name -match '^[0-9A-Fa-f]{8}$' } |
+                Sort-Object { $f = Get-ChildItem $_.FullName -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($f) { $f.LastWriteTime } else { [datetime]::MinValue } } -Descending |
+                Select-Object -First 1
+        }
+        if (-not $active) {
+            Say "  RDR2 hasn't made your profile folder yet. Start the game once (to the main menu), close it, then run Install.bat again for the starter save." 'Yellow'
+        }
+        else {
+            $titles = @(Get-ChildItem $active.FullName -File | Where-Object { $_.Name -match '^SRDR3\d{4}$' } | ForEach-Object { Get-SaveTitle $_.FullName } | Where-Object { $_ })
+            $past = @($titles | Where-Object { $_ -notmatch $Chapter1 }).Count -gt 0
+            if ($past) { Say '  You already have a save past Chapter 1.' 'Green' }
+            else { Say "  None of your saves is past Chapter 1 (the snowy mountains), and you can't join a friend from there." }
+            $want = if ($StarterSave) { $StarterSave -eq 'yes' } else { YesNo '  Add a starter save at the start of Chapter 2 (Horseshoe Overlook) in an empty slot? Your own saves stay as they are.' (-not $past) }
+            if ($want) {
+                $slot = 0..14 | ForEach-Object { 'SRDR3{0:D4}' -f $_ } | Where-Object { -not (Test-Path (Join-Path $active.FullName $_)) } | Select-Object -First 1
+                if (-not $slot) { Say '  All 15 manual save slots are used: delete or move one, then run Install.bat again.' 'Yellow' }
+                else {
+                    $to = Join-Path $active.FullName $slot
+                    Copy-Item $starter $to
+                    Unblock-File $to
+                    Say "  Added as $slot. In the game: Story > Load Game > 'Eastward Bound (7.2%)'." 'Green'
+                    Say '  (Save by HolkHugar88, Nexus Mods mod 1822, shared with permission: see files\starter-save\CREDITS.txt.)'
+                }
+            }
+        }
+    }
 
     Step 'Your settings'
     $change = $fresh -or $Mode -or (YesNo '  You already have co-op settings. Change them?' $false)

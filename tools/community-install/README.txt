@@ -23,9 +23,13 @@ INSTALL (about 2 minutes)
      its official page (dev-c.com). Click Download, keep the zip in your
      Downloads folder, and press Enter in the installer. It checks the file
      before using it.
+   - If none of your saves is past Chapter 1, it offers a STARTER SAVE at the
+     start of Chapter 2 (Horseshoe Overlook, just out of the snowy
+     mountains). It goes in an empty save slot and never replaces your saves.
    - It asks your name and whether you HOST or JOIN.
 4. Start RDR2, load a story save that is PAST CHAPTER 1 (out of the snowy
-   mountains), and press F10 twice for the co-op menu.
+   mountains), and press F10 twice for the co-op menu. If you took the
+   starter save: Story > Load Game > "Eastward Bound (7.2%)".
 
 Everyone in the game needs this same build.
 
@@ -64,6 +68,9 @@ IF SOMETHING GOES WRONG
 - Anything else: send scripts\RDR2Coop.log from your game folder.
 - Your saves before installing are in
   Documents\Rockstar Games\Red Dead Redemption 2\Profiles-backup-<date>.
+- No starter save offered: RDR2 makes your profile folder the first time you
+  start it. Start the game to the main menu once, close it, and run
+  Install.bat again.
 
 
 WHAT'S FIXED
@@ -85,3 +92,7 @@ LICENCE AND SOURCE
 GPL-3.0 (LICENSE.txt, NOTICE.txt). Source code for every file in "files":
 https://github.com/IceMunkz/rdr2-coop/tree/release/community-fixes
 The runtime folder holds Microsoft's .NET runtime (MIT; signed by Microsoft).
+The starter save (files\starter-save) is "Clean Chapter 2 Save Post-Prologue
+Ultimate Edition" by HolkHugar88, from Nexus Mods
+(https://www.nexusmods.com/reddeadredemption2/mods/1822), shared unchanged
+with credit as its author allows. See files\starter-save\CREDITS.txt.

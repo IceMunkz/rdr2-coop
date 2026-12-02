@@ -1,0 +1,20 @@
+Starter save: "Eastward Bound (7.2%)", the start of Chapter 2 at Horseshoe Overlook
+=============================================================================
+
+From "Clean Chapter 2 Save Post-Prologue Ultimate Edition" by HolkHugar88
+(uploaded by hopo88), Nexus Mods, Red Dead Redemption 2 mod 1822, version 1.0:
+https://www.nexusmods.com/reddeadredemption2/mods/1822
+
+Shared here unchanged, under the author's permissions on that page:
+"You can upload this file to other sites but you must credit me as the creator
+of the file." Thank you, HolkHugar88. Endorse the original if it helps you.
+
+About the save (from its page): Chapter 1 finished with every mission at gold,
+no Chapter 2 missions done. It was made on the Ultimate Edition. It should load
+on other editions, but you may not get that edition's extra items or horse.
+
+The installer copies it into an EMPTY save slot (SRDR30000 to SRDR30014) in your
+profile folder. It never overwrites a save you have.
+
+The save file itself (SRDR30000, 695488 bytes, SHA-256 3296bc01deb7fd639215a870818836c9e1aaa09c24fb3303dad1a2c64e17fe2e) is not kept in this repository:
+it ships in the EasyInstall release zip as files\starter-save\SRDR30000. Get it from the Nexus page above.
