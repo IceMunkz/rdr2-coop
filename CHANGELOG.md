@@ -11,6 +11,23 @@ the server's relay.py together with the mod.
   and riding carry on under it. The words stay in the owner's game. It needs
   the new build on both sides; older games ignore it (no protocol change).
   [Gameplay] TalkGestures=No turns it off. Not yet tested in game.
+- Group pause: when one player pauses (the pause menu, the map, alt-tab), every
+  partner's game holds still too, with "<name> paused the game" at the top of
+  the screen, and play goes on for everyone when they're back. Holding still
+  means the time scale at 0 (people, horses, wagons, NPC copies), the clock
+  stopped and your controls off (Esc still opens your own pause menu); the
+  game's own mission timers can't be stopped. Not over your own story cutscene,
+  a loading screen or a fade. Loading screens aren't pauses: nobody waits for
+  a partner's fast travel. A pause holds the others for 5 minutes at most
+  ([Gameplay] GroupPauseMinutes), and the co-op menu has "Play on" to stop
+  waiting sooner, and "Pause everyone" / "Resume everyone" to pause without the
+  pause menu. A partner who leaves or drops while paused lets everyone play.
+  While someone is paused, their area stays theirs (no more "after 20 s your
+  game runs its own surroundings"), and a downed player's bleed-out and get-up
+  timers wait (also through your own pause). Partners on older builds ignore
+  the new notice (no protocol change); their pauses are still noticed here
+  when their positions stop for 3 s outside a cutscene or fade. [Gameplay]
+  GroupPause=No turns it off. Not yet tested in game.
 
 ## 0.9.0-beta.8.8-community.3 (community build, 2 Dec 2026) - protocol 14
 Same mod as community.2 (only its version number changed); setup changes:

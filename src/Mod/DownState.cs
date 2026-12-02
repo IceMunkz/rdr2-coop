@@ -30,6 +30,9 @@ namespace RDR2Coop.Mod
         static int Health => ENTITY.GET_ENTITY_HEALTH(Me.Handle);
         static int MaxHealth => System.Math.Max(1, Me.MaxHealth);
 
+        // Time our game stood still (a group pause, our own pause menu): the bleed-out waits that long too.
+        public void Postpone(long ms) { if (IsDown && _downSince >= 0 && ms > 0) _downSince += ms; }
+
         // Would this hit (from the area owner's NPCs) finish us? Then go down instead.
         public bool WouldFinish(int damage) => !IsDown && Health - damage <= MaxHealth * DownAt;
 
