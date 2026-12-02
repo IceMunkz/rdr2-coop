@@ -1,3 +1,52 @@
+# RDR2 Co-op Community Fixes (unofficial)
+
+> **This branch is an unofficial community build** of RDR2 Co-op 0.9.0-beta.8.8 with fixes for most open bug
+> reports. It isn't made or supported by the mod's author, BigCheeseThe3st: report problems
+> [here](https://github.com/IceMunkz/rdr2-coop/issues), not upstream. Story mode only; never use mods in Red Dead Online.
+> The original project's README follows the community section.
+
+## Install (one program, one question)
+1. Download **`RDR2-Coop-Community-Fixes-<version>.zip`** from this fork's
+   [Releases](https://github.com/IceMunkz/rdr2-coop/releases) and unpack it (right-click > Extract All).
+2. Double-click **`RDR2-Coop-Setup.exe`** and click Yes for administrator rights. If Windows says
+   "Windows protected your PC": *More info*, then *Run anyway* (it's unsigned; the source is in
+   [`tools/community-install/Setup`](tools/community-install/Setup)).
+3. Say whether you **host** or **join**. The host gets a join code (`100.x.x.x:27460/password`, copied to the
+   clipboard) to send privately; the guest pastes it.
+
+Setup does everything else by itself:
+- **Finds the game:** Steam libraries, the Rockstar Games Launcher, Epic, Windows' installed-programs list, then the
+  usual game folders on every drive.
+- **Before changing anything:** waits for the game to close and backs up your saves.
+- **ScriptHookRDR2:** its author doesn't allow bundling, so setup opens the official page and picks the download up
+  from Downloads by itself, after a SHA-256 check.
+- **Installs the mod and a starter save:** if none of your saves is past Chapter 1, it adds one at the start of
+  Chapter 2, in an empty slot.
+- **Networking:** offers Tailscale (installed with winget, so nobody sees your IP) and, for the host, adds a
+  firewall rule.
+
+Run it again to update (settings kept), switch host/join, or uninstall.
+
+## Security checks
+Done before release. The release notes list the hashes.
+
+| Check | Result |
+|---|---|
+| Source review: the whole mod searched for program launching, registry changes, downloads, command lines and encoded data; network and file code read | Nothing harmful. It connects only to the game you join (and your router by UPnP when hosting without Tailscale). This build has **no update check, no log uploads, no online room list** (`src/Mod/CommunityBuild.cs`). The two long encoded strings are the author's public update-signing key and test data. |
+| Official binaries vs their published source | `RDR2Coop.dll` byte-for-byte identical. `RDR2Coop.Api.dll`, `RDR2Coop.Core.dll`, `System.Windows.Forms.dll` and `ScriptHookRDRNetAPI.dll` (type-forwarding shims from `api/Compat`) differ only in build ID, timestamp and commit name. |
+| This build's `RDR2Coop.dll` and `RDR2-Coop-Setup.exe` | Built from this branch. |
+| Signatures | All 187 bundled .NET runtime files carry valid Microsoft/.NET signatures. The mod's own files and setup are unsigned. |
+| Microsoft Defender | No threats in the release zips or anything they install. |
+| ScriptHookRDR2 | Not bundled. Setup installs it only if its SHA-256 matches the tested 1.0.1491.17 file from dev-c.com. |
+| Setup's own behaviour | It downloads nothing itself (winget fetches Tailscale only if you say yes) and sends nothing anywhere. It changes only the game folder, your saves folder (the backup and the starter save in an empty slot) and one firewall rule (RDR2.exe, UDP 27460). |
+| Tests | 165 network, 15 core and 23 relay tests pass. Setup was tested on dummy game folders: fresh host, join by code, update, switch, uninstall, a bad join code, and fake or renamed downloads. |
+| **Not covered** | `RDR2Coop.asi` (the native loader) wasn't rebuilt for comparison: its source was read and Defender scanned it. ScriptHookRDR2 is closed source, as for every RDR2 mod. This was a careful review, not a line-by-line audit, and the gameplay fixes have had little in-game testing. |
+
+Credits: the mod is by BigCheeseThe3st. The fixes are by IceMunkz, Erekle2909 and iK4w4. The Chapter 2 starter
+save is by HolkHugar88 ([Nexus mod 1822](https://www.nexusmods.com/reddeadredemption2/mods/1822), shared with credit).
+
+---
+
 # RDR2 Co-op (story mode)
 
 Play Red Dead Redemption 2's story mode with up to 3 friends (unofficial mod,

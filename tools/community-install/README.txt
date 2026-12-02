@@ -1,5 +1,5 @@
-RDR2 Co-op Community Fixes (UNOFFICIAL) - easy install
-======================================================
+RDR2 Co-op Community Fixes (UNOFFICIAL)
+=======================================
 
 Play Red Dead Redemption 2's story with friends (PC, story mode only). This is
 RDR2 Co-op 0.9.0-beta.8.8 by BigCheeseThe3st plus community fixes for most
@@ -9,68 +9,101 @@ problems at https://github.com/IceMunkz/rdr2-coop/issues
 NEVER use mods in Red Dead Online. (ScriptHookRDR2 closes the game if you try.)
 
 
-INSTALL (about 2 minutes)
--------------------------
-1. Close Red Dead Redemption 2.
-2. Unpack this whole zip somewhere (Desktop is fine). Don't run it from inside
-   the zip.
-3. Double-click Install.bat.
-   - Windows may say "Windows protected your PC": click "More info", then
-     "Run anyway". It's a plain-text script: open install.ps1 in Notepad to
-     read exactly what it does.
-   - It finds your game, backs up your saves, and installs the mod.
-   - ScriptHookRDR2 (the mod loader) can't be bundled, so your browser opens
-     its official page (dev-c.com). Click Download, keep the zip in your
-     Downloads folder, and press Enter in the installer. It checks the file
-     before using it.
-   - If none of your saves is past Chapter 1, it offers a STARTER SAVE at the
-     start of Chapter 2 (Horseshoe Overlook, just out of the snowy
-     mountains). It goes in an empty save slot and never replaces your saves.
-   - It asks your name and whether you HOST or JOIN.
-4. Start RDR2, load a story save that is PAST CHAPTER 1 (out of the snowy
-   mountains), and press F10 twice for the co-op menu. If you took the
-   starter save: Story > Load Game > "Eastward Bound (7.2%)".
-
-Everyone in the game needs this same build.
-
-
-PLAYING OVER TAILSCALE (no IP exposed, no router setup)
+INSTALL (a few minutes; everyone in the game does this)
 -------------------------------------------------------
-1. Everyone installs Tailscale (https://tailscale.com/download) and signs in.
-   The host invites the others to their tailnet, or shares their PC with
-   them, from the Tailscale admin page.
-2. HOST: run Install.bat and choose "host" and "Tailscale". It shows your
-   Tailscale address (100.x.x.x) and a room password (also copied to your
-   clipboard). Send both to your friends privately.
-3. JOIN: run Install.bat and choose "join" and "Tailscale", then type the
-   host's 100.x.x.x address and password.
-4. The host loads their save first, then the others load theirs. A subtitle
-   says when you've joined. The host's story and missions are the shared ones.
+1. Unpack this whole zip (right-click it > Extract All). Don't run it from
+   inside the zip.
+2. Double-click RDR2-Coop-Setup.exe and click Yes when Windows asks for
+   administrator rights (for the game folder and the firewall rule).
+   - Windows may say "Windows protected your PC": click "More info", then
+     "Run anyway". The program isn't signed (a certificate costs money); its
+     source code is public, see SECURITY CHECKS below.
+3. Answer one question: do you HOST or JOIN?
+   - HOST: you get a JOIN CODE like 100.101.102.103:27460/Ab3dE7fG9hJ2kL4m
+     (also copied to your clipboard). Send it to your friend privately.
+   - JOIN: paste the join code your host sent you.
+4. Setup does the rest by itself:
+   - finds the game (Steam, Rockstar Games Launcher or Epic, on any drive);
+   - waits for the game to close if it's running;
+   - backs up your saves to
+     Documents\Rockstar Games\Red Dead Redemption 2\Profiles-backup-<date>;
+   - ScriptHookRDR2 (the mod loader): its author doesn't allow it to be
+     bundled, so your browser opens its official page (dev-c.com). Click
+     Download: setup notices the file in Downloads by itself and checks it;
+   - installs the co-op mod;
+   - if none of your saves is past Chapter 1 (the snowy mountains), adds a
+     starter save at the start of Chapter 2 in an EMPTY save slot. It never
+     replaces one of your saves;
+   - sets up Tailscale if you say yes (see below);
+   - host: adds a Windows Firewall rule for RDR2.exe on UDP port 27460.
+5. Start RDR2. The host loads a save first, then the others load theirs (the
+   starter save is Story > Load Game > "Eastward Bound (7.2%)"). Press F10
+   twice for the co-op menu. A subtitle says when you've joined.
 
-Without Tailscale: choose "internet" when hosting. The mod asks your router to
-open UDP port 27460 (UPnP), and friends join your internet address.
+Run setup again any time: Enter updates and keeps your settings, C switches
+between host and join, U uninstalls.
+
+
+TAILSCALE (no IP shown to anyone, no router setup)
+--------------------------------------------------
+Tailscale links your PCs privately. Setup offers to install it (free, with
+winget, Windows' own app installer) and opens Tailscale's sign-in page.
+- HOST: setup opens Tailscale's Machines page. Click "..." next to your PC >
+  "Share...", and send your friend that link along with the join code.
+- JOIN: open the Share link your host sent and accept it. Setup checks that
+  your PC can reach the host's.
+Without Tailscale the host's router opens UDP 27460 by itself (UPnP), and
+friends join the host's internet address, shown in the co-op menu (F10).
 
 
 UNINSTALL
 ---------
-Close the game and double-click Uninstall.bat. It removes the mod. It asks
-before removing your settings or ScriptHookRDR2, and it never touches your
-saves.
+Run RDR2-Coop-Setup.exe and type U. It removes the mod and the firewall rule,
+asks before removing your settings or ScriptHookRDR2, and never touches your
+saves. Tailscale stays installed (remove it in Windows Settings > Apps).
 
 
 IF SOMETHING GOES WRONG
 -----------------------
 - F10 does nothing: check that Windows Smart App Control is off (Windows
   Security > App & browser control). It blocks the mod's unsigned files.
-- Can't connect: the host must be in the game with a save loaded, and
-  Windows Firewall must allow RDR2 (the installer offers to add a rule; or
-  click Allow when Windows asks).
+- Can't connect: the host must be in the game with a save loaded. Over
+  Tailscale, the guest must have accepted the host's Share link.
+- No starter save added: RDR2 makes your profile folder the first time it
+  runs. Start the game to the main menu once, quit, and run setup again.
 - Anything else: send scripts\RDR2Coop.log from your game folder.
-- Your saves before installing are in
-  Documents\Rockstar Games\Red Dead Redemption 2\Profiles-backup-<date>.
-- No starter save offered: RDR2 makes your profile folder the first time you
-  start it. Start the game to the main menu once, close it, and run
-  Install.bat again.
+
+
+SECURITY CHECKS
+---------------
+What was checked before release (details and hashes are in the GitHub release
+notes):
+- Source review: the whole mod was searched for program launching, registry
+  changes, downloads, command lines and encoded data; every part that touches
+  the network or your files was read. It connects only to the game you join
+  (and your router, by UPnP, if you host without Tailscale). This build has
+  no update check, no log uploads and no online room list.
+- The files match their source: the official RDR2Coop.dll is byte-for-byte
+  what its published source builds. RDR2Coop.Api.dll, RDR2Coop.Core.dll and
+  the two small compatibility files (System.Windows.Forms.dll,
+  ScriptHookRDRNetAPI.dll) differ only in the build ID and commit name.
+  This build's RDR2Coop.dll and RDR2-Coop-Setup.exe are built from the
+  source on the release/community-fixes branch.
+- Signatures: the 187 .NET runtime files carry valid Microsoft/.NET
+  signatures. The mod's own files and setup are unsigned.
+- Microsoft Defender: no threats in this zip or in anything it installs.
+- Downloads: setup downloads nothing itself. You download ScriptHookRDR2
+  from its official site, and setup installs it only if its SHA-256 matches
+  the exact file this build was tested with. winget downloads Tailscale,
+  only if you say yes. Nothing is sent anywhere.
+- Saves: backed up before anything changes. The starter save only ever goes
+  into an empty slot.
+- Not covered: RDR2Coop.asi (the loader) couldn't be rebuilt to compare, so
+  its source was read and Defender scanned it. ScriptHookRDR2 is closed
+  source, as it is for every RDR2 mod. This was a careful check, not a
+  line-by-line audit.
+Check your download: SHA256SUMS.txt lists every file's SHA-256. In PowerShell:
+Get-FileHash .\RDR2-Coop-Setup.exe
 
 
 WHAT'S FIXED
@@ -83,15 +116,13 @@ aiming on horseback (#17), wagon explosions (#18), campfires (#19), fishing
 cutscene lip-sync, and the host's join address (#47). Credits: IceMunkz,
 Erekle2909, iK4w4; the mod itself is by BigCheeseThe3st.
 
-This build doesn't check for official updates (they would undo these fixes),
-doesn't upload logs, and keeps the online room list off. Join by address.
 
-
-LICENCE AND SOURCE
-------------------
-GPL-3.0 (LICENSE.txt, NOTICE.txt). Source code for every file in "files":
+LICENCE, SOURCE AND CREDITS
+---------------------------
+GPL-3.0 (LICENSE.txt, NOTICE.txt). Source code for every file here:
 https://github.com/IceMunkz/rdr2-coop/tree/release/community-fixes
-The runtime folder holds Microsoft's .NET runtime (MIT; signed by Microsoft).
+(setup: tools/community-install/Setup). The runtime folder holds Microsoft's
+.NET runtime (MIT; signed by Microsoft).
 The starter save (files\starter-save) is "Clean Chapter 2 Save Post-Prologue
 Ultimate Edition" by HolkHugar88, from Nexus Mods
 (https://www.nexusmods.com/reddeadredemption2/mods/1822), shared unchanged

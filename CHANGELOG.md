@@ -3,6 +3,19 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.0-beta.8.8-community.2 (community build, 2 Dec 2026) - protocol 14
+Same mod as community.1 (only its version number changed); a new installer.
+- RDR2-Coop-Setup.exe (tools/community-install/Setup) replaces Install.bat. It
+  finds the game by itself (Steam libraries, Rockstar Games Launcher, Epic,
+  Windows' installed-programs list, then the usual folders on every drive),
+  waits for the game to close, backs up the saves, picks the ScriptHookRDR2
+  download up from Downloads by itself (SHA-256 checked), installs the mod,
+  adds the Chapter 2 starter save when needed, sets up Tailscale (winget, if
+  you say yes) and the firewall rule, and asks only "host or join?". The host
+  gets a join code (address:port/password) to send; the guest pastes it.
+  Running it again updates (settings kept), switches host/join or uninstalls.
+- The release notes and README list the security checks the build went through.
+
 ## 0.9.0-beta.8.8-community.1 (community build, 2 Dec 2026) - protocol 14
 Unofficial: RDR2 Co-op 0.9.0-beta.8.8 plus the fixes below (IceMunkz/rdr2-coop,
 branch release/community-fixes). Not made or supported by the mod's author. It
