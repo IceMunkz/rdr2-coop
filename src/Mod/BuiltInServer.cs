@@ -25,6 +25,8 @@ namespace RDR2Coop.Mod
 
         public string Status { get; private set; }
         public string ListedAs { get; private set; }   // our address in the online list, once listed
+        public string RouterIp => _upnp != null && _opened && !Shared(_upnp.PublicIp) ? _upnp.PublicIp : null;   // the internet address friends join (the co-op menu's join code)
+        volatile bool _opened;   // the router opened the port (and gave an address)
         public int Port => _port;
 
         BuiltInServer(RelayHost host, int port, bool upnp, string roomName, string listServer)
@@ -34,7 +36,7 @@ namespace RDR2Coop.Mod
             _roomName = roomName;
             _listServer = listServer;
             Status = $"server '{roomName}' on UDP {port}";
-            if (!upnp) Note($"Co-op server running (UDP {port}). UPnP is off: forward UDP {port} to this PC for friends over the internet.");
+            if (!upnp) { CoopScript.Log($"Co-op server running (UDP {port}). UPnP is off: Tailscale, or UDP {port} forwarded to this PC by hand."); _notes.Enqueue(Ready); }
             if (upnp || listServer != null) new Thread(() => Background(upnp)) { IsBackground = true, Name = "RDR2Coop.ServerNet" }.Start();
         }
 
@@ -50,6 +52,8 @@ namespace RDR2Coop.Mod
                 return null;
             }
         }
+
+        const string Ready = "Co-op: your game is open for friends. F10 twice > Invite a friend shows your join code.";   // the address stays off the screen (streams)
 
         public string TakeNote() => _notes.TryDequeue(out string note) ? note : null;
 
@@ -82,6 +86,7 @@ namespace RDR2Coop.Mod
                         nextRenew = Environment.TickCount + RenewMs;
                         if (err != null && err != lastRenewError) Note("Co-op: the router stopped opening UDP " + _port + " (" + err + "): friends can't join until it's open again or forwarded by hand.");
                         lastRenewError = err;
+                        _opened = err == null && !string.IsNullOrWhiteSpace(_upnp.PublicIp);
                         if (err == null && _upnp.PublicIp != lastIp)   // the provider gave a new address: the old join address is wrong now
                         {
                             lastIp = _upnp.PublicIp;
@@ -127,8 +132,10 @@ namespace RDR2Coop.Mod
             }
             else
             {
+                _opened = true;
                 Status += $", friends join {u.PublicIp}:{_port}";
-                Note($"Co-op server open to the internet: friends join {u.PublicIp} port {_port}");
+                CoopScript.Log($"Co-op server open to the internet: friends join {u.PublicIp} port {_port}");
+                _notes.Enqueue(Ready);
             }
         }
 

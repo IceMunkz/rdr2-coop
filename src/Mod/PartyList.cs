@@ -55,12 +55,16 @@ namespace RDR2Coop.Mod
             return _health;
         }
 
+        // The players' lines without the title, for the co-op menu's Players tab (alert: down or dead).
+        public IList<(string text, bool alert)> People => _lines.Skip(1).Select(l => (l.text, l.color == Alert)).ToList();
+
         // Every tick while connected: the lines are made every 250 ms (also to notice
-        // someone going down while it's hidden), drawn every frame while it shows.
-        public void Tick(ServerLink link, Func<byte, PlayerState?> stateOf, Ped me, bool meDown, long now)
+        // someone going down while it's hidden), drawn every frame while it shows (draw false: the co-op menu is open
+        // and lists them itself; the panel sat over the menu's corner).
+        public void Tick(ServerLink link, Func<byte, PlayerState?> stateOf, Ped me, bool meDown, long now, bool draw = true)
         {
-            if (!Extras.PartyList) return;
-            if (now - _refreshedMs >= RefreshMs) { _refreshedMs = now; Refresh(link, stateOf, me, meDown, now); }
+            if (now - _refreshedMs >= RefreshMs) { _refreshedMs = now; Refresh(link, stateOf, me, meDown, now); }   // the menu's list too, with the switch off
+            if (!Extras.PartyList || !draw) return;
             if (!_on && now >= _until) return;
             if (MissionProbe.InMissionScene || HUD.IS_PAUSE_MENU_ACTIVE() || CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_OUT()) return;
             Ui.Panel(_lines, _width, 1264f - _width);
@@ -71,7 +75,7 @@ namespace RDR2Coop.Mod
             var at = CoopScript.ToNet(me.Position);
             var mine = new PlayerState { Position = at, Health = Health(me.Handle, now),
                                          Flags = me.IsDead ? StateFlags.Dead : meDown ? StateFlags.Downed : StateFlags.None };
-            var lines = new List<(string text, Color color)> { ("Co-op party", Title) };
+            var lines = new List<(string text, Color color)> { (link.Roster.Count > 1 ? "Co-op" : "Co-op: nobody else here yet", Title) };
             var down = new HashSet<byte>();
             foreach (var e in link.Roster.OrderBy(e => e.Id != link.MyId))   // us first
             {

@@ -35,17 +35,20 @@ PLAYING TOGETHER
        PreferHost=Yes
        Password=pick-a-password      (tell your friends)
      When the game starts, the mod asks your router to open UDP port 27460
-     (UPnP) and shows the address to give your friends (F10 shows it again).
-     If it says your router didn't answer: turn UPnP on in the router, or
-     forward UDP 27460 to your PC by hand.
+     (UPnP). Once your save is loaded, F10 twice > Players > Invite a friend
+     shows your join code (address:port/password); Enter copies it, to paste
+     into a chat. Send it privately: it has your password in it.
+     If it says it has no address for your friends: turn UPnP on in the
+     router, forward UDP 27460 to your PC by hand, or use Tailscale.
      Windows: the first time, Windows asks whether RDR2 may use the network;
      the box can hide behind the game, so alt-tab and click Allow (tick
      Public too). The Windows installer sets this up for you.
-  Friends: press F10 twice in game to open the co-op menu. It shows co-op
-     games on your home network, and games whose host set Public=Yes online.
-     Pick one with the arrow keys (F searches the list by name), press Enter
-     and type its password. The choice is saved, so next time you join it
-     straight away.
+  Friends: paste the host's join code into the co-op setup, or in game press
+     F10 twice for the co-op menu, open its Join tab (Q / E switch tabs) and
+     pick Join with a code. The same tab lists co-op games on your home
+     network (and games listed online, where the online list is on): pick one
+     with the arrow keys (F searches by name), press Enter and type its
+     password. The choice is saved, so next time you join it straight away.
      Or by hand, in scripts/RDR2Coop.ini:
        Server=the address the host gives you
        Password=the host's password
@@ -59,7 +62,7 @@ PLAYING TOGETHER
      server from the Discord (see HELP below): in #find-a-partner, open
      "Dedicated servers (start one here)", press Start a dedicated server and
      pick a name and a password. Within a minute it's in the co-op menu
-     (F10 twice) as "name (dedicated)". Up to 15 run at once, one per person;
+     (F10 twice > Join) as "name (dedicated)". Up to 15 run at once, one per person;
      it stops after 30 minutes empty, after 12 hours, or when you press Stop.
 
 RUNNING A SEPARATE SERVER (optional: always on, e.g. a Raspberry Pi or VPS)
@@ -80,99 +83,99 @@ RUNNING A SEPARATE SERVER (optional: always on, e.g. a Raspberry Pi or VPS)
   More (running it as a Linux service, VPS, security): server/README-SERVER.md
 
 IN GAME
-  Load your story save; a subtitle says when you've joined.
+  Load your story save. A small box at the top of the screen says what co-op
+  is doing ("Pete95 joined", "you're down"...): one message at a time, the
+  important ones first, and a question you answer with Y or N stays up while
+  it asks. Nothing shows over the pause menu or the co-op menu, and only
+  questions show over a story cutscene. Messages=Subtitles under [Visuals]
+  in RDR2Coop.ini puts the messages back on the game's own line at the
+  bottom, as before.
+
+  KEYS (change them under [Keys] in RDR2Coop.ini; the co-op menu lists them
+  too: More > Keys)
+    F10 ........ who's here, for a few seconds (the list top right)
+    F10 twice .. the co-op menu
+    T .......... chat to everyone (Enter sends, Esc cancels)
+    F7 ......... revive a partner who's down (stand next to them)
+    F9 ......... go to your partner (while you're down: watch them)
+    Y / N ...... answer a question on screen
+    Insert ..... reload the mod
+    F11 ........ guests: the host's enRage nemeses who hold a grudge on you
+
+  THE CO-OP MENU (F10 twice; Q and E switch tabs, Enter picks, F10 closes)
+    Players  Who's here: everyone's health, who's down, how far and which
+             way. Then: Invite a friend (host: your join code), Friends join
+             your missions (host: see MISSIONS below), Emote, Ping where I'm
+             looking, Give money to a partner, Watch <name> (while you're
+             down) and Take a seat at the host's poker table (near it).
+             Rows that don't apply right now aren't shown.
+    Join     Join with a code, Host your own game here (after joining
+             someone else's), and the co-op games on your home network.
+    More     The keys, and things you rarely need.
+
+  WHOSE STORY
   Everyone plays their own save, and the host's story is the one you share
-  (as a guest your own story missions don't start; the host's do):
-  the player whose story you want to play hosts, and the others come along
+  (as a guest your own story missions don't start; the host's do): the
+  player whose story you want to play hosts, and the others come along
   (their own saves don't change). A save still in Chapter 1 keeps you in the
   snowy mountains with the map locked, so to join someone, be past Chapter 1
   (finish it, or load a save from the start of Chapter 2). A host in Chapter 1
-  is fine: the mission party (F10 twice) brings friends to them.
-  The mission party is on by default: as soon as someone else is on the
-  server, everyone follows the host into missions. Members are faded out
-  while the host is in a cutscene and put next to the host afterwards, or when
-  the host gets far away. Far from the host (hunting, say) you are asked first:
-  "going to <host> in 30 s" - N keeps you where you are for 5 minutes, Y goes
-  at once. The host can switch the party off and on in the co-op menu.
+  is fine: missions together bring friends to them.
+
+  MISSIONS TOGETHER ("Friends join your missions", the mission party)
+  On by default as soon as a friend joins: when the host starts a story
+  mission, the friends come along. While the host is in a cutscene or a
+  loading screen, a friend's game plays the cutscene too or shows a dark
+  screen saying "<host> is in a cutscene"; afterwards the friend is put next
+  to the host, and also whenever the host gets far away (fast travel). A
+  friend who is far from the host (hunting, say) is asked first: "taking you
+  to <host> in 30 s. Y: go now  N: stay here". N keeps you where you are for
+  5 minutes. The host switches it off and on in the co-op menu (Players).
   Guests see where the host's story missions start: yellow markers named
   "<host>'s mission". Objective waypoints inside a running mission stay on the
   host's map only (they live inside each mission's own script), so follow the
-  host once a mission starts. In a mission party, get to a start marker first
-  and the host can press Y to join you there.
-  F10 twice opens the co-op menu: the mission party switch (host), host
-  your own game again after joining someone else's, and the server browser.
-  When a newer version is out, the mod says so (it checks at the start and
-  every 30 minutes while you play) and the menu offers "Update to x": it
-  installs only releases signed by the mod (press Insert to load it).
-  UpdateCheck=No in RDR2Coop.ini turns that off.
-  Co-op logs (optional): the mod asks once whether to send your co-op logs to
-  the developer, so bugs get found and fixed sooner. Nothing is sent unless
-  you say yes; addresses and folders are removed first. Stable versions send
-  every 30 minutes, betas every 10. F10 twice > Co-op logs (or SendLogs=No in
-  RDR2Coop.ini) switches it off.
+  host once a mission starts. Get to a start marker first and the host can
+  press Y to join you there.
+
+  DOWN AND REVIVE
+  With a partner in the session, low health puts you down instead of dead.
+  A partner revives you with F7 next to you (your name over your head says
+  so on their screen); otherwise you get up when the fight is over, or after
+  3 minutes the game's own death goes ahead. While you're down, F9 (or the
+  co-op menu > Watch <name>) watches a partner from behind them; F9 again
+  goes to the next one, Esc stops, and getting up brings your own view back.
+
+  WHILE YOU PLAY A GAME
   While you fish, play a mini-game (poker, blackjack, dominoes, five finger
   fillet), take a bath, sit in the barber's chair or watch a show, co-op leaves
   your game alone until you're done (no fades or moves, your own world around
   you) and tells your partners what you're doing. MiniGames=No in RDR2Coop.ini
-  turns that off.
-  Insert reloads the mod, F10 shows co-op status,
-  F7 revives a downed partner, F9 teleports to your partner, F11 (guests) lists the host's enRage nemeses who have a grudge against you.
-  F10 also shows the party list for a few seconds (top right: everyone's
-  health, who's down, how far and which way); it pops up by itself when
-  someone joins, leaves or goes down. PartyList= under [Keys] in
-  RDR2Coop.ini sets a key that keeps it on.
-  F10 twice > Scoreboard shows the session's scoreboard (top right: everyone's
-  kills, downs, revives, winnings and contest wins); pick it again to hide it.
-  Scoreboard= under [Keys] in RDR2Coop.ini gives it a key.
-  F10 twice > Emote: wave, tip your hat, point, come here, clap, laugh, nod
-  or wave it off, and your partners see you do it (you can keep walking).
-  EmoteMenu= under [Keys] in RDR2Coop.ini gives it a key.
-  F10 twice > Start a contest > Race starts a horse race to your map waypoint
-  (set one first), any way or on horseback only: everyone within 60 m of you
-  is in after a 10-second countdown, and the standings show top right. F10
-  twice > Quit the race drops you out of one and off everyone's standings
-  (Call off the race, if you started it, ends it for everyone); the other
-  contests below quit and call off the same way.
-  F10 twice > Start a contest > Hunting: 3, 5 or 10 minutes to get the most
-  points for the animals you kill (the bigger the animal, the more points).
-  F10 twice > Start a contest > Shooting stands 10 or 20 bottles on the
-  ground ahead of you for 30 or 60 seconds: everyone within 60 m shoots
-  their own (each game has its own bottles, so partners seem to shoot at
-  nothing) and whoever breaks the most wins.
-  F10 twice > Start a contest > Duel challenges a partner within 20 m to a
-  quick draw: face them, hands off your gun, and on "DRAW!" the first to
-  hit the other wins (fire too soon and you lose).
-  While you're down or dead, F9 (or F10 twice > Watch <name>) watches a
-  partner from behind them; F9 again goes to the next partner, Esc stops,
-  and getting up or respawning brings your own view back.
-  F10 twice > Ping where I'm looking marks the spot you look at (up to 200 m)
-  on your partners' maps and in their world for 12 seconds. Ping= under
-  [Keys] in RDR2Coop.ini gives it a key.
-  F10 twice > Give money to a partner hands them some of your cash ($10,000
-  at most); if their game doesn't take it within 10 seconds you get it back.
-  F10 twice > Play cards or dice here opens a table where you stand (pick the
-  game and the stakes); partners within 10 m sit down with F10 twice > Join
-  <name>'s <game> table. When it's your move a list of moves opens by itself (F10
-  twice > Your move at the table brings it back); F10 twice > Leave the table
-  gets you up, and so does walking 15 m away.
-  Dominoes there is All Fives: match an open end, score whenever the ends
-  add up to a multiple of 5, draw when you can't play; the first to 100
-  takes the stakes from each of the others.
-  Liar's dice: bid how many dice on the whole table show a face (ones are
-  wild), or call Liar! or Spot on; whoever's wrong loses a die, and the last
-  with dice takes the pot.
-  At blackjack the player who opens the table deals and is the house: what
-  you win comes from their cash and what you lose goes to it.
-  Poker is Texas hold 'em: the stakes are the big blind, and cards show as two
-  letters, rank then suit (As = ace of spades, Td = ten of diamonds).
-  T opens the chat: type a message and press Enter, and everyone in the
-  session sees it for 10 seconds (partners need 0.8.0 too; [Keys] Chat= in
-  RDR2Coop.ini changes the key).
+  turns that off. At one of the story's poker tables, a partner can take a
+  card player's seat: co-op menu > Take a seat at <host>'s poker table.
+
+  MORE
+  The party list (F10 once) pops up by itself when someone joins, leaves or
+  goes down. PartyList= under [Keys] sets a key that keeps it on.
+  Emote: wave, tip your hat, point, come here, clap, laugh, nod or wave it
+  off, and your partners see you do it (you can keep walking). EmoteMenu=
+  under [Keys] gives it a key.
+  Ping where I'm looking marks the spot you look at (up to 200 m) on your
+  partners' maps and in their world for 12 seconds. Ping= under [Keys] gives
+  it a key.
+  Give money to a partner hands them some of your cash ($10,000 at most); if
+  their game doesn't take it within 10 seconds you get it back.
+  Chat (T): everyone in the session sees your message for 10 seconds, in a
+  panel on the left.
   Next to a partner on their horse, F (the mount button) sits you behind them;
   dismount to get off. RideDouble= under [Keys] gives it a key of its own.
+  The mod's own card and dice tables, contests (races, duels...) are not in
+  the menu in this version; Scoreboard= under [Keys] still shows the session's
+  scoreboard (kills, downs, revives, winnings).
   AppearAs= in scripts/RDR2Coop.ini lets partners see you as another character
   model (e.g. CS_charlessmith). Outfits are only copied for your own character
   model, so setting AppearAs= shows that model's default look instead.
+  Updates and logs: this community build never updates itself and never
+  uploads anything; your logs stay in the game's scripts folder.
 
 ENRAGE (optional, host only)
   The unofficial enRage co-op patch comes with the mod, and the mod applies it

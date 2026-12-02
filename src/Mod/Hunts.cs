@@ -34,7 +34,7 @@ namespace RDR2Coop.Mod
                 var hunt = _hunt;
                 if (hunt == null || human || player != hunt.Me || MissionProbe.StoryMission || MissionProbe.InMissionScene) return;
                 int points = hunt.Killed(model, _now);
-                if (points > 0) RDR2.UI.Screen.DisplaySubtitle($"Co-op: {Hunting.AnimalName(model)}, {points} point{(points == 1 ? "" : "s")}");
+                if (points > 0) Notify.Say($"Co-op: {Hunting.AnimalName(model)}, {points} point{(points == 1 ? "" : "s")}");
             }
             catch (Exception e) { CoopScript.Log("hunting kill: " + e.Message); }
         }

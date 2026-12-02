@@ -385,7 +385,7 @@ namespace RDR2Coop.Mod
         static void Say(string text)   // waits while we play at one of the game's own tables; names come from strangers: no ~ < >
         {
             text = new string(text.Where(c => c != '~' && c != '<' && c != '>').ToArray());
-            if (!TableGames.Hold(text)) Screen.DisplaySubtitle(text);
+            Notify.Say(text);
         }
     }
 }

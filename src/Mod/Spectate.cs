@@ -35,6 +35,7 @@ namespace RDR2Coop.Mod
         List<(string text, Color color)> _line;
 
         bool Watching => _cam != 0;
+        public static bool OnScreen { get; private set; }   // its line is up top centre: the message box goes under it (Notify)
 
         public bool OnKey(Keys key)
         {
@@ -50,6 +51,7 @@ namespace RDR2Coop.Mod
         // puppetOf: a partner's stand-in handle, 0 when there's none (too far, or not spawned yet).
         public void Tick(bool downOrDead, ServerLink link, Func<byte, int> puppetOf, long now)
         {
+            OnScreen = false;
             _can = Extras.Spectate && downOrDead && !MissionProbe.InMissionScene && !MissionProbe.StoryMission && !Activities.Busy;
             if (!_can) { _next = _stop = false; MenuLabel = null; Stop(); return; }
             if (Watching) foreach (uint input in Pause) PAD.DISABLE_CONTROL_ACTION(0, input, false);   // this frame too when Esc stops it
@@ -61,13 +63,13 @@ namespace RDR2Coop.Mod
                 if (Watching)
                 {
                     int ped = puppetOf(_who);
-                    if (ped == 0) { Screen.DisplaySubtitle($"Co-op: {_whoName} is out of sight"); Stop(); }
+                    if (ped == 0) { Notify.Say($"Co-op: {_whoName} is out of sight"); Stop(); }
                     else if (ped != _ped) Watch(ped);   // their stand-in was made again (another model)
                 }
                 byte id = Watching ? _who : Pick(link, puppetOf, out _);
                 MenuLabel = id == 0 ? null : (Watching ? "Stop watching " : "Watch ") + link.NameOf(id);
             }
-            if (Watching && !HUD.IS_PAUSE_MENU_ACTIVE() && !CAM.IS_SCREEN_FADED_OUT()) Ui.Panel(_line, _width, 652f - _width / 2f, 16f);   // centred on 640
+            if (OnScreen = Watching && !HUD.IS_PAUSE_MENU_ACTIVE() && !CAM.IS_SCREEN_FADED_OUT()) Ui.Panel(_line, _width, 652f - _width / 2f, 16f);   // centred on 640
         }
 
         // The next partner in sight, or (near false) the next one at all, for "too far to watch"; 0: nobody else here.
@@ -82,8 +84,8 @@ namespace RDR2Coop.Mod
         void Switch(ServerLink link, Func<byte, int> puppetOf)
         {
             byte id = Pick(link, puppetOf, out bool near);
-            if (id == 0) { Screen.DisplaySubtitle("Co-op: nobody to watch"); return; }
-            if (!near) { Screen.DisplaySubtitle($"Co-op: {link.NameOf(id)} is too far to watch"); return; }
+            if (id == 0) { Notify.Say("Co-op: nobody to watch"); return; }
+            if (!near) { Notify.Say($"Co-op: {link.NameOf(id)} is too far to watch"); return; }
             if (id == _who && Watching) return;
             _who = id;
             Watch(puppetOf(id));
@@ -115,6 +117,7 @@ namespace RDR2Coop.Mod
         // Back to the game's own camera. Safe to call any time.
         public void Stop()
         {
+            OnScreen = false;
             if (_cam == 0) { _who = 0; _ped = 0; return; }
             CAM.SET_CAM_ACTIVE(_cam, false);
             CAM.RENDER_SCRIPT_CAMS(false, false, 3000, true, false, 0);

@@ -17,6 +17,10 @@ static class NetTests
         Run("garbage and truncated packets are ignored", RejectsGarbage);
         Run("long names are cut to 32 bytes", LongNames);
         Run("party list: compass, distance, health, states, hostile names", PartyListLines);
+        Run("messages: one at a time, important first, repeats and old chatter dropped, kept lines on top", SayQueueRules);
+        Run("join codes: read and written, the address friends can reach", JoinCodes);
+        Run("co-op text: who came and went, why the link dropped, the status line, plain lines", CoopTextLines);
+        Run("co-op menu: three tabs, each row in its own, the keys list", CoopMenuTabs);
         Run("name tags: ~codes~ out, long names cut, smaller further away", NameTagText);
         Run("interpolates between snapshots", InterpolatesMidpoint);
         Run("heading blends the short way round", HeadingWrap);
@@ -2080,7 +2084,7 @@ static class NetTests
         Check(PartyLines.Line("Sam", false, false, st, o) == "Sam   50%   12 m N", PartyLines.Line("Sam", false, false, st, o));
         Check(PartyLines.Line("Arthur", true, true, new PlayerState { Position = o, Health = 255 }, o) == "Arthur (you, host)   100%", "our own line");
         st.Flags = StateFlags.Downed;
-        Check(PartyLines.Line("Sam", true, false, st, o) == "Sam (host)   DOWN   12 m N", "down");
+        Check(PartyLines.Line("Sam", true, false, st, o) == "Sam (host)   DOWN, needs a revive   12 m N", "down");
         st.Flags = StateFlags.Downed | StateFlags.Dead;
         Check(PartyLines.Line("Sam", false, false, st, o) == "Sam   dead   12 m N", "dead beats down");
         st.Flags = StateFlags.InCutscene;
@@ -2089,9 +2093,143 @@ static class NetTests
         Check(PartyLines.Line("Ann", false, false, st, o) == "Ann   50%   far away, 2.3 km W", PartyLines.Line("Ann", false, false, st, o));
         st.Health = 0;   // 0.7.x players send no health
         Check(PartyLines.Line("Old", false, false, st, o) == "Old   far away, 2.3 km W", "unknown health left out");
-        Check(PartyLines.Line("Tim", false, false, null, o) == "Tim   loading", "no state yet");
+        Check(PartyLines.Line("Tim", false, false, null, o) == "Tim   joining", "no state yet");
         string bad = PartyLines.Line("~e~Evil\n<font>" + new string('x', 300), false, false, null, o);
-        Check(bad == "eEvilfont" + new string('x', 11) + "   loading" && PartyLines.Line("~~", false, false, null, o) == "?   loading", "names cleaned: " + bad);
+        Check(bad == "eEvilfont" + new string('x', 11) + "   joining" && PartyLines.Line("~~", false, false, null, o) == "?   joining", "names cleaned: " + bad);
+    }
+
+    // Runs the queue frame by frame (16 ms) from `from` to `to`, at that floor.
+    static long Frames(SayQueue q, long from, long to, SayLevel floor = SayLevel.Chatter)
+    {
+        for (long t = from; t <= to; t += 16) q.Tick(t, floor);
+        return to;
+    }
+
+    static void SayQueueRules()
+    {
+        var q = new SayQueue();
+        float a;
+        Check(q.Add("Co-op: Ann joined", SayLevel.Normal, 0) && !q.Add("Co-op: Ann joined", SayLevel.Normal, 100), "a repeat while it's waiting is dropped");
+        Check(q.Add("Co-op: Bob joined", SayLevel.Normal, 50), "another line waits");
+        long t = Frames(q, 0, 500);
+        Check(q.Current(SayLevel.Chatter, out a) == "Co-op: Ann joined" && a > 0.99f, "the first line is up, fully faded in: " + q.Current(SayLevel.Chatter, out a));
+        t = Frames(q, t, 2000);
+        Check(q.Current(SayLevel.Chatter, out a) == "Co-op: Ann joined", "it stays up at least MinMs, not replaced by the next");
+        t = Frames(q, t, 3400);
+        Check(q.Current(SayLevel.Chatter, out a) == "Co-op: Bob joined", "with a line waiting it gives way after MinMs");
+        // An important line goes first, at once; the barely seen one comes back after it.
+        Check(q.Add("Co-op: you're down", SayLevel.Important, t), "important added");
+        t = Frames(q, t, t + 32);
+        Check(q.Current(SayLevel.Chatter, out a) == "Co-op: you're down", "important cuts in");
+        t = Frames(q, t, t + SayQueue.ShowMs("Co-op: you're down", SayLevel.Important) + 100);
+        Check(q.Current(SayLevel.Chatter, out a) == "Co-op: Bob joined", "the cut-off line comes back after: " + q.Current(SayLevel.Chatter, out a));
+        // A line said every 4 s shows once, not again while it keeps coming; after a quiet spell it can come back.
+        var r = new SayQueue();
+        int shown = 0; string last = null;
+        for (long now = 0; now < 40000; now += 16)
+        {
+            if (now % 4000 == 0) r.Add("Co-op: Ann is in a cutscene", SayLevel.Chatter, now);
+            r.Tick(now, SayLevel.Chatter);
+            string c = r.Current(SayLevel.Chatter, out a);
+            if (c != null && c != last) shown++;
+            last = c;
+        }
+        Check(shown == 1, "said every 4 s for 40 s: shown once, not " + shown);
+        Check(r.Add("Co-op: Ann is in a cutscene", SayLevel.Chatter, 40000 + SayQueue.RepeatMs + 1), "after a quiet spell it may come again");
+        // Old chatter isn't shown late; a long gap (loading) uses up no showing time.
+        var s = new SayQueue();
+        s.Add("Co-op: first", SayLevel.Normal, 0);
+        s.Add("Co-op: old news", SayLevel.Chatter, 0);
+        s.Tick(0, SayLevel.Never);
+        s.Tick(SayQueue.StaleMs + 1000, SayLevel.Never);
+        Check(s.Waiting == 0, "news waiting past StaleMs is dropped: " + s.Waiting);
+        var g = new SayQueue();
+        g.Add("Co-op: hello", SayLevel.Normal, 0);
+        g.Tick(0, SayLevel.Chatter); g.Tick(16, SayLevel.Chatter);
+        g.Tick(60000, SayLevel.Chatter);   // a minute-long gap
+        Check(g.Current(SayLevel.Chatter, out a) == "Co-op: hello", "a long gap doesn't use up its time");
+        // Over a cutscene (floor Important) news waits and isn't used up; kept lines show.
+        var c2 = new SayQueue();
+        c2.Add("Co-op: Bob joined", SayLevel.Normal, 0);
+        Frames(c2, 0, 8000, SayLevel.Important);
+        Check(c2.Current(SayLevel.Important, out a) == null, "news doesn't show over a cutscene");
+        c2.Keep("follow", "Co-op: taking you to Ann in 20 s", SayLevel.Important, 8000, 1600);
+        Check(c2.Prompt(SayLevel.Important) == "Co-op: taking you to Ann in 20 s", "a kept line shows over a cutscene");
+        Frames(c2, 8000, 8500);
+        Check(c2.Current(SayLevel.Chatter, out a) == "Co-op: Bob joined", "after it, the news shows");
+        // Kept lines: refreshed they stay, the newest wins at the same level, they lapse, Drop ends them.
+        c2.Keep("down", "Co-op: you're down (40 s left)", SayLevel.Important, 8600, 1600);
+        Check(c2.Prompt(SayLevel.Chatter) == "Co-op: you're down (40 s left)", "the newest kept line of a level wins");
+        c2.Keep("revive", "Co-op: press F7", SayLevel.Urgent, 8600, 1600);
+        Check(c2.Prompt(SayLevel.Chatter) == "Co-op: press F7", "a more important kept line wins");
+        c2.Drop("revive");
+        Frames(c2, 8600, 9500);
+        Check(c2.Prompt(SayLevel.Chatter) == "Co-op: you're down (40 s left)", "dropped, the next shows");
+        Frames(c2, 9500, 12000);
+        Check(c2.Prompt(SayLevel.Chatter) == null, "not refreshed: gone after its time");
+        Check(!c2.Add("", SayLevel.Normal, 0) && !c2.Add("x", SayLevel.Never, 0), "empty lines and Never aren't queued");
+        // A flood keeps the important ones.
+        var f = new SayQueue();
+        f.Add("Co-op: error", SayLevel.Important, 0);
+        for (int i = 0; i < 20; i++) f.Add("Co-op: chatter " + i, SayLevel.Chatter, i);
+        Check(f.Waiting == SayQueue.MaxWaiting, "at most MaxWaiting wait");
+        f.Tick(30, SayLevel.Chatter);
+        Check(f.Current(SayLevel.Chatter, out a) == "Co-op: error", "the important one survived the flood and goes first");
+        Check(SayQueue.ShowMs("short", SayLevel.Normal) == 3500 && SayQueue.ShowMs(new string('x', 500), SayLevel.Normal) == 9000
+              && SayQueue.ShowMs("short", SayLevel.Important) == 5000, "showing time: by length, capped, longer for important");
+    }
+
+    static void JoinCodes()
+    {
+        Check(JoinCode.TryParse("100.101.102.103:27460/Ab3dE7fG9hJ2kL4m", 27460, out var ad, out int port, out var pw)
+              && ad == "100.101.102.103" && port == 27460 && pw == "Ab3dE7fG9hJ2kL4m", "the installer's code");
+        Check(JoinCode.TryParse("  86.12.34.56 : 27461 / secret ", 27460, out ad, out port, out pw) && ad == "86.12.34.56" && port == 27461 && pw == "secret", "spaces typed around the parts");
+        Check(JoinCode.TryParse("my-host.example.com/pw", 27460, out ad, out port, out pw) && ad == "my-host.example.com" && port == 27460 && pw == "pw", "no port: the default");
+        Check(JoinCode.TryParse("86.12.34.56", 27460, out ad, out port, out pw) && pw == "", "no password: read, the menu asks for one");
+        Check(!JoinCode.TryParse("", 27460, out ad, out port, out pw) && !JoinCode.TryParse("86.12.34.56:99999/pw", 27460, out ad, out port, out pw)
+              && !JoinCode.TryParse("not a code at all", 27460, out ad, out port, out pw) && !JoinCode.TryParse("...", 27460, out ad, out port, out pw), "not codes");
+        Check(JoinCode.Format("86.12.34.56", 27460, "pw") == "86.12.34.56:27460/pw" && JoinCode.Format("1.2.3.4", 1, "") == "1.2.3.4:1", "written like the installer's");
+        Check(JoinCode.TryParse(JoinCode.Format("86.12.34.56", 27460, "p@ss!"), 1, out ad, out port, out pw) && pw == "p@ss!" && port == 27460, "round trip");
+        bool same;
+        var locals = new[] { "127.0.0.1", "192.168.1.20", "100.101.102.103", "169.254.3.4" };
+        Check(JoinCode.PickAddress("86.12.34.56", locals, out same) == "86.12.34.56" && !same, "the router's internet address first");
+        Check(JoinCode.PickAddress(null, locals, out same) == "100.101.102.103" && !same, "no router address: Tailscale's");
+        Check(JoinCode.PickAddress("100.70.1.1", new[] { "192.168.1.20" }, out same) == "192.168.1.20" && same, "a shared (CGNAT) router address isn't one; home network, same network only");
+        Check(JoinCode.PickAddress("192.168.0.1", new[] { "169.254.1.1", "127.0.0.1" }, out same) == null && !same, "nothing usable: null");
+        Check(JoinCode.Tailscale("100.64.0.1") && JoinCode.Tailscale("100.127.255.254") && !JoinCode.Tailscale("100.128.0.1") && !JoinCode.Tailscale("10.0.0.1"), "Tailscale's range");
+    }
+
+    static void CoopTextLines()
+    {
+        Check(CoopText.Plain("Co-op: you're <down>~") == "You're down", "no prefix, no markup, capital first: " + CoopText.Plain("Co-op: you're <down>~"));
+        Check(CoopText.Plain("~r~Danger~s~ ahead") == "Danger ahead", "colour codes go whole: " + CoopText.Plain("~r~Danger~s~ ahead"));
+        Check(CoopText.Plain("Co-op error: x") == "Co-op error: x" && CoopText.Plain("Ann has come for you.") == "Ann has come for you.", "other lines as they are");
+        var none = new string[0];
+        Check(CoopText.RosterNews(none, new[] { "Ann" }, "Ann", "Ann") == null, "a host alone: nothing to say");
+        Check(CoopText.RosterNews(none, new[] { "Ann", "Bob" }, "Bob", "Ann") == "Co-op: you're in Ann's game", "a guest gets in");
+        Check(CoopText.RosterNews(none, new[] { "Ann", "Bob", "Cid" }, "Bob", "Ann") == "Co-op: you're in Ann's game with Cid", "with someone else there too");
+        Check(CoopText.RosterNews(new[] { "Ann" }, new[] { "Ann", "Bob" }, "Ann", "Ann") == "Co-op: Bob joined", "someone joins");
+        Check(CoopText.RosterNews(new[] { "Ann", "Bob", "Cid" }, new[] { "Ann", "Dan" }, "Ann", "Ann") == "Co-op: Dan joined, Bob and Cid left", "joins and leaves at once");
+        Check(CoopText.RosterNews(new[] { "Ann", "Bob" }, new[] { "Ann", "Bob" }, "Ann", "Ann") == null, "no change: nothing");
+        Check(CoopText.Disconnect("refused: wrong password").Contains("wrong password") && CoopText.Disconnect("server not answering").Contains("Trying again")
+              && CoopText.Disconnect("refused: version mismatch: server 14, you 13").Contains("different version") && CoopText.Disconnect("odd").Contains("odd"), "reasons in plain words");
+        Check(CoopText.Status(true, 2, null, "F10", true, null) == "Co-op: 2 players here - F10 again opens the co-op menu", CoopText.Status(true, 2, null, "F10", true, null));
+        Check(CoopText.Status(true, 1, null, "F10", false, null) == "Co-op: nobody else is here yet", "alone, with a menu key of its own");
+        Check(CoopText.Status(false, 0, "trying", "F10", false, "x is out") == "Co-op: not connected yet (trying). x is out", "not connected, with a note");
+    }
+
+    static void CoopMenuTabs()
+    {
+        Check(CoopMenu.Tabs.SequenceEqual(new[] { "Players", "Join", "More" }), "the tabs");
+        Check(CoopMenu.TabOf(CoopMenu.Row.Party) == CoopMenu.Players && CoopMenu.TabOf(CoopMenu.Row.ByCode) == CoopMenu.Join
+              && CoopMenu.TabOf(CoopMenu.Row.HostHere) == CoopMenu.Join && CoopMenu.TabOf(CoopMenu.Row.Server) == CoopMenu.Join
+              && CoopMenu.TabOf(CoopMenu.Row.Update) == CoopMenu.More, "the menu's own rows");
+        Check(CoopMenu.TabOf(CoopMenu.Row.Extra, CoopMenu.More) == CoopMenu.More && CoopMenu.TabOf(CoopMenu.Row.Extra, null) == CoopMenu.Players
+              && CoopMenu.TabOf(CoopMenu.Row.Extra, "Play together") == CoopMenu.Players && CoopMenu.TabOf(CoopMenu.Row.Extra, CoopMenu.Join) == CoopMenu.Join, "feature rows");
+        Check(CoopMenu.PartyLabel(true).EndsWith("On") && CoopMenu.PartyLabel(false).EndsWith("Off"), "the switch says its state");
+        string keys = CoopText.KeysHelp("F10", "T", "F7", "F9", "Insert");
+        Check(keys.StartsWith("F10: ") && keys.Contains("T: chat") && keys.Contains("F7: revive") && keys.Contains("Y / N") && !keys.EndsWith("\n"), keys);
+        Check(!CoopText.KeysHelp("F10", null, "F7", "None", "Insert").Contains("chat") && !CoopText.KeysHelp("F10", null, "F7", "None", null).Contains("None"), "keys switched off are left out");
     }
 
     static void NameTagText()

@@ -98,7 +98,7 @@ namespace RDR2Coop.Mod
             Clear();
             _gone = true;
             CoopScript.Log("shooting: " + why);
-            RDR2.UI.Screen.DisplaySubtitle("Co-op: your bottles couldn't be set up, so you can't score this time");
+            Notify.Say("Co-op: your bottles couldn't be set up, so you can't score this time");
         }
 
         // Every bottle of ours goes; ready for the next contest.

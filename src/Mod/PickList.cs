@@ -17,7 +17,6 @@ namespace RDR2Coop.Mod
     {
         const int Rows = 10;
         const int KeyboardText = 0, KeyboardNumeric = 3;   // KTEXTTYPE_DEFAULT, KTEXTTYPE_NUMERIC
-        static readonly Color Title = Color.FromArgb(255, 200, 40, 40);
 
         public static PickList Current { get; private set; }
         public static bool IsOpen => Current != null || _ask != null;
@@ -72,11 +71,39 @@ namespace RDR2Coop.Mod
             PAD.DISABLE_ALL_CONTROL_ACTIONS(0);
             int first = Math.Max(0, Math.Min(p._selected - Rows / 2, p._rows.Count - Rows));
             int left = p.SecondsLeft;
-            var lines = new List<(string, Color)> { (p._title + (left > 0 ? $"   (please read: Enter in {left} s)" : "   (Up/Down pick, Enter choose, Esc close)"), Title) };
-            for (int i = first; i < Math.Min(p._rows.Count, first + Rows); i++)
-                lines.Add(((i == p._selected ? "> " : "   ") + p._rows[i].label, i == p._selected ? Color.Gold : Color.White));
-            if (p._hint != null) lines.Add((p._hint, Color.LightGray));
-            Ui.Panel(lines);
+            var rows = new List<(string, bool)>();
+            for (int i = first; i < Math.Min(p._rows.Count, first + Rows); i++) rows.Add((p._rows[i].label, i == p._selected));
+            Draw(p._title, left > 0 ? $"Please read this first: Enter in {left} s" : "Up / Down pick    Enter choose    Esc close", rows, p._hint);
+        }
+
+        // In the co-op menu's look (its ink panel, fonts and colours, the chosen row on a lighter band with a red edge),
+        // top left on the 1280x720 grid like before, kept to the middle 16:9 of a wider screen.
+        const float PX = 40f, PY = 56f, PW = 600f, RowH = 28f;
+        static readonly Color Back = Color.FromArgb(238, 10, 9, 8), Red = Color.FromArgb(255, 176, 26, 24), Cream = Color.FromArgb(255, 237, 233, 223),
+                              Bone = Color.FromArgb(255, 220, 216, 206), Dim = Color.FromArgb(255, 148, 143, 134), Chosen = Color.FromArgb(200, 58, 55, 50);
+
+        static void Draw(string title, string keys, IList<(string label, bool chosen)> rows, string hint)
+        {
+            var hintLines = hint == null ? new List<string>() : Ui.Wrap(hint, 70);
+            float h = 74f + rows.Count * RowH + (hintLines.Count > 0 ? 12f + hintLines.Count * 22f : 0f);
+            Ui.Centered(true);
+            try
+            {
+                Ui.Box(PX, PY, PW, h, Back);
+                Ui.Box(PX, PY, 3f, h, Red);
+                Ui.TextAt(new string((title ?? "").Where(c => c != '~').ToArray()), PX + 20f, PY + 10f, 0.44f, Cream, Ui.TitleFont);
+                Ui.TextAt(keys, PX + 20f, PY + 42f, 0.28f, Dim, Ui.BodyFont);
+                float y = PY + 70f;
+                foreach (var r in rows)
+                {
+                    if (r.chosen) { Ui.Box(PX + 12f, y - 3f, PW - 24f, RowH - 2f, Chosen); Ui.Box(PX + 12f, y - 3f, 3f, RowH - 2f, Red); }
+                    Ui.TextAt(r.label, PX + 26f, y, 0.34f, r.chosen ? Cream : Bone, Ui.BodyFont);
+                    y += RowH;
+                }
+                y += 10f;
+                foreach (var l in hintLines) { Ui.TextAt(l, PX + 20f, y, 0.30f, Dim, Ui.BodyFont); y += 22f; }
+            }
+            finally { Ui.Centered(false); }
         }
 
         // ---- a number or short text from the game's keyboard ----
@@ -96,7 +123,7 @@ namespace RDR2Coop.Mod
         static void TickAsk()
         {
             var a = _ask;
-            Ui.Panel(new List<(string, Color)> { (a.Title, Title), (a.Hint ?? "Type it, then Enter (Esc goes back)", Color.White) });
+            Draw(a.Title, a.Hint ?? "Type it, then Enter (Esc goes back)", new List<(string, bool)>(), null);
             int status = MISC.UPDATE_ONSCREEN_KEYBOARD();
             if (status == 0) { a.Shown = true; return; }
             string result = null;

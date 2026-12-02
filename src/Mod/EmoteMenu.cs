@@ -105,6 +105,6 @@ namespace RDR2Coop.Mod
             _asked.Clear();
         }
 
-        static void Say(string text) { if (!TableGames.Hold(text)) Screen.DisplaySubtitle(text); }   // waits while we play at a card table
+        static void Say(string text) { Notify.Say(text); }   // waits while we play at a card table
     }
 }

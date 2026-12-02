@@ -62,7 +62,7 @@ namespace RDR2Coop.Mod
             ENTITY.SET_ENTITY_HEALTH(me.Handle, MaxHealth / 2, 0);
             PLAYER.SET_PLAYER_CONTROL(Game.Player.Handle, true, 0, false);
             TASK.CLEAR_PED_TASKS(me.Handle, false, false);
-            RDR2.UI.Screen.DisplaySubtitle("Co-op: " + why);
+            Notify.Say("Co-op: " + why, SayLevel.Important, clear: "down");
             CoopScript.Log("up: " + why);
         }
 
@@ -99,7 +99,7 @@ namespace RDR2Coop.Mod
                     {
                         _returnAfterDeath = false;
                         ENTITY.SET_ENTITY_COORDS(me.Handle, Beside(ownerPos.Value), false, false, false, false);
-                        RDR2.UI.Screen.DisplaySubtitle($"Co-op: back with {ownerName}");
+                        Notify.Say($"Co-op: back with {ownerName}");
                     }
                 }
                 return;
@@ -141,10 +141,10 @@ namespace RDR2Coop.Mod
                 GetUp(ownerPos.HasValue ? Beside(ownerPos.Value) : (Vector3?)null, "the fight's over - back on your feet");
                 return;
             }
-            if (now - _lastSay > 4000)
+            if (now - _lastSay > 1000)   // a kept line (Notify): the countdown can tick every second without spamming
             {
                 _lastSay = now;
-                RDR2.UI.Screen.DisplaySubtitle($"Co-op: you're down - a partner can revive you, or you'll get up when the fight's over (you bleed out in {(BleedOutMs - (now - _downSince)) / 1000} s)");
+                Notify.Keep("down", $"Co-op: you're down. A partner can revive you, or you get up when the fight's over ({(BleedOutMs - (now - _downSince)) / 1000} s left)", ttlMs: 1600);
             }
         }
 

@@ -187,7 +187,7 @@ namespace RDR2Coop.Mod
         }
 
         // The subtitles carry partners' names: no game markup (~ < >) in them.
-        static void Say(string text) { text = Plain(text); if (!TableGames.Hold(text)) RDR2.UI.Screen.DisplaySubtitle(text); }
+        static void Say(string text) { text = Plain(text); Notify.Say(text); }
 
         static string Plain(string s) => new string((s ?? "").Where(c => c != '~' && c != '<' && c != '>').ToArray());   // names come from strangers
     }

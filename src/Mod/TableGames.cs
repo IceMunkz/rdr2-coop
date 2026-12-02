@@ -51,7 +51,7 @@ namespace RDR2Coop.Mod
             }
             if (_game != null) _busyUntil = now + AfterMs;
             bool busy = now < _busyUntil;
-            if (Busy && !busy && _held != null) { RDR2.UI.Screen.DisplaySubtitle(_held); _held = null; }
+            if (Busy && !busy && _held != null) { Busy = false; Notify.Say(_held); _held = null; }   // not busy first: Notify would hold it again
             Busy = busy;
             string send = TableRules.Due(_game, ref _sent, ref _sentMs, now);
             if (send != null) link.SendNotice(Protocol.Broadcast, NoticeKind.Activity, send);

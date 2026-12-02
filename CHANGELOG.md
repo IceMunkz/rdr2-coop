@@ -11,6 +11,37 @@ the server's relay.py together with the mod.
   and riding carry on under it. The words stay in the owner's game. It needs
   the new build on both sides; older games ignore it (no protocol change).
   [Gameplay] TalkGestures=No turns it off. Not yet tested in game.
+- Clearer co-op screens and messages (not yet tested in game: the layout is
+  worked out for a 1280x720 screen and may need nudging):
+  - Co-op's messages have their own box at the top of the screen instead of
+    the game's objective line, where each one replaced the last (and the
+    mission's own objective). One message at a time, the important ones
+    first, long enough to read; a line repeated every few seconds ("<host>
+    is in a cutscene") shows once, and old chatter is dropped rather than
+    shown late. Questions and countdowns ("taking you to <host> in 30 s.
+    Y: go now  N: stay here", "you're down", "press F7 to revive") stay up
+    while they last instead of being said again every 2-4 seconds. Nothing
+    shows over the pause menu or the co-op menu; only those questions show
+    over a story cutscene. [Visuals] Messages=Subtitles puts them back on the
+    game's line.
+  - The co-op menu's tabs are Players, Join and More. Players starts with
+    who's here (health, who's down, how far) and the things people use;
+    Join has the new "Join with a code" (the setup's address:port/password
+    code, typed in game), hosting your own game and the games on your
+    network; updates and the keys list are under More. The host's new
+    "Invite a friend" row shows the join code (router address, else
+    Tailscale's, else the home network's) and Enter copies it, as the setup
+    already promised. The beta-logs switch, which does nothing in this
+    build, is gone from it.
+  - Plainer words: the mission party is "Friends join your missions" (On or
+    Off), joins and leaves say who came or went instead of the whole list,
+    "your game runs this area" / "sharing X's world" became plain words and
+    the least important kind of message, a dropped link says what to do,
+    and the address stays off the screen. F10 once shows a short line (the
+    details go to the log). A partner who's down has "down - F7 next to them
+    revives" under their name. The pick-lists (emotes, give money) use the
+    menu's look. README-PLAYERS.txt's in-game part matches the menu again
+    (keys, tabs, missions together, down and revive).
 
 ## 0.9.0-beta.8.8-community.3 (community build, 2 Dec 2026) - protocol 14
 Same mod as community.2 (only its version number changed); setup changes:

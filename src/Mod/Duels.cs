@@ -39,7 +39,7 @@ namespace RDR2Coop.Mod
                 byte id = e.Id;
                 rows.Add((e.Name, () => done(Duel.Params(link.MyId, id, Rng.Next(Duel.MinPauseMs, Duel.MaxPauseMs + 1)))));
             }
-            if (rows.Count == 0) { Screen.DisplaySubtitle($"Co-op: stand within {Duel.RangeM:0} m of a partner to duel them"); done(null); return; }
+            if (rows.Count == 0) { Notify.Say($"Co-op: stand within {Duel.RangeM:0} m of a partner to duel them"); done(null); return; }
             PickList.Open("Duel who?", rows, () => done(null), "Face them, hands off your gun until DRAW!");
         }
 
@@ -50,7 +50,7 @@ namespace RDR2Coop.Mod
             bool fall = duel.TakeFall();   // now or never: not after a cutscene that came between
             if (MissionProbe.StoryMission || MissionProbe.InMissionScene || Activities.Busy) { Release(); return; }
             string cue = duel.Cue(now);
-            if (cue != null) { Screen.DisplaySubtitle(new string(cue.Where(c => c != '~' && c != '<' && c != '>').ToArray())); if (cue == Duel.DrawCue) AUDIO.PLAY_SOUND_FRONTEND("INFO", "HUD_SHOP_SOUNDSET", true, 0); }   // names come from strangers: no ~ < >
+            if (cue != null) { Notify.Say(new string(cue.Where(c => c != '~' && c != '<' && c != '>').ToArray()), SayLevel.Urgent); if (cue == Duel.DrawCue) AUDIO.PLAY_SOUND_FRONTEND("INFO", "HUD_SHOP_SOUNDSET", true, 0); }   // names come from strangers: no ~ < >
             var me = Game.Player.Character;
             if (me == null || !me.Exists()) return;
             if (fall && !me.IsOnMount && !PED.IS_PED_IN_ANY_VEHICLE(me.Handle, false)) PED.SET_PED_TO_RAGDOLL(me.Handle, 3000, 3000, 0, false, false, null);
