@@ -153,11 +153,11 @@ namespace RDR2Coop.Mod
                 case DownStep.CalmUp: GetUp(ownerPos.HasValue ? Beside(ownerPos.Value) : (Vector3?)null, "the fight's over - back on your feet"); return;
                 case DownStep.EveryoneDown:
                     LetThrough(count == 1 ? $"{partners[0].Name} is down too: the game's own death goes ahead" : "every partner is down too: the game's own death goes ahead", now);
-                    RDR2.UI.Screen.DisplaySubtitle("Co-op: everyone's down");
+                    Notify.Say("Co-op: everyone's down", SayLevel.Important, clear: "down");
                     return;
                 case DownStep.BleedOut:
                     LetThrough($"no revive in {DownClock.BleedOutMs / 1000} s: the game's own death goes ahead", now);
-                    RDR2.UI.Screen.DisplaySubtitle("Co-op: you bled out");
+                    Notify.Say("Co-op: you bled out", SayLevel.Important, clear: "down");
                     return;
             }
 

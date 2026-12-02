@@ -188,6 +188,6 @@ namespace RDR2Coop.Mod
 
         static Puppet Here(Puppet p) => p != null && p.Exists && !Cutscenes.Scripted.Contains(p.Handle) ? p : null;   // not one playing the host in a cutscene
         static string Plain(string s) => new string((s ?? "").Where(c => c != '~' && c != '<' && c != '>').ToArray());   // names come from strangers
-        static void Say(string text) { if (!TableGames.Hold(text)) Screen.DisplaySubtitle(text); }
+        static void Say(string text) => Notify.Say(text, SayLevel.Important);   // the co-op message box (Notify.cs)
     }
 }

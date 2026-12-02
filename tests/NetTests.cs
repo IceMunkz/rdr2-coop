@@ -186,6 +186,12 @@ static class NetTests
         Run("group pause: notices, silence, loads, leaving, the limit, play on, our own pause and hold", GroupPauseRules);
         Run("story pull: joins from an own story mission, host holds while restarting, live catch-up in the same camp, spawn next to the host, party waits", StoryPullRules);
         Run("dialogue: notice round trip and checks, roots table, speaker table found by its shape, guest timing", DialogueChecks);
+        Run("goods: the game's hashes, labels, caps, what may be traded or shared, the line format", GoodsRules);
+        Run("trade: offer, yes, give, got; repeats never add twice and the giver takes once", TradeHappyPath);
+        Run("trade: decline, no answer, gone, a give never accepted, partial fit, escrow back, floods", TradeFailures);
+        Run("trade: 500 random lossy exchanges never make or lose goods", TradeFuzz);
+        Run("rewards: gains between settled counts, mission cash left to the party, mod moves left out, caps, a load restarts", RewardScan);
+        Run("rewards: resent until answered, once per id, an hour's budget, only from the host", RewardDelivery);
         // The same server tests against relay.py and the server built into the mod.
         foreach (bool builtIn in new[] { false, true })
             using (var server = RelayServer.Start(builtIn))
@@ -1908,6 +1914,264 @@ static class NetTests
     }
 
     static void Check(bool ok, string what) { if (!ok) throw new Exception(what); }
+
+    // ---- trading and shared rewards ----
+    sealed class FakeGoods : ITradeGame
+    {
+        public readonly System.Collections.Generic.Dictionary<long, int> Have = new System.Collections.Generic.Dictionary<long, int>();
+        public int Room = int.MaxValue;   // most of one good Put may reach
+        public bool Busy;
+        public int Takes, Puts, Returns;
+        public int Of(Goods g) => Have.TryGetValue(g.Key, out int n) ? n : 0;
+        public int Take(Goods g) { Takes++; if (Busy || Of(g) < g.Count) return 0; Have[g.Key] = Of(g) - g.Count; return g.Count; }
+        public int Put(Goods g) { Puts++; if (Busy) return 0; int n = Math.Max(0, Math.Min(g.Count, Room - Of(g))); Have[g.Key] = Of(g) + n; return n; }
+        public void Return(Goods g) { Returns++; Have[g.Key] = Of(g) + g.Count; }
+    }
+
+    static Goods Tonic(int n) => new Goods(GoodsKind.Item, GoodsCatalog.Joaat("consumable_tonic"), n);
+
+    // Every line each book wants sent, delivered to the other (from: the sender's id), lost when drop says so.
+    static void Pump(TradeBook a, byte aId, FakeGoods ga, TradeBook b, byte bId, FakeGoods gb, long now, Func<bool> drop = null)
+    {
+        for (int round = 0; round < 10 && (a.Send.Count > 0 || b.Send.Count > 0); round++)
+        {
+            var fromA = a.Send.ToList(); a.Send.Clear();
+            var fromB = b.Send.ToList(); b.Send.Clear();
+            foreach (var m in fromA) if (m.to == bId && (drop == null || !drop())) b.Hear(aId, m.text, now, gb);
+            foreach (var m in fromB) if (m.to == aId && (drop == null || !drop())) a.Hear(bId, m.text, now, ga);
+        }
+    }
+
+    static void GoodsRules()
+    {
+        Check(GoodsCatalog.Joaat("weapon_pistol_volcanic") == 0x020D13FF && GoodsCatalog.Joaat("WEAPON_PISTOL_VOLCANIC") == 0x020D13FF, "weapon hash as femga lists it, any case");
+        Check(GoodsCatalog.Joaat("AMMO_PISTOL") == 0x743D4F54 && GoodsCatalog.Joaat("AMMO_REVOLVER") == 0x64356159, "ammo hashes");
+        Check(GoodsCatalog.Joaat("ADD_REASON_DEFAULT") == 0x2CD419DC && GoodsCatalog.Joaat("REMOVE_REASON_GIVEN") == 0xAD5377D4, "the reasons the natives take");
+        Check(GoodsCatalog.Joaat("SLOTID_NONE") == 0xA1212100, "SLOTID_NONE as the scripts' -1591664384");
+        Check(GoodsCatalog.LabelOf("consumable_herb_wild_mint") == "Wild Mint" && GoodsCatalog.LabelOf("kit_pouch_remedies") == "Remedies Satchel"
+              && GoodsCatalog.LabelOf("consumable_ginseng_elixier") == "Ginseng Elixir" && GoodsCatalog.LabelOf("consumable_special_tonic_crafted") == "Special Tonic", "labels");
+        Check(GoodsCatalog.All.Select(e => e.Key()).Distinct().Count() == GoodsCatalog.All.Count, "no good twice");
+        Check(!GoodsCatalog.All.Any(e => e.Name.Contains("_john") || e.Name.Contains("_dutch") || e.Name.StartsWith("document_") || e.Name.Contains("lasso")
+                                       || e.Name.Contains("fishingrod") || e.Name.StartsWith("weapon_kit") || e.Name.EndsWith("_used")), "no story weapons, documents, kits, lasso, rod");
+        uint cattleman = GoodsCatalog.Joaat("weapon_revolver_cattleman");
+        Check(GoodsCatalog.Valid(new Goods(GoodsKind.Weapon, cattleman, 1), true) && !GoodsCatalog.Valid(new Goods(GoodsKind.Weapon, cattleman, 2), true), "one weapon at a time");
+        Check(!GoodsCatalog.Valid(new Goods(GoodsKind.Weapon, GoodsCatalog.Joaat("weapon_revolver_cattleman_john"), 1), true), "John's own revolver isn't in the list");
+        Check(!GoodsCatalog.Valid(new Goods(GoodsKind.Item, cattleman, 1), true), "the kind must match the good");
+        uint pouch = GoodsCatalog.Joaat("kit_pouch_remedies");
+        Check(!GoodsCatalog.Valid(new Goods(GoodsKind.Satchel, pouch, 1), true) && GoodsCatalog.Valid(new Goods(GoodsKind.Satchel, pouch, 1), false), "satchels: shared, never traded");
+        Check(GoodsCatalog.Valid(new Goods(GoodsKind.Money, 0, 10_000_00), true) && !GoodsCatalog.Valid(new Goods(GoodsKind.Money, 0, 10_000_01), true)
+              && !GoodsCatalog.Valid(new Goods(GoodsKind.Money, 0, 500_01), false) && !GoodsCatalog.Valid(new Goods(GoodsKind.Money, 0, 0), true), "money caps: $10,000 a trade, $500 a reward");
+        Check(GoodsCatalog.Valid(Tonic(50), true) && !GoodsCatalog.Valid(Tonic(51), true) && !GoodsCatalog.Valid(Tonic(26), false), "item caps");
+        Check(GoodsCatalog.Describe(new Goods(GoodsKind.Money, 0, 1250)) == "$12.50" && GoodsCatalog.Describe(Tonic(3)) == "3 x Tonic"
+              && GoodsCatalog.Describe(new Goods(GoodsKind.Weapon, cattleman, 1)) == "Cattleman Revolver", "descriptions");
+        Check(!GoodsCatalog.ParseGoods("o 4".Split(' '), 1, true, out _), "short lines");
+        Check(GoodsCatalog.ParseGoods(("o 4 " + GoodsCatalog.Hex(Tonic(1).Hash) + " 7").Split(' '), 1, true, out var g) && g.Count == 7 && g.Hash == Tonic(1).Hash, "a line read back");
+        Check(!GoodsCatalog.ParseGoods("o 4 deadbeef 7".Split(' '), 1, true, out _) && !GoodsCatalog.ParseGoods(("o 4 " + GoodsCatalog.Hex(Tonic(1).Hash) + " -7").Split(' '), 1, true, out _)
+              && !GoodsCatalog.ParseGoods(("o 9 " + GoodsCatalog.Hex(Tonic(1).Hash) + " 7").Split(' '), 1, true, out _)
+              && !GoodsCatalog.ParseGoods(("o 4 " + GoodsCatalog.Hex(Tonic(1).Hash) + " 99999999999").Split(' '), 1, true, out _), "unknown goods, negatives, bad kinds, huge counts refused");
+        Check(RewardWire.IsReward("reward 1 4 a 1") && RewardWire.IsReward("rewarded 1") && !RewardWire.IsReward("offer 1 4 a 1"), "the two share one notice kind by verb");
+    }
+
+    static long Key(this GoodsEntry e) => GoodsCatalog.Key(e.Kind, e.Hash);
+
+    static void TradeHappyPath()
+    {
+        var a = new TradeBook(new Random(1)); var b = new TradeBook(new Random(2));
+        var ga = new FakeGoods(); var gb = new FakeGoods();
+        ga.Have[Tonic(1).Key] = 10;
+        Check(a.Offer(2, Tonic(4), 0) && !a.Offer(2, Tonic(1), 0), "one offer to a partner at a time");
+        Check(ga.Of(Tonic(1)) == 10 && ga.Takes == 0, "nothing taken at the offer");
+        Pump(a, 1, ga, b, 2, gb, 0);
+        var ask = b.Asking;
+        Check(ask != null && ask.Value.from == 1 && ask.Value.goods.Count == 4 && b.Events.Any(e => e.Note == TradeNote.Offered), "the receiver is asked");
+        string offerLine = "offer " + GoodsCatalog.Hex(ask.Value.id) + " " + GoodsCatalog.GoodsText(Tonic(4));
+        Check(b.Answer(true, 100), "Y answers it");
+        Pump(a, 1, ga, b, 2, gb, 100);
+        Check(ga.Of(Tonic(1)) == 6 && gb.Of(Tonic(1)) == 4 && a.Outgoing == 0, "taken from one, added to the other, settled");
+        Check(a.Events.Any(e => e.Note == TradeNote.Accepted) && a.Events.Any(e => e.Note == TradeNote.Delivered && e.Goods.Count == 4)
+              && b.Events.Any(e => e.Note == TradeNote.Received && e.Goods.Count == 4), "both told");
+        // Lost answers: repeats are answered again, never added or taken again.
+        int puts = gb.Puts, takes = ga.Takes;
+        string hid = GoodsCatalog.Hex(ask.Value.id);
+        b.Hear(1, "give " + hid + " 4", 200, gb); b.Hear(1, "give " + hid + " 4", 200, gb);
+        b.Hear(1, offerLine, 200, gb);
+        a.Hear(2, "yes " + hid, 200, ga); a.Hear(2, "got " + hid + " 4", 200, ga);
+        Check(gb.Puts == puts && ga.Takes == takes && gb.Of(Tonic(1)) == 4 && ga.Of(Tonic(1)) == 6, "repeats move nothing");
+        Check(b.Send.Count(s => s.text == "got " + hid + " 4") == 2, "a repeat give is answered the same");
+        Check(b.Asking == null && !b.Events.Any(e => e.Note == TradeNote.Offered && e.Id != ask.Value.id), "a repeat offer of one settled asks nothing");
+    }
+
+    static void TradeFailures()
+    {
+        var ga = new FakeGoods(); var gb = new FakeGoods();
+        var money = new Goods(GoodsKind.Money, 0, 5000);
+        ga.Have[money.Key] = 20000;
+        // N, and no answer at all.
+        var a = new TradeBook(new Random(3)); var b = new TradeBook(new Random(4));
+        a.Offer(2, money, 0); Pump(a, 1, ga, b, 2, gb, 0);
+        b.Answer(false, 10); Pump(a, 1, ga, b, 2, gb, 10);
+        Check(a.Outgoing == 0 && a.Events.Any(e => e.Note == TradeNote.Declined) && ga.Takes == 0 && ga.Of(money) == 20000, "N: nothing moves");
+        a.Offer(2, money, 1000); Pump(a, 1, ga, b, 2, gb, 1000);
+        b.Tick(1000 + TradeBook.AnswerMs, id => true, gb); Pump(a, 1, ga, b, 2, gb, 1000 + TradeBook.AnswerMs);
+        Check(a.Outgoing == 0 && b.Events.Any(e => e.Note == TradeNote.Missed) && ga.Of(money) == 20000, "no answer in 30 s is a no");
+        a.Offer(2, money, 50000); a.Send.Clear();   // lost: the giver gives up and calls it off
+        a.Tick(50000 + TradeBook.AnswerMs, id => true, ga);
+        Check(a.Outgoing == 0 && a.Events.Any(e => e.Note == TradeNote.Expired) && a.Send.Any(s => s.text.StartsWith("cancel ")), "an offer nobody answers is called off");
+        a.Send.Clear();
+        // Yes, but the giver spent it meanwhile: gone, nothing moves; the receiver is told.
+        a = new TradeBook(new Random(5)); b = new TradeBook(new Random(6));
+        a.Offer(2, money, 0); Pump(a, 1, ga, b, 2, gb, 0);
+        ga.Have[money.Key] = 100;
+        b.Answer(true, 10); Pump(a, 1, ga, b, 2, gb, 10);
+        Check(a.Events.Any(e => e.Note == TradeNote.Gone) && b.Events.Any(e => e.Note == TradeNote.Withdrawn) && gb.Of(money) == 0 && ga.Of(money) == 100, "gone: nothing moves");
+        ga.Have[money.Key] = 20000;
+        // A give that was never accepted (or a hostile one) adds nothing and says 0.
+        b = new TradeBook(new Random(7));
+        b.Hear(1, "give 1234 5000", 0, gb);
+        Check(gb.Puts == 0 && b.Send.Any(s => s.text == "got 1234 0"), "a give never accepted: nothing added");
+        // Partial fit: the rest comes back to the giver.
+        var tonic = Tonic(10);
+        ga.Have[tonic.Key] = 10; gb.Room = 3;
+        a = new TradeBook(new Random(8)); b = new TradeBook(new Random(9));
+        a.Offer(2, tonic, 0); Pump(a, 1, ga, b, 2, gb, 0); b.Answer(true, 5); Pump(a, 1, ga, b, 2, gb, 5);
+        Check(gb.Of(tonic) == 3 && ga.Of(tonic) == 7 && a.Events.Any(e => e.Note == TradeNote.Refunded && e.Goods.Count == 7)
+              && a.Events.Any(e => e.Note == TradeNote.Delivered && e.Goods.Count == 3), "3 fitted, 7 back");
+        gb.Room = int.MaxValue;
+        // The receiver busy when the goods come: 0 taken, all back.
+        ga.Have[tonic.Key] = 10; gb.Have[tonic.Key] = 0;
+        a = new TradeBook(new Random(10)); b = new TradeBook(new Random(11));
+        a.Offer(2, tonic, 0); Pump(a, 1, ga, b, 2, gb, 0); b.Answer(true, 5); gb.Busy = true; Pump(a, 1, ga, b, 2, gb, 5); gb.Busy = false;
+        Check(gb.Of(tonic) == 0 && ga.Of(tonic) == 10, "busy receiver: all back");
+        // Escrow: the goods left us, no answer: back when they leave, after 2 minutes, or when the session ends.
+        foreach (int how in new[] { 0, 1, 2 })
+        {
+            ga.Have[tonic.Key] = 10; gb.Have[tonic.Key] = 0;
+            a = new TradeBook(new Random(20 + how)); b = new TradeBook(new Random(30 + how));
+            a.Offer(2, tonic, 0); Pump(a, 1, ga, b, 2, gb, 0); b.Answer(true, 5);
+            Pump(a, 1, ga, b, 2, gb, 5, () => a.Outgoing > 0 && ga.Of(tonic) == 0);   // the give and every got after it lost
+            b.Send.Clear();
+            Check(ga.Of(tonic) == 0 && a.Outgoing == 1, "in escrow");
+            a.Tick(2005, id => true, ga);
+            Check(a.Send.Any(s => s.text.StartsWith("give ")) && ga.Of(tonic) == 0, "sent again, still in escrow");
+            a.Send.Clear();
+            if (how == 0) a.Tick(3000, id => false, ga);
+            else if (how == 1) a.Tick(5 + TradeBook.DeliverMs, id => true, ga);
+            else a.Clear(ga);
+            Check(ga.Of(tonic) == 10 && a.Outgoing == 0 && a.Events.Any(e => e.Note == TradeNote.Refunded), "back with the giver (" + how + ")");
+        }
+        // A flood: one open offer per partner, three questions at most, 10 lines a second.
+        b = new TradeBook(new Random(12));
+        for (int i = 1; i <= 4; i++) b.Hear(1, "offer " + i + " 4 " + GoodsCatalog.Hex(tonic.Hash) + " 1", 0, gb);
+        Check(b.Events.Count(e => e.Note == TradeNote.Offered) == 1 && b.Send.Count(s => s.text.StartsWith("no ")) == 3, "one open offer per partner");
+        for (byte p = 3; p <= 6; p++) b.Hear(p, "offer 9 4 " + GoodsCatalog.Hex(tonic.Hash) + " 1", 2000, gb);
+        Check(b.Events.Count(e => e.Note == TradeNote.Offered) == 3, "three questions at most");
+        b = new TradeBook(new Random(13));
+        for (int i = 0; i < 30; i++) b.Hear(7, "no " + (i + 1), 0, gb);
+        b.Hear(7, "offer 99 4 " + GoodsCatalog.Hex(tonic.Hash) + " 1", 0, gb);
+        Check(b.Asking == null, "past 10 a second a partner is ignored");
+        b.Hear(7, "offer 99 4 " + GoodsCatalog.Hex(tonic.Hash) + " 1", 1500, gb);
+        Check(b.Asking != null, "and heard again the next second");
+        b.Hear(8, "offer 5 4 " + GoodsCatalog.Hex(tonic.Hash) + " 1", 1600, gb);
+        Check(b.Asking.Value.from == 7, "the oldest question first");
+        Check(b.Answer(true, 1700) && b.Asking.Value.from == 8, "then the next");
+    }
+
+    // Random offers, answers and losses between two players: at the end everything is back in one game or the
+    // other, never doubled, never gone.
+    static void TradeFuzz()
+    {
+        var rng = new Random(77);
+        for (int run = 0; run < 500; run++)
+        {
+            var a = new TradeBook(new Random(run * 2 + 1)); var b = new TradeBook(new Random(run * 2 + 2));
+            var ga = new FakeGoods(); var gb = new FakeGoods();
+            var g = Tonic(1 + rng.Next(20));
+            ga.Have[g.Key] = 30; gb.Room = rng.Next(3) == 0 ? rng.Next(25) : int.MaxValue;
+            double loss = rng.NextDouble() * 0.5;
+            bool yes = rng.Next(4) != 0;
+            int answerAt = rng.Next(40000);
+            a.Offer(2, g, 0);
+            for (long t = 0; t <= 200000; t += 250)
+            {
+                if (t == answerAt - answerAt % 250 && b.Asking != null) b.Answer(yes, t);
+                if (rng.Next(50) == 0) ga.Busy = !ga.Busy;
+                if (rng.Next(50) == 0) gb.Busy = !gb.Busy;
+                a.Tick(t, id => true, ga); b.Tick(t, id => true, gb);
+                Pump(a, 1, ga, b, 2, gb, t, () => rng.NextDouble() < loss);
+            }
+            Check(a.Outgoing == 0, "run " + run + ": settled");
+            Check(ga.Of(g) + gb.Of(g) == 30, $"run {run}: {ga.Of(g)} + {gb.Of(g)} isn't 30");
+        }
+    }
+
+    static void RewardScan()
+    {
+        var t = new RewardTracker();
+        long cash = GoodsCatalog.Key(GoodsKind.Money, 0), tonic = Tonic(1).Key;
+        uint springfield = GoodsCatalog.Joaat("weapon_rifle_springfield"), rifleAmmo = GoodsCatalog.Joaat("AMMO_RIFLE");
+        long rifle = GoodsCatalog.Key(GoodsKind.Weapon, springfield), ammo = GoodsCatalog.Key(GoodsKind.Ammo, rifleAmmo);
+        var counts = new System.Collections.Generic.Dictionary<long, int> { { cash, 1000 }, { tonic, 2 }, { rifle, 0 }, { ammo, 10 } };
+        Check(t.Scan(counts, true, out _).Count == 0 && t.Started, "the first count only starts");
+        counts[cash] = 3000; counts[tonic] = 1;
+        var g = t.Scan(counts, true, out _);
+        Check(g.Count == 1 && g[0].Kind == GoodsKind.Money && g[0].Count == 2000, "cash made outside a mission; a tonic used isn't a loss to share");
+        // A mission: nothing counted while it runs; after it, the items it gave are gains, its money isn't (the party shares it).
+        Check(t.Scan(new System.Collections.Generic.Dictionary<long, int>(), false, out _).Count == 0, "nothing while held");
+        counts[cash] = 9000; counts[rifle] = 1; counts[ammo] = 40; counts[tonic] = 4;
+        g = t.Scan(counts, true, out _);
+        Check(g.Count == 3 && !g.Any(x => x.Kind == GoodsKind.Money) && g.Any(x => x.Kind == GoodsKind.Weapon && x.Hash == springfield && x.Count == 1)
+              && g.Any(x => x.Kind == GoodsKind.Ammo && x.Count == 30) && g.Any(x => x.Kind == GoodsKind.Item && x.Count == 3), "a mission's weapon, ammo and items");
+        Check(t.Scan(counts, true, out _).Count == 0, "each gain once");
+        // What the mod moved in (a trade, a gift) isn't the story's.
+        t.Ignore(GoodsKind.Item, Tonic(1).Hash, 5); counts[tonic] = 10;
+        g = t.Scan(counts, true, out _);
+        Check(g.Count == 1 && g[0].Count == 1, "5 of 6 came from a trade");
+        // Caps per reward.
+        counts[ammo] = 1040; counts[cash] = 200000;
+        g = t.Scan(counts, true, out _);
+        Check(g.Any(x => x.Kind == GoodsKind.Ammo && x.Count == GoodsCatalog.MaxAmmoReward) && g.Any(x => x.Kind == GoodsKind.Money && x.Count == GoodsCatalog.MaxMoneyReward), "capped");
+        // A load: many goods jump at once: nothing shared, counted from there.
+        var many = new System.Collections.Generic.Dictionary<long, int>(counts);
+        foreach (var e in GoodsCatalog.All.Where(x => x.Kind == GoodsKind.Item).Take(RewardTracker.MaxRises + 1)) many[GoodsCatalog.Key(e.Kind, e.Hash)] = 0;
+        t.Scan(many, true, out _);
+        foreach (var e in GoodsCatalog.All.Where(x => x.Kind == GoodsKind.Item).Take(RewardTracker.MaxRises + 1)) many[GoodsCatalog.Key(e.Kind, e.Hash)] = 5;
+        g = t.Scan(many, true, out string why);
+        Check(g.Count == 0 && why != null, "a jump of many goods is a load, not a reward");
+        Check(t.Scan(many, true, out _).Count == 0, "counted from there");
+        t.Reset();
+        Check(!t.Started && t.Scan(many, true, out _).Count == 0, "reset: starts again");
+    }
+
+    static void RewardDelivery()
+    {
+        var o = new RewardOutbox(new Random(1));
+        var rifle = new Goods(GoodsKind.Weapon, GoodsCatalog.Joaat("weapon_rifle_springfield"), 1);
+        Check(o.Add(2, rifle, 0) && o.Add(3, rifle, 0) && !o.Add(2, rifle.With(2), 0), "one reward per guest; not more than a reward may carry");
+        var lines = o.Due(0, id => true);
+        Check(lines.Count == 2 && lines.All(l => l.text.StartsWith("reward ")) && o.Due(1000, id => true).Count == 0 && o.Due(3000, id => true).Count == 2, "sent, again after 3 s");
+        var inbox = new RewardInbox();
+        var to2 = lines.First(l => l.to == 2);
+        var (reply, take, why) = inbox.Hear(1, 1, to2.text, 0);
+        Check(take != null && take.Value.Hash == rifle.Hash && reply != null && why == null, "the guest takes it");
+        var again = inbox.Hear(1, 1, to2.text, 10);
+        Check(again.take == null && again.reply == reply, "a repeat is answered, not taken again");
+        Check(o.Hear(3, reply) == null && o.Hear(2, reply) != null && o.Waiting == 1, "the answer settles only that guest's");
+        Check(inbox.Hear(4, 1, to2.text.Replace(to2.text.Split(' ')[1], "abc"), 20).take == null, "not from the host: nothing");
+        var gaveUp = new System.Collections.Generic.List<(byte to, Goods g)>();
+        o.Due(RewardOutbox.GiveUpMs, id => true, gaveUp);
+        Check(o.Waiting == 0 && gaveUp.Count == 1 && gaveUp[0].to == 3, "unanswered 2 minutes: given up");
+        o.Add(5, rifle, 0); o.Due(1, id => false, gaveUp);
+        Check(o.Waiting == 0, "a guest who left: given up");
+        // The hour's budget, whatever the host sends.
+        var money = new Goods(GoodsKind.Money, 0, 500_00);
+        inbox = new RewardInbox();
+        int got = 0;
+        for (int i = 1; i <= 12; i++) { var r = inbox.Hear(1, 1, "reward " + i.ToString("x") + " " + GoodsCatalog.GoodsText(money), i * 200); got += r.take?.Count ?? 0; Check(r.reply != null, "always answered"); }
+        Check(got == RewardInbox.Budget(GoodsKind.Money), "$5,000 an hour at most: " + got);
+        Check(inbox.Hear(1, 1, "reward 99 " + GoodsCatalog.GoodsText(money), RewardInbox.HourMs + 5000).take != null, "the next hour, again");
+        Check(inbox.Hear(1, 1, "reward 98 1 0 99999", RewardInbox.HourMs + 6000).take == null, "over a reward's cap: refused");
+        Check(inbox.Hear(1, 1, "reward 97 5 " + GoodsCatalog.Hex(GoodsCatalog.Joaat("kit_pouch_remedies")) + " 1", RewardInbox.HourMs + 7000).take != null, "a satchel is shared");
+    }
 
     // ---- update check ----
     static void UpdateVersions()
