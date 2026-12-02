@@ -42,6 +42,7 @@ namespace RDR2Coop.Mod
             public bool LassoSent;                          // we roped it ourselves and the owner was told
             public long TalkSentMs;                         // our last greeting or taunt to it went out then
             public bool Speaking;                           // talking in the owner's game: TalkGestures face and hands
+            public bool Face;                               // ... the talking face is on
             public long NextGestureMs;
             public int LastGesture = -1;
         }
@@ -818,11 +819,14 @@ namespace RDR2Coop.Mod
             if (talking != m.Speaking)
             {
                 m.Speaking = talking;
-                if (talking)
-                {
-                    if (male) PED.SET_FACIAL_IDLE_ANIM_OVERRIDE(m.Ped, TalkGestures.FaceClip, TalkGestures.FaceDictMale);
-                    m.NextGestureMs = now + 300 + _talkRng.Next(700);
-                }
+                if (talking) m.NextGestureMs = now + 300 + _talkRng.Next(700);
+            }
+            // The talking face, unless the copy speaks a real conversation here (Dialogues): then the lips are the game's.
+            bool face = male && !Dialogues.Cast.Contains(m.Ped);
+            if (face != m.Face)
+            {
+                m.Face = face;
+                if (face) PED.SET_FACIAL_IDLE_ANIM_OVERRIDE(m.Ped, TalkGestures.FaceClip, TalkGestures.FaceDictMale);
                 else PED.CLEAR_FACIAL_IDLE_ANIM_OVERRIDE(m.Ped);
             }
             if (!talking || now < m.NextGestureMs) return;
@@ -1237,7 +1241,7 @@ namespace RDR2Coop.Mod
                 {
                     _bound.Remove(id);
                     _released.Add(id);
-                    if (m.Speaking && Peds.Exists(m.Ped)) PED.CLEAR_FACIAL_IDLE_ANIM_OVERRIDE(m.Ped);
+                    if (m.Face && Peds.Exists(m.Ped)) PED.CLEAR_FACIAL_IDLE_ANIM_OVERRIDE(m.Ped);
                     if (Peds.Exists(m.Ped)) HandBack(id, m.Ped, m.OldMaxHealth);
                 }
                 else Peds.Delete(m.Ped);

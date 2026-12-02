@@ -91,6 +91,7 @@ namespace RDR2Coop.Mod
         readonly CutsceneTest _cutsceneTest = new CutsceneTest();
         readonly SoftsaveProbe _softsave = new SoftsaveProbe();
         readonly Cutscenes _cutscenes = new Cutscenes();
+        readonly Dialogues _dialogues = new Dialogues();
         readonly MissionRoles _missionRoles = new MissionRoles();
         HostWorld _hostWorld;
         bool _travelPending;
@@ -395,6 +396,7 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.Cutscene) { _cutscenes.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.GroupPause) { _groupPause.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Transition) { _party.OnTransition(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
+                if (n.Kind == NoticeKind.Dialogue) { _dialogues.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Ping) { _pings.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Money) { _gifts.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Emote) { _emotes.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
@@ -511,6 +513,7 @@ namespace RDR2Coop.Mod
             AppDomain.CurrentDomain.SetData("rdr2coop.puppetNames", null);
             _sharedPuppets = new int[0]; _sharedCopies = new int[0]; _sharedNames = new string[0];
             _cutscenes.Stop("session ended");
+            _dialogues.Clear();
             _mirror.Clear();
             ClearBubbleMirrors();
             _owned.Clear();   // migration loans: the mirrors' Clear already handed the peds back
@@ -1004,6 +1007,9 @@ namespace RDR2Coop.Mod
             Trace("tick: cutscenes");
             if (_link.IAmHost) _cutscenes.HostTick(_link, _owned, _missionProbe.Running ?? MissionProbe.TestMission, _party.IsHosting, now);
             else _cutscenes.GuestTick(_party.IsMember && _party.Near, bubble ? BubbleMirror(_link.HostId) : _mirror, id => _remotes.TryGetValue(id, out var cr) && cr.Puppet != null && cr.Puppet.Exists ? cr.Puppet.Handle : 0, _link.HostId, now);
+            Trace("tick: dialogue");
+            if (_link.IAmHost) _dialogues.HostTick(_link, _owned, _missionProbe.Running, now);
+            else _dialogues.GuestTick(bubble ? BubbleMirror(_link.HostId) : _mirror, id => _remotes.TryGetValue(id, out var dr) && dr.Puppet != null && dr.Puppet.Exists ? dr.Puppet.Handle : 0, _link.HostId, now);
             Trace("tick: enRage link");
             _enrage.Tick(_link, _down.IsDown, now);
             if (bubble) { if (_linked.Contains(_link.HostId) && !TableGames.Busy) _enrage.DrawNames(_link.HostId, BubbleMirror(_link.HostId).HandleOf); }
@@ -1363,6 +1369,7 @@ namespace RDR2Coop.Mod
             _logs?.OnStop();
             foreach (var r in _remotes.Values) { r.Puppet?.Delete(); Blips.Remove(ref r.FarBlip); }
             _cutscenes?.Stop("script aborted");
+            _dialogues?.Stop("script aborted");
             _mirror?.Clear();
             ClearBubbleMirrors();
             _waypoints.Clear();

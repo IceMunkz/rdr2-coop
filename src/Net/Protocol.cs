@@ -138,6 +138,8 @@ namespace RDR2Coop.Net
         // A player put a pelt, carcass, or NPC onto a partner's stand-in horse (#15, src/Mod/HorseStow.cs).
         HorseStow = 28,   // 28, not 27: Campfire took 27 (the same numbers as Erekle2909's combined build)
         // Community build (40 and up, clear of upstream's numbers):
+        // The host's story conversations, played by guests' copies (src/Net/Dialogue.cs).
+        Dialogue = 40,
         // A player paused (or is back): everyone's game holds still meanwhile (src/Net/PauseBook.cs).
         GroupPause = 41,
         // The host's story mission started, reached a checkpoint, failed, restarted or ended (src/Net/Transition.cs).
