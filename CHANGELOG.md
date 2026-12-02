@@ -22,6 +22,9 @@ the server's relay.py together with the mod.
 - Partners blown over by an explosion now ragdoll on your screen (ragdolls are
   no longer skipped when the blast throws them past 3 m or mid-move, and the
   stand-in takes their launch velocity).
+- Fire bottles (regular and volatile), volatile dynamite and poison bottles
+  thrown by a partner are now relayed reliably even when a secondary flame tag
+  appears first or the impact point is slightly offset.
 
 ## 0.9.0-beta.8.8 (beta, 1 Dec 2026) - protocol 14
 - Story missions sync better: Companion play (a guest playing one of the mission's
