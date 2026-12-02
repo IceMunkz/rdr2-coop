@@ -15,6 +15,8 @@ the server's relay.py together with the mod.
   do, instead of standing upright beside the wall. The log says once whether the
   stand-in made it into cover ("a stand-in's cover: ..."). Both players need
   this version for it.
+- Removing the saddle from your horse now shows on partners' screens (the horse's
+  look is also checked while you stand beside it on foot, not only while riding).
 
 ## 0.9.0-beta.8.8 (beta, 1 Dec 2026) - protocol 14
 - Story missions sync better: Companion play (a guest playing one of the mission's
