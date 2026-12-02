@@ -25,6 +25,9 @@ the server's relay.py together with the mod.
 - Fire bottles (regular and volatile), volatile dynamite and poison bottles
   thrown by a partner are now relayed reliably even when a secondary flame tag
   appears first or the impact point is slightly offset.
+- Guests now get a once-per-mission message (and a note in README-PLAYERS.txt)
+  explaining that objective waypoints inside a running mission stay on the
+  host's map only.
 
 ## 0.9.0-beta.8.8 (beta, 1 Dec 2026) - protocol 14
 - Story missions sync better: Companion play (a guest playing one of the mission's
