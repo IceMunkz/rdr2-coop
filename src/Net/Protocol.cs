@@ -133,7 +133,9 @@ namespace RDR2Coop.Net
         // A guest plays the story mission's companion through the host's game (0.9.0-beta.8.6, src/Mod/MissionCompanion.cs).
         Companion = 26,
         // Wilderness campfires placed by a player (src/Net/Campfire.cs, src/Mod/Campfires.cs).
-        Campfire = 27 }
+        Campfire = 27,
+        // A player put a pelt, carcass, or NPC onto a partner's stand-in horse (#15, src/Mod/HorseStow.cs).
+        HorseStow = 28 }   // 28, not 27: Campfire took 27 (the same numbers as Erekle2909's combined build)
 
     public struct NoticeMsg
     {
