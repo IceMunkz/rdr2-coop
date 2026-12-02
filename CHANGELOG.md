@@ -3,7 +3,11 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
-## Unreleased
+## 0.9.0-beta.8.8-community.1 (community build, 2 Dec 2026) - protocol 14
+Unofficial: RDR2 Co-op 0.9.0-beta.8.8 plus the fixes below (IceMunkz/rdr2-coop,
+branch release/community-fixes). Not made or supported by the mod's author. It
+never offers the official update, uploads no logs, and leaves the online room
+list off unless ListServer= names one (src/Mod/CommunityBuild.cs).
 - Doors the host opens now open for partners too (#45: the motel room in
   Valentine, a store's back room): a door that was unlocked but left shut on a
   partner's screen swings open like the host's, and a door the host's game lets
