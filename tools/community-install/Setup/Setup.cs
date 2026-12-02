@@ -54,12 +54,16 @@ static class Setup
 
     // Options, for scripted runs and tests; a double-click uses none of them.
     static string OptGame, OptProfiles, OptDownloads, OptName, OptJoin;
-    static bool OptHost, OptUninstall, OptKeep, OptNoElevate, OptNoFirewall, OptNoTailscale, OptNoPause, OptNoLaunch, OptFind, OptNoStarter, OptNoBackup;
+    static bool OptHost, OptUninstall, OptKeep, OptNoElevate, OptNoFirewall, OptNoTailscale, OptNoPause, OptNoLaunch, OptFind, OptNoStarter, OptNoBackup, OptNoRegister;
+    static string Self => Process.GetCurrentProcess().MainModule.FileName;
+    // Where Windows' app list finds the uninstaller.
+    const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\RDR2CoopCommunityFixes";
+    const string AppName = "RDR2 Co-op Community Fixes (unofficial)";
 
     const string Usage =
         "RDR2-Coop-Setup.exe [--host | --join CODE | --keep | --uninstall] [--name NAME] [--game FOLDER]\n" +
         "  [--profiles FOLDER] [--downloads FOLDER] [--no-tailscale] [--no-firewall] [--no-starter-save] [--no-backup]\n" +
-        "  [--no-launch] [--no-pause] [--no-elevate] [--find]\n" +
+        "  [--no-register] [--no-launch] [--no-pause] [--no-elevate] [--find]\n" +
         "CODE is the host's join code: address:port/password (the port may be left out).";
 
     [STAThread]
@@ -69,6 +73,9 @@ static class Setup
         try
         {
             ParseArgs(args);
+            // The copy listed in Windows' app list is called RDR2-Coop-Uninstall.exe: double-clicked, it uninstalls.
+            if (Path.GetFileNameWithoutExtension(Self).IndexOf("Uninstall", StringComparison.OrdinalIgnoreCase) >= 0 && !OptHost && OptJoin == null)
+                OptUninstall = true;
             pause = !OptNoPause && !Console.IsInputRedirected;
             if (!OptNoElevate && !OptFind && !IsAdmin())
             {
@@ -80,11 +87,20 @@ static class Setup
             string v = Path.Combine(Here, "VERSION.txt");
             White("RDR2 Co-op Community Fixes " + (File.Exists(v) ? File.ReadAllText(v).Trim() : "") + " (unofficial) - setup");
             Say("Story mode only. Never use mods in Red Dead Online (ScriptHookRDR2 closes the game if you try).");
-            if (!File.Exists(Path.Combine(Files, "RDR2Coop.asi")))
+            if (!OptUninstall && !File.Exists(Path.Combine(Files, "RDR2Coop.asi")))
                 throw new Exception("the 'files' folder isn't next to this program. Unpack the whole zip first (right-click it > Extract All), " +
                                     "then run RDR2-Coop-Setup.exe from the unpacked folder.");
 
-            string game = FindGame();
+            string game;
+            try { game = FindGame(); }
+            catch (Exception e) when (OptUninstall && OptGame != null)
+            {
+                // Uninstalling from Windows' app list after the game itself was removed: saves and the list entry only.
+                Yellow("  " + e.Message + ". The game seems to be gone, so only your saves and the app-list entry are left to deal with.");
+                PutSavesBack(null);
+                if (!OptNoRegister) UnregisterUninstaller();
+                return 0;
+            }
             if (OptFind) { pause = false; return game == null ? 1 : 0; }
             WaitForGameToClose();
 
@@ -121,9 +137,10 @@ static class Setup
             }
             if (host && password.Length == 0) password = NewPassword();
 
-            BackUpSaves();
+            BackUpSaves(installed ? "backup" : "before-coop");   // the first install's backup is what uninstalling can put back
             InstallScriptHook(game);
             InstallMod(game, ini);
+            if (!OptNoRegister) RegisterUninstaller(game);
             bool starterPending = AddStarterSave();
 
             // Tailscale: host always offered; a guest only needs it for a host on a Tailscale address (100.64.0.0/10).
@@ -213,6 +230,7 @@ static class Setup
                 case "--no-firewall": OptNoFirewall = true; break;
                 case "--no-starter-save": OptNoStarter = true; break;
                 case "--no-backup": OptNoBackup = true; break;
+                case "--no-register": OptNoRegister = true; break;
                 case "--no-launch": OptNoLaunch = true; break;
                 case "--no-pause": OptNoPause = true; break;
                 case "--no-elevate": OptNoElevate = true; break;
@@ -379,16 +397,59 @@ static class Setup
     // ------------------------------------------------------------ saves
     static string ProfilesDir => OptProfiles ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Rockstar Games", "Red Dead Redemption 2", "Profiles");
 
-    static void BackUpSaves()
+    // kind: "before-coop" (the first install's copy, which uninstalling offers to put back), "backup" (any later run)
+    // or "before-restore" (the saves an uninstall replaced). Saved next to Profiles as Profiles-<kind>-<date>.
+    static void BackUpSaves(string kind)
     {
         if (OptNoBackup) return;
         Step("Backing up your saves");
         string profiles = ProfilesDir.TrimEnd('\\');
         if (!Directory.Exists(profiles)) { Say("  No saves yet (the game makes that folder the first time it runs): nothing to back up."); return; }
-        string bak = profiles + "-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
-        for (int n = 2; Directory.Exists(bak); n++) bak = profiles + "-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + n;
+        string bak = NewBackupPath(kind);
         CopyDir(profiles, bak);
         Ok("  Copied to " + bak);
+    }
+
+    static string NewBackupPath(string kind)
+    {
+        string bak = ProfilesDir.TrimEnd('\\') + "-" + kind + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        string first = bak;
+        for (int n = 2; Directory.Exists(bak); n++) bak = first + "-" + n;
+        return bak;
+    }
+
+    sealed class SaveBackup { public string Path, Kind; public DateTime When; }
+
+    // The save backups setup (and the earlier PowerShell installer) made, oldest first.
+    static List<SaveBackup> SaveBackups()
+    {
+        var list = new List<SaveBackup>();
+        string profiles = ProfilesDir.TrimEnd('\\'), parent = Path.GetDirectoryName(profiles), name = Path.GetFileName(profiles);
+        if (parent == null || !Directory.Exists(parent)) return list;
+        var re = new Regex("^" + Regex.Escape(name) + @"-(before-coop|backup|before-restore)-(\d{8}-\d{6})(?:-\d+)?$", RegexOptions.IgnoreCase);
+        foreach (var d in Directory.GetDirectories(parent))
+        {
+            var m = re.Match(Path.GetFileName(d));
+            if (!m.Success) continue;
+            DateTime.TryParseExact(m.Groups[2].Value, "yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture,
+                                   System.Globalization.DateTimeStyles.None, out DateTime when);
+            list.Add(new SaveBackup { Path = d, Kind = m.Groups[1].Value.ToLowerInvariant(), When = when });
+        }
+        return list.OrderBy(b => b.When).ThenBy(b => b.Path, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    static List<FileInfo> SaveFiles(string profiles) =>
+        Directory.Exists(profiles)
+            ? new DirectoryInfo(profiles).GetDirectories().SelectMany(d => d.GetFiles("SRDR3*")).ToList()
+            : new List<FileInfo>();
+
+    // "3 saves, newest: Eastward Bound (7.2%) - 12/01/22 14:56:52"
+    static string DescribeSaves(string profiles)
+    {
+        var saves = SaveFiles(profiles);
+        if (saves.Count == 0) return "no saves";
+        string t = SaveTitle(saves.OrderByDescending(f => f.LastWriteTimeUtc).First().FullName);
+        return saves.Count + (saves.Count == 1 ? " save" : " saves") + (t.Length > 0 ? ", newest: " + t : "");
     }
 
     // The starter save goes into the profile the game used last, in the first empty manual slot. True if it's
@@ -725,6 +786,7 @@ static class Setup
     // ------------------------------------------------------------ uninstall
     static void Uninstall(string game)
     {
+        PutSavesBack(game);
         Step("Uninstalling RDR2 Co-op");
         string scripts = Path.Combine(game, "scripts");
         string asi = Path.Combine(game, "RDR2Coop.asi");
@@ -747,7 +809,131 @@ static class Setup
         string shdn = Path.Combine(game, "ScriptHookRDRDotNet.asi");
         if (File.Exists(shdn + ".off") && !File.Exists(shdn)) { File.Move(shdn + ".off", shdn); Say("  ScriptHookRDRDotNet.asi switched back on"); }
         if (!OptNoFirewall && Netsh("advfirewall firewall delete rule name=\"" + FirewallRule + "\"")) Say("  removed the firewall rule");
-        Ok("  Done. Your saves and their backups were not touched. Tailscale stays installed (remove it in Windows Settings > Apps if you like).");
+        if (!OptNoRegister) UnregisterUninstaller();
+        Ok("  Done. Your save backups are kept (Documents\\Rockstar Games\\Red Dead Redemption 2\\Profiles-*): delete them yourself");
+        Ok("  once you're happy. Tailscale stays installed (remove it in Windows Settings > Apps if you like).");
+    }
+
+    // ------------------------------------------------------------ putting saves back
+    static void PutSavesBack(string game)
+    {
+        Step("Your saves");
+        if (game != null) FinishGuestSession(game);
+        var backups = SaveBackups();
+        if (backups.Count == 0) { Say("  Setup made no backup of your saves here, so they stay as they are."); return; }
+        // Suggested: the copy made when co-op was first installed (the newest such, after an uninstall and reinstall),
+        // else the oldest backup there is.
+        var suggested = backups.LastOrDefault(b => b.Kind == "before-coop") ?? backups.FirstOrDefault(b => b.Kind == "backup") ?? backups[0];
+        // Every setup run adds one, so only the suggested one and the 9 newest are listed.
+        backups = backups.Where(b => b == suggested || backups.IndexOf(b) >= backups.Count - 9).ToList();
+        Say("  Your saves now: " + DescribeSaves(ProfilesDir));
+        Say("  Backups setup made:");
+        for (int i = 0; i < backups.Count; i++)
+        {
+            var b = backups[i];
+            string kind = b.Kind == "before-coop" ? "before co-op was installed" : b.Kind == "before-restore" ? "before an earlier put-back" : "when setup ran";
+            Say("    " + (i + 1) + ". " + (b.When == default ? Path.GetFileName(b.Path) : b.When.ToString("d MMM yyyy HH:mm")) + ", " + kind + ": " + DescribeSaves(b.Path)
+                + (b == suggested ? "   <- suggested" : ""));
+        }
+        Say("  Press Enter to keep your saves as they are now (your progress from co-op stays),");
+        Say("  R to put back backup " + (backups.IndexOf(suggested) + 1) + (suggested.Kind == "before-coop" ? " (your saves from before co-op)" : " (the oldest)") + ", or a backup's number.");
+        SaveBackup pick = null;
+        while (true)
+        {
+            string a = Ask("  Your saves", "").Trim();
+            if (a.Length == 0) { Say("  Kept as they are."); return; }
+            if (a.Equals("R", StringComparison.OrdinalIgnoreCase)) { pick = suggested; break; }
+            if (int.TryParse(a, out int n) && n >= 1 && n <= backups.Count) { pick = backups[n - 1]; break; }
+            Yellow("  Enter, R or a number from the list, please.");
+        }
+        RestoreSaves(pick.Path);
+    }
+
+    // Replaces the save files (SRDR3...) in each profile folder with the backup's. Only save files: the game's other
+    // files in there are left alone, and so is a profile the backup doesn't have. The saves it replaces are backed up first.
+    static void RestoreSaves(string backup)
+    {
+        string profiles = ProfilesDir.TrimEnd('\\');
+        if (Directory.Exists(profiles))
+        {
+            string safe = NewBackupPath("before-restore");
+            CopyDir(profiles, safe);
+            Say("  Your saves as they were a moment ago are in " + safe);
+        }
+        int put = 0;
+        foreach (var from in Directory.GetDirectories(backup))
+        {
+            string to = Path.Combine(profiles, Path.GetFileName(from));
+            Directory.CreateDirectory(to);
+            foreach (var f in Directory.GetFiles(to, "SRDR3*")) { File.SetAttributes(f, FileAttributes.Normal); File.Delete(f); }
+            foreach (var f in Directory.GetFiles(from, "SRDR3*")) { File.Copy(f, Path.Combine(to, Path.GetFileName(f))); put++; }
+        }
+        Ok("  Put back " + put + (put == 1 ? " save" : " saves") + " from " + backup + ". Now: " + DescribeSaves(profiles));
+        Say("  If the Rockstar Games Launcher or Steam asks about a save conflict next time you play, pick the saves");
+        Say("  on this PC (local), or it may bring the replaced ones back from the cloud.");
+    }
+
+    // A guest's co-op session that never ended (the game crashed or was closed while joined) leaves the host's world in
+    // the guest's save slots until the mod's next start puts their own saves back. With the mod going, that's done now,
+    // by the mod's own code (src/Net/SaveGuard.cs): nothing is deleted, the host's saves are moved aside in RDR2Coop\backup.
+    static void FinishGuestSession(string game)
+    {
+        string was = Environment.CurrentDirectory;
+        try
+        {
+            Environment.CurrentDirectory = game;   // the mod keeps the backup path relative to the game folder
+            string root = Path.Combine("RDR2Coop", "backup");
+            var guard = RDR2Coop.Net.SaveGuard.Pending(root);
+            if (guard == null) return;
+            Say("  Your last co-op session as a guest didn't end properly, so your own saves are put back first:");
+            var done = guard.End(root);
+            foreach (var line in done) Say("    " + line);
+            if (done.Count == 0) Say("    (nothing needed changing)");
+        }
+        catch (Exception e) { Yellow("  Couldn't check the last co-op session (" + e.Message + "). Your own saves are in RDR2Coop\\backup\\saves-*."); }
+        finally { Environment.CurrentDirectory = was; }
+    }
+
+    // ------------------------------------------------------------ Windows' app list
+    // A copy of setup goes to %LOCALAPPDATA%\rdr2-coop-community\RDR2-Coop-Uninstall.exe and is listed in Settings > Apps,
+    // so uninstalling doesn't need the download kept.
+    static void RegisterUninstaller(string game)
+    {
+        try
+        {
+            Directory.CreateDirectory(Cache);
+            string exe = Path.Combine(Cache, "RDR2-Coop-Uninstall.exe");
+            if (!string.Equals(Path.GetFullPath(Self), exe, StringComparison.OrdinalIgnoreCase)) File.Copy(Self, exe, true);
+            string v = Path.Combine(Here, "VERSION.txt");
+            using (var k = Registry.CurrentUser.CreateSubKey(UninstallKey))
+            {
+                k.SetValue("DisplayName", AppName);
+                k.SetValue("DisplayVersion", File.Exists(v) ? File.ReadAllText(v).Trim() : "");
+                k.SetValue("Publisher", "RDR2 Co-op community build");
+                k.SetValue("DisplayIcon", Path.Combine(game, "RDR2.exe"));
+                k.SetValue("InstallLocation", game);
+                k.SetValue("UninstallString", "\"" + exe + "\" --uninstall --game \"" + game + "\"");
+                k.SetValue("URLInfoAbout", "https://github.com/IceMunkz/rdr2-coop");
+                k.SetValue("NoModify", 1, RegistryValueKind.DWord);
+                k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+            }
+            Ok("  Listed in Windows Settings > Apps as \"" + AppName + "\": uninstall it there when you're done.");
+        }
+        catch (Exception e) { Yellow("  Couldn't add it to Windows' app list (" + e.Message + "). To uninstall, run this setup and type U."); }
+    }
+
+    static void UnregisterUninstaller()
+    {
+        try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch (Exception) { }
+        if (!Directory.Exists(Cache)) return;
+        if (Path.GetFullPath(Self).StartsWith(Cache + "\\", StringComparison.OrdinalIgnoreCase))
+        {
+            // This program is the copy in there: a hidden command removes the folder once it has closed (tries for 4 minutes).
+            string c = "/c for /l %i in (1,1,120) do @(ping -n 3 127.0.0.1 >nul & rmdir /s /q \"" + Cache + "\" 2>nul & if not exist \"" + Cache + "\" exit)";
+            try { Process.Start(new ProcessStartInfo("cmd.exe", c) { UseShellExecute = false, CreateNoWindow = true })?.Dispose(); } catch (Exception) { }
+        }
+        else try { Directory.Delete(Cache, true); } catch (Exception) { }
+        Say("  removed it from Windows' app list");
     }
 
     // ------------------------------------------------------------ files

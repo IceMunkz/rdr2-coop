@@ -3,6 +3,17 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## Unreleased (community build) - protocol 14
+- Uninstalling puts your own saves back. It first finishes a guest session that
+  never ended, using the mod's own SaveGuard: the host's world is moved out of
+  your slots. It then lists the save backups and offers the ones from before
+  co-op was first installed (Profiles-before-coop-<date>, made by the first
+  install), or any other. The saves it replaces are backed up first
+  (Profiles-before-restore-<date>), and only save files are touched.
+- Setup lists itself in Windows Settings > Apps (per user; uninstaller copy in
+  %LOCALAPPDATA%\rdr2-coop-community), so you don't need the download to
+  uninstall. That copy also works after the game folder has been deleted.
+
 ## 0.9.0-beta.8.8-community.2 (community build, 2 Dec 2026) - protocol 14
 Same mod as community.1 (only its version number changed); a new installer.
 - RDR2-Coop-Setup.exe (tools/community-install/Setup) replaces Install.bat. It

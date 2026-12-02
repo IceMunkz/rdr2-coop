@@ -41,7 +41,8 @@ INSTALL (a few minutes; everyone in the game does this)
    twice for the co-op menu. A subtitle says when you've joined.
 
 Run setup again any time: Enter updates and keeps your settings, C switches
-between host and join, U uninstalls.
+between host and join, U uninstalls. Setup also lists itself in Windows
+Settings > Apps, so you can uninstall from there after deleting the download.
 
 
 TAILSCALE (no IP shown to anyone, no router setup)
@@ -56,11 +57,28 @@ Without Tailscale the host's router opens UDP 27460 by itself (UPnP), and
 friends join the host's internet address, shown in the co-op menu (F10).
 
 
-UNINSTALL
----------
-Run RDR2-Coop-Setup.exe and type U. It removes the mod and the firewall rule,
-asks before removing your settings or ScriptHookRDR2, and never touches your
-saves. Tailscale stays installed (remove it in Windows Settings > Apps).
+UNINSTALL (and getting your own saves back)
+-------------------------------------------
+Windows Settings > Apps > Installed apps > "RDR2 Co-op Community Fixes
+(unofficial)" > Uninstall. (Or run RDR2-Coop-Setup.exe and type U.) It:
+1. Finishes a co-op session that never ended. If the game crashed while you
+   were a guest, the host's world can still be in your save slots. Your own
+   saves are put back, and the host's are moved aside, not deleted.
+2. Lists the save backups setup made and asks:
+   - Enter keeps your saves as they are now (your co-op progress stays);
+   - R puts back the saves you had before co-op was first installed;
+   - a number puts back that backup instead.
+   Before putting any back, your saves as they are now are backed up too
+   (Profiles-before-restore-<date>), so nothing is lost either way. Only
+   save files are replaced; the game's other files are left alone.
+3. Removes the mod and the firewall rule, and asks before removing your
+   settings or ScriptHookRDR2.
+The backups stay in Documents\Rockstar Games\Red Dead Redemption 2 as
+Profiles-before-coop-<date> (made at the first install), Profiles-backup-<date>
+(each later run) and Profiles-before-restore-<date>: delete them yourself
+when you're happy. Tailscale stays installed (remove it in Settings > Apps).
+If the Rockstar Games Launcher or Steam asks about a save conflict after a
+put-back, choose the saves on this PC.
 
 
 IF SOMETHING GOES WRONG
@@ -96,8 +114,12 @@ notes):
   from its official site, and setup installs it only if its SHA-256 matches
   the exact file this build was tested with. winget downloads Tailscale,
   only if you say yes. Nothing is sent anywhere.
-- Saves: backed up before anything changes. The starter save only ever goes
-  into an empty slot.
+- Saves: backed up before anything changes, including before an uninstall
+  puts old ones back. The starter save only ever goes into an empty slot.
+  Nothing setup does deletes a save without a copy of it existing first.
+- Windows' app list: setup copies itself to
+  %LOCALAPPDATA%\rdr2-coop-community\RDR2-Coop-Uninstall.exe and adds one
+  entry for your Windows account. Uninstalling removes both.
 - Not covered: RDR2Coop.asi (the loader) couldn't be rebuilt to compare, so
   its source was read and Defender scanned it. ScriptHookRDR2 is closed
   source, as it is for every RDR2 mod. This was a careful check, not a

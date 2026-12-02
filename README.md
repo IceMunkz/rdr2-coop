@@ -27,6 +27,16 @@ Setup does everything else by itself:
 
 Run it again to update (settings kept), switch host/join, or uninstall.
 
+**When you're done:** uninstall it from Windows **Settings > Apps** ("RDR2 Co-op Community Fixes (unofficial)") or by
+running setup and typing U. It puts your own saves back:
+- **An unfinished guest session:** if the game crashed while you were a guest, the host's world can still be in your
+  save slots. Uninstalling finishes the session with the mod's own save guard: your saves are put back and the host's
+  are moved aside.
+- **Your choice of saves:** Enter keeps your saves as they are, R puts back the saves from before co-op was first
+  installed, and a number picks any other backup.
+- **Nothing is lost:** your saves as they are now are backed up before anything is replaced, and only save files are
+  touched.
+
 ## Security checks
 Done before release. The release notes list the hashes.
 
@@ -38,8 +48,8 @@ Done before release. The release notes list the hashes.
 | Signatures | All 187 bundled .NET runtime files carry valid Microsoft/.NET signatures. The mod's own files and setup are unsigned. |
 | Microsoft Defender | No threats in the release zips or anything they install. |
 | ScriptHookRDR2 | Not bundled. Setup installs it only if its SHA-256 matches the tested 1.0.1491.17 file from dev-c.com. |
-| Setup's own behaviour | It downloads nothing itself (winget fetches Tailscale only if you say yes) and sends nothing anywhere. It changes only the game folder, your saves folder (the backup and the starter save in an empty slot) and one firewall rule (RDR2.exe, UDP 27460). |
-| Tests | 165 network, 15 core and 23 relay tests pass. Setup was tested on dummy game folders: fresh host, join by code, update, switch, uninstall, a bad join code, and fake or renamed downloads. |
+| Setup's own behaviour | It downloads nothing itself (winget fetches Tailscale only if you say yes) and sends nothing anywhere. It changes only the game folder, your saves folder (backups, and the starter save in an empty slot), one firewall rule (RDR2.exe, UDP 27460) and one per-user entry in Windows' app list with its uninstaller copy in `%LOCALAPPDATA%\rdr2-coop-community`. It never replaces a save without backing it up first. |
+| Tests | 165 network, 15 core and 23 relay tests pass. Setup was tested on dummy game folders: fresh host, join by code, update, switch, uninstall, a bad join code, and fake or renamed downloads. Uninstalling was tested putting saves back after a simulated crashed guest session, keeping saves, and with the game folder already deleted. |
 | **Not covered** | `RDR2Coop.asi` (the native loader) wasn't rebuilt for comparison: its source was read and Defender scanned it. ScriptHookRDR2 is closed source, as for every RDR2 mod. This was a careful review, not a line-by-line audit, and the gameplay fixes have had little in-game testing. |
 
 Credits: the mod is by BigCheeseThe3st. The fixes are by IceMunkz, Erekle2909 and iK4w4. The Chapter 2 starter

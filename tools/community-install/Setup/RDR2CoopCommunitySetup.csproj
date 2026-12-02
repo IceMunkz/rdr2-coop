@@ -20,4 +20,8 @@
     <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Windows.Forms" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The mod's own guest-save guard: uninstalling finishes a co-op session that never ended, exactly as the mod would. -->
+    <Compile Include="../../../src/Net/SaveGuard.cs" Link="SaveGuard.cs" />
+  </ItemGroup>
 </Project>
