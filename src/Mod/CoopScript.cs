@@ -1352,6 +1352,7 @@ namespace RDR2Coop.Mod
             PickList.Close();
             _logs?.OnStop();
             foreach (var r in _remotes.Values) { r.Puppet?.Delete(); Blips.Remove(ref r.FarBlip); }
+            _ride.Clear();         // nor left unable to fall or be knocked off a horse (ride double)
             _cutscenes?.Stop("script aborted");
             _mirror?.Clear();
             ClearBubbleMirrors();

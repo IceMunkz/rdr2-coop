@@ -11,6 +11,20 @@ the server's relay.py together with the mod.
   and riding carry on under it. The words stay in the owner's game. It needs
   the new build on both sides; older games ignore it (no protocol change).
   [Gameplay] TalkGestures=No turns it off. Not yet tested in game.
+- Riding double: sitting behind a partner, you should no longer be thrown off
+  while they ride around. In your game the horse you sit on is a copy of
+  theirs, and that copy now follows the way they actually rode instead of
+  heading straight for them (it used to cut corners into trees and rocks,
+  stumble and throw you). It speeds up a little to catch up and slows when
+  ahead; it is only moved up to them when it is far behind or stuck, with you
+  still on it. A stumble of that copy, or a second where their game said they
+  weren't in the saddle, no longer ends the ride, and if anything else takes
+  you off without you asking, you're put straight back on (the log says "came
+  off ... without asking: back on" and why). You still get off when you
+  dismount, when they get off, are thrown or go down, or when their horse goes.
+  No protocol change: the fix is in the passenger's game (the rider's game
+  also puts the passenger's figure back behind them if it slips off). Not yet
+  tested in game.
 
 ## 0.9.0-beta.8.8-community.3 (community build, 2 Dec 2026) - protocol 14
 Same mod as community.2 (only its version number changed); setup changes:
