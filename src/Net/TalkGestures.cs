@@ -2,7 +2,7 @@
 // dialogue, town chatter), its copies in partners' games move their mouth and hands instead of standing like statues.
 // Copies use the game's own talking face (men only: women's faces have no talking mood) and, every few seconds, a
 // neutral speaker's gesture on the upper body, so walking and riding carry on under it. The words themselves don't
-// travel: the dialogue belongs to the owner's mission script.
+// travel here: a story mission's conversations come with Dialogue (src/Net/Dialogue.cs).
 // On the wire: an EntityState with Action None and Scenario = Marker. Every build so far reads Scenario only when
 // Action is Scenario, so older games simply ignore it (no protocol change).
 // The animation names are from the game's own animation list (gen_male and gen_female both have every clip here).
