@@ -37,7 +37,9 @@ INSTALL (a few minutes; everyone in the game does this)
    - installs the co-op mod;
    - if none of your saves is past Chapter 1 (the snowy mountains), adds a
      starter save at the start of Chapter 2 in an EMPTY save slot. It never
-     replaces one of your saves;
+     replaces one of your saves. A guest in Chapter 1 should now be pulled
+     into the host's story anyway (new, not yet tried in game); the starter
+     save is the fallback if you stay stuck in the snow;
    - sets up Tailscale if you say yes (see below);
    - host: adds a Windows Firewall rule for RDR2.exe on UDP port 27460.
 5. Start RDR2. The host loads a save first, then the others load theirs (the

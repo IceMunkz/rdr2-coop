@@ -11,6 +11,22 @@ the server's relay.py together with the mod.
   and riding carry on under it. The words stay in the owner's game. It needs
   the new build on both sides; older games ignore it (no protocol change).
   [Gameplay] TalkGestures=No turns it off. Not yet tested in game.
+- Guests are pulled into the host's story and next to the host whatever
+  chapter each of you is in ([Gameplay] HostWorld). A guest whose own save is
+  in one of its story missions (every save in Chapter 1 is) never joined
+  before and stayed in the snow; that mission is now stopped behind the black
+  screen and the host's story taken. Going back to their own story such a
+  guest is told to load their last save (it isn't autosaved, so a mid-mission
+  state never reaches a save). The guest spawns where the host is and is put
+  next to them before the screen comes back; the mission party's "going to
+  <host> in 30 s" question waits meanwhile. After a dropped link (under 30 s)
+  a guest in the same camp catches up without a second black screen, then is
+  put next to the host. The host's game no longer sends its story while it
+  restarts a mission checkpoint, loads or is faded out (half-restored values
+  were written into guests' games; a guest dropped 20 s after the host's
+  mission restart). Saves stay guarded exactly as before. No protocol change.
+  Not yet tested in game: check a Chapter 1 guest joining a Chapter 2+ host,
+  and a host's mission fail with a guest along.
 
 ## 0.9.0-beta.8.8-community.3 (community build, 2 Dec 2026) - protocol 14
 Same mod as community.2 (only its version number changed); setup changes:
