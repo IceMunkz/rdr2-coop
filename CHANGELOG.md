@@ -11,6 +11,24 @@ the server's relay.py together with the mod.
   and riding carry on under it. The words stay in the owner's game. It needs
   the new build on both sides; older games ignore it (no protocol change).
   [Gameplay] TalkGestures=No turns it off. Not yet tested in game.
+- Trading: the co-op menu's "Trade with a partner" offers them money, a weapon,
+  ammo or satchel items (tonics, herbs, baits, jewellery, talismans...). They
+  see "<name> offers you ...: Y accept / N decline"; nothing leaves you unless
+  they say yes and you still have it, and whatever their game can't take, or
+  nobody answers for, comes back to you. Never in a story mission, a cutscene
+  or at a table. A traded weapon arrives plain (engravings stay behind).
+  [Gameplay] Trading=No turns it off.
+- Shared rewards: what the host's character gains, each guest in the mission
+  party gets too, once: a mission's weapons, ammo, satchel items and satchels,
+  and cash made outside a mission (the money a mission pays was already
+  shared). Each reward is capped, a guest's game takes at most an hour's
+  budget of each kind, and goods the mod moved itself (trades, gifts) don't
+  count. A guest in the host's story keeps them when going back to their own
+  story (like anything bought there). Horses, clothes, camp upgrades and story
+  items aren't shared. [Gameplay] SharedRewards=No turns it off.
+  Both need the new build on both sides (older games ignore them; no protocol
+  change). Untested in game: the item and satchel natives follow the game's
+  own scripts but haven't been run yet.
 
 ## 0.9.0-beta.8.8-community.3 (community build, 2 Dec 2026) - protocol 14
 Same mod as community.2 (only its version number changed); setup changes:
