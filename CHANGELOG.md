@@ -60,6 +60,23 @@ the server's relay.py together with the mod.
   dropped the tester). The host's mission news is a new notice (older builds
   ignore it and keep the old behaviour); the rest works with an older host too.
   Protocol unchanged. Not yet tested in game.
+- Revive reworked. The host died for real (and the story mission failed) when
+  the guest was down: a partner who was down switched off the hold on the
+  game's death, so the host's next fatal hit or fall went through. Now that
+  hold stays on while anyone else is in the session, down, far, knocked over or
+  in a cutscene; the game's own death happens only when everyone has been down
+  for 8 s (nobody left to help: a story mission fails as before) or after the
+  3-minute bleed-out. The bleed-out pauses while the host is in a cutscene or
+  loading (10 minutes down at most). Down, the screen says who can revive you,
+  how far they are and how long you have, instead of a subtitle that covered
+  the mission's lines. When a partner goes down you hear it, get a line with
+  the distance, a "Revive <name>" map marker and a red beam over them; next to
+  them, "Hold F7 to revive <name>" with a bar: hold [Keys] Revive for 2.5 s
+  (a tap no longer revives by accident). A lost revive is sent again. After a
+  disconnect the game's respawn is no longer left held back, and a death let
+  through while down no longer leaves you "down" after the respawn. Same
+  protocol and revive message: older builds can revive and be revived (with
+  their old rules). Not yet tested in game.
 
 ## 0.9.0-beta.8.8-community.3 (community build, 2 Dec 2026) - protocol 14
 Same mod as community.2 (only its version number changed); setup changes:

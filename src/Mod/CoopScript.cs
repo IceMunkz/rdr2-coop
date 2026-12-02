@@ -86,7 +86,8 @@ namespace RDR2Coop.Mod
         readonly DownState _down = new DownState();
         readonly RideDouble _ride = new RideDouble();   // sitting behind a partner on their horse
         readonly TableGames _tables = new TableGames();   // poker, blackjack...: co-op stands back while we play
-        Keys _reviveKey, _travelKey, _nemesisKey;
+        Keys _travelKey, _nemesisKey;
+        readonly Reviving _revive = new Reviving();   // holding [Keys] Revive next to a downed partner, and where they are
         readonly CutsceneTest _cutsceneTest = new CutsceneTest();
         readonly SoftsaveProbe _softsave = new SoftsaveProbe();
         readonly Cutscenes _cutscenes = new Cutscenes();
@@ -122,7 +123,6 @@ namespace RDR2Coop.Mod
         int _lastMount;
         Vector3 _travelTo;
         string _travelName = "";
-        long _lastRevivePrompt;
         bool _enrageNoticeShown;
         long _lastLookCheck;
         readonly LookSender _lookSender = new LookSender();
@@ -191,7 +191,8 @@ namespace RDR2Coop.Mod
             PokerWatch.On = ini.Get("Testing", "PokerTrace", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);   // records the game's own poker (scripts\RDR2Coop.poker.log)   // testing aid: the hour [Testing] ClockHour= says (camp poker: 11-16 or 21-01)
             if (!int.TryParse(ini.Get("Testing", "ClockHour", "13"), out _clockHour) || _clockHour < 0 || _clockHour > 23) _clockHour = 13;
             _partyKey = ParseKey(ini.Get("Keys", "MissionParty", ""), Keys.None);   // F8 is ScriptHookRDR2DotNet's console: the co-op menu has it
-            _reviveKey = ParseKey(ini.Get("Keys", "Revive", "F7"), Keys.F7);
+            _revive.Key = ParseKey(ini.Get("Keys", "Revive", "F7"), Keys.F7);
+            _down.ReviveKey = _revive.Key.ToString();
             _chat.Key = ParseKey(ini.Get("Keys", "Chat", "T"), Keys.T);   // T: free in story mode (Red Dead Online's chat key)
             _ride.Key = ParseKey(ini.Get("Keys", "RideDouble", ""), Keys.None);   // the game's mount key by their horse does it too
             _travelKey = ParseKey(ini.Get("Keys", "TravelTo", ""), Keys.None);
@@ -482,7 +483,8 @@ namespace RDR2Coop.Mod
             _party.Leave();
             _companions.Clear();
             _chat.Clear();
-            if (_down.IsDown) _down.GetUp(null, "disconnected");
+            _down.Clear("disconnected");   // the game's respawn back to normal too
+            _revive.Clear();
             foreach (var r in _remotes.Values) { r.Puppet?.Delete(); Blips.Remove(ref r.FarBlip); }
             _remotes.Clear();
             _assist.Clear();
@@ -602,6 +604,7 @@ namespace RDR2Coop.Mod
             _scoreboard.OnRoster(ids);
             _contests.OnRoster(ids, _link, _clock.ElapsedMilliseconds);
             _pings.OnRoster(ids);
+            _revive.OnRoster(ids);
             _modTables.OnRoster(ids, _link, _clock.ElapsedMilliseconds);
             _gamePoker.OnRoster(ids);
             _campfires.OnRoster(ids);
@@ -1020,22 +1023,20 @@ namespace RDR2Coop.Mod
             Vector3? ownerPos = owner != myId && _remotes.TryGetValue(owner, out var or) && or.HasLast ? ToGame(or.Last.Position) : (Vector3?)null;
             bool ownerHidden = owner != myId && _remotes.TryGetValue(owner, out var oh) && oh.HasLast && (oh.Last.Flags & (StateFlags.InCutscene | StateFlags.ScreenFaded)) != 0;
             // Party down (26 Oct): everyone in the session can go down; the game's own death only once all are down.
-            var partnerIds = _link.Roster.Where(p => p.Id != myId).Select(p => p.Id).ToList();
-            bool allOthersDown = PartyDown.AllDown(partnerIds.Select(id => _remotes.TryGetValue(id, out var dr) && dr.HasLast && (dr.Last.Flags & (StateFlags.Downed | StateFlags.Dead)) != 0));
+            // Every partner counts, down, far or busy: only everyone down lets the game's death through (DownState.cs).
+            var partners = _link.Roster.Where(p => p.Id != myId).Select(p => _remotes.TryGetValue(p.Id, out var dr) && dr.HasLast
+                ? new Partner { Id = p.Id, Name = p.Name, Down = ReviveRules.IsDown(dr.Last.Flags), Distance = Vec3.Distance(dr.Last.Position, myPos) }
+                : new Partner { Id = p.Id, Name = p.Name, Distance = -1f }).ToList();
             bool fight = bubble ? _owned.CombatNear(me.Position, 60f, now) || _bubbleMirrors.Values.Any(m => m.CombatNear(me.Position, 150f))
                        : owner != myId ? _mirror.CombatNear(me.Position, 150f) : _owned.CombatNear(me.Position, 60f, now);
             // In the host's mission party with the host down or dead in their mission: our death waits for their restart
             // (and the get-up timer with it); MissionParty says when we're back with them. Held still by a group pause:
             // the get-up timer waits too.
-            if (!TableGames.Busy) _down.Tick(owner != myId, ownerPos, fight, ownerHidden || GroupPause.Frozen || _party.HoldOwnDeath, _link.NameOf(owner), partnerIds.Count, allOthersDown, now,
+            if (!TableGames.Busy) _down.Tick(owner != myId, ownerPos, fight, ownerHidden || GroupPause.Frozen || _party.HoldOwnDeath, _link.NameOf(owner), partners, now,
                                              _party.HoldOwnDeath, _party.UpWithHost);
             _spectate.Tick(_down.IsDown || me.IsDead, _link, id => _remotes.TryGetValue(id, out var sr) && sr.Puppet != null && sr.Puppet.Exists ? sr.Puppet.Handle : 0, now);
-            var downed = DownedNear(me.Position);
-            if (downed != 0 && now - _lastRevivePrompt > 2000)
-            {
-                _lastRevivePrompt = now;
-                Say($"Co-op: press {_reviveKey} to revive {_link.NameOf(downed)}");
-            }
+            _revive.Tick(_link, me, _down.IsDown, id => _remotes.TryGetValue(id, out var vr) && vr.HasLast ? vr.Last : (PlayerState?)null,
+                         id => _remotes.TryGetValue(id, out var vp) ? vp.Puppet : null, now);
             Trace("tick: party list");
             if (!_browser.IsOpen) _partyList.Tick(_link, id =>   // hidden while the co-op menu is open: it sat over the menu's corner
                  _remotes.TryGetValue(id, out var pl) && pl.HasLast ? pl.Last : (PlayerState?)null, me, _down.IsDown, now);
@@ -1079,16 +1080,6 @@ namespace RDR2Coop.Mod
             return _link.Roster.Where(p => p.Id != _link.MyId).Select(p => _remotes.TryGetValue(p.Id, out var r) && r.HasLast
                 ? new PauseBook.Partner(p.Id, r.HeardMs, (r.Last.Flags & (StateFlags.InCutscene | StateFlags.ScreenFaded | StateFlags.Dead)) != 0)
                 : new PauseBook.Partner(p.Id, -1, true)).ToList();
-        }
-
-        // A player who is down within reach of us, or 0.
-        byte DownedNear(Vector3 at)
-        {
-            foreach (var kv in _remotes)
-                if (kv.Value.HasLast && (kv.Value.Last.Flags & StateFlags.Downed) != 0 && kv.Value.Puppet != null
-                    && kv.Value.Puppet.Exists && kv.Value.Puppet.Position.DistanceTo(at) < 2.5f)
-                    return kv.Key;
-            return 0;
         }
 
         // The local vehicle (real when our game runs the area, else a copy) a
@@ -1293,15 +1284,7 @@ namespace RDR2Coop.Mod
             if (_emotes.OnKey(e.KeyCode)) return;
             if (e.KeyCode == _travelKey) { _travelPending = true; return; }
             if (e.KeyCode == _nemesisKey && _enrage.RequestList(_link)) { Say($"Co-op: asking {_link.NameOf(_link.HostId)}'s enRage about your nemeses"); return; }
-            if (e.KeyCode == _reviveKey)
-            {
-                byte target = DownedNear(Game.Player.Character.Position);
-                if (target == 0) { Say("Co-op: nobody down within reach"); return; }
-                _link.SendParty(new PartyMsg { Kind = PartyKind.Revive, Members = new List<byte> { target } });
-                Say($"Co-op: you revived {_link.NameOf(target)}");
-                Stats.Add("revives");
-                return;
-            }
+            if (_revive.OnKey(e.KeyCode)) return;   // held next to a downed partner: read in the tick
             if (_ride.OnKey(e.KeyCode)) return;
             if (!Activities.Busy && _assist.OnKey(e.KeyCode)) return;
             if (e.KeyCode == Keys.Y || e.KeyCode == Keys.N) _party.OnKey(e.KeyCode, _link);
@@ -1399,7 +1382,8 @@ namespace RDR2Coop.Mod
             _emotes.Clear();
             _modTables.Clear(_link);   // we get up; the table we host closes
             _chat.Clear();
-            if (_down != null && _down.IsDown) _down.GetUp(null, "co-op stopped");
+            _down?.Clear("co-op stopped");   // up, and the game's respawn back to normal
+            _revive?.Clear();
             _link?.Dispose();
             _builtIn?.Dispose();
             _updater?.Stop();
