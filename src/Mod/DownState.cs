@@ -72,7 +72,7 @@ namespace RDR2Coop.Mod
             ENTITY.SET_ENTITY_HEALTH(me.Handle, MaxHealth / 2, 0);
             PLAYER.SET_PLAYER_CONTROL(Game.Player.Handle, true, 0, false);
             TASK.CLEAR_PED_TASKS(me.Handle, false, false);
-            RDR2.UI.Screen.DisplaySubtitle("Co-op: " + why);
+            Notify.Say("Co-op: " + why, SayLevel.Important, clear: "down");
             CoopScript.Log("up: " + why);
         }
 
@@ -135,7 +135,7 @@ namespace RDR2Coop.Mod
                     {
                         _returnAfterDeath = false;
                         ENTITY.SET_ENTITY_COORDS(me.Handle, Beside(ownerPos.Value), false, false, false, false);
-                        RDR2.UI.Screen.DisplaySubtitle($"Co-op: back with {ownerName}");
+                        Notify.Say($"Co-op: back with {ownerName}");
                     }
                 }
                 return;

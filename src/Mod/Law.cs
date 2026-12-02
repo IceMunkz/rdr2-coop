@@ -188,6 +188,6 @@ namespace RDR2Coop.Mod
 
         static string Plain(string s) => new string((s ?? "").Where(c => c != '~' && c != '<' && c != '>').ToArray());   // names come from strangers
 
-        static void Say(string text) { if (!TableGames.Hold(text)) Screen.DisplaySubtitle(text); }   // waits while we play at a card table
+        static void Say(string text) { Notify.Say(text); }   // waits while we play at a card table
     }
 }

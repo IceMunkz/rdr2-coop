@@ -311,7 +311,7 @@ namespace RDR2Coop.Mod
         static void Say(string text)
         {
             text = new string(text.Where(c => c != '~' && c != '<' && c != '>').ToArray());
-            if (!TableGames.Hold(text)) Screen.DisplaySubtitle(text);
+            Notify.Say(text);
         }
     }
 }

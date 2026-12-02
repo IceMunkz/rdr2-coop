@@ -50,7 +50,7 @@ namespace RDR2Coop.Mod
             _keyPressed = false;
             if (_near == 0)
             {
-                if (go) Screen.DisplaySubtitle("Co-op: stand next to a partner on their horse to ride with them");
+                if (go) Notify.Say("Co-op: stand next to a partner on their horse to ride with them");
                 return;
             }
             if (_takeMountKey)
@@ -64,7 +64,7 @@ namespace RDR2Coop.Mod
             With = _near; _horse = _nearHorse; _near = 0; _withName = Clean(link.NameOf(With));
             PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(me, 1);   // never: at a canter the game threw the passenger off its partner's stand-in's horse (tested 30 Oct)
             _onSince = _lastLook = now; _seated = false; _offAt = 0; _keyHeld = true;
-            Screen.DisplaySubtitle($"Co-op: riding with {_withName} (dismount to get off)");
+            Notify.Say($"Co-op: riding with {_withName} (dismount to get off)");
             CoopScript.Log($"ride double: behind {_withName}");
         }
 
@@ -112,7 +112,7 @@ namespace RDR2Coop.Mod
             if (PED.GET_MOUNT(me) != _horse)
             {
                 if (now - _onSince < 1000) return;   // still getting on
-                if (!_seated) Screen.DisplaySubtitle($"Co-op: couldn't get on {_withName}'s horse");
+                if (!_seated) Notify.Say($"Co-op: couldn't get on {_withName}'s horse");
                 int on = PED.GET_MOUNT(me);
                 CoopScript.Log($"ride double: off {_withName}'s horse" + (_seated ? "" : " (never got on)") + $" (now on {on}, theirs {_horse} exists {Peds.Exists(_horse)}, their stand-in on it {(puppets.TryGetValue(With, out var sp) && PED.GET_MOUNT(sp.Handle) == _horse)})");
                 With = 0; _horse = 0; _offAt = 0;

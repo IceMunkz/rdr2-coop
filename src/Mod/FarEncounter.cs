@@ -44,7 +44,7 @@ namespace RDR2Coop.Mod
             _id = f["id"];
             _name = f.TryGetValue("name", out var n) ? n : "A nemesis";
             _since = now;
-            RDR2.UI.Screen.DisplaySubtitle(_name + " has come for you.");
+            Notify.Say(_name + " has come for you.", SayLevel.Important);
             CoopScript.Log($"far encounter: {_name} ({_id}) with {_peds.Count} peds");
         }
 

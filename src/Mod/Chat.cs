@@ -37,7 +37,7 @@ namespace RDR2Coop.Mod
             if (_typing) return true;
             if (!Extras.Chat || key != Key || link.State != LinkState.Connected || menuOpen || MissionProbe.InMissionScene
                 || CAM.IS_SCREEN_FADED_OUT() || MISC.UPDATE_ONSCREEN_KEYBOARD() == 0) return false;   // 0: another keyboard is open
-            if (now - _lastSent < 1000) { Screen.DisplaySubtitle("Co-op: one chat message a second"); return true; }
+            if (now - _lastSent < 1000) { Notify.Say("Co-op: one chat message a second"); return true; }
             MISC.DISPLAY_ONSCREEN_KEYBOARD(KeyboardDefault, "", "", "", "", "", "", ChatLog.MaxChars + 1);   // + 1 like ScriptHookRDR2DotNet's GetUserInput
             _typing = true;
             _shown = false;
@@ -59,7 +59,7 @@ namespace RDR2Coop.Mod
                 {
                     _typing = false;   // it never opened, or something else closed it
                     CoopScript.Log($"chat: the game's keyboard closed (status {status}, {(_shown ? "after typing" : "never opened")})");
-                    if (!_shown) Screen.DisplaySubtitle("Co-op: the game's keyboard didn't open for chat");
+                    if (!_shown) Notify.Say("Co-op: the game's keyboard didn't open for chat");
                 }
             }
             var lines = _log.Visible(now, _typing);

@@ -22,7 +22,7 @@ namespace RDR2Coop.Mod
 
         public static void Setup(Action<string> done)
         {
-            if (!MAP.IS_WAYPOINT_ACTIVE()) { RDR2.UI.Screen.DisplaySubtitle("Co-op: set a waypoint on the map first: the race is to it"); done(null); return; }
+            if (!MAP.IS_WAYPOINT_ACTIVE()) { Notify.Say("Co-op: set a waypoint on the map first: the race is to it"); done(null); return; }
             var w = MAP._GET_WAYPOINT_COORDS();   // its z is always 0: the height map gives the ground's (as Waypoints does)
             How(new Vec3(w.X, w.Y, PATHFIND.GET_APPROX_FLOOR_FOR_POINT(w.X, w.Y)), done);
         }

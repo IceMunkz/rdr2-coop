@@ -78,7 +78,7 @@ namespace RDR2Coop.Mod
             switch (m.Kind)
             {
                 case NoticeKind.Text:
-                    if (!TableGames.Hold(m.Text)) Screen.DisplaySubtitle(m.Text);
+                    Notify.Say(m.Text, SayLevel.Important);
                     CoopScript.Log("enRage: " + m.Text);
                     break;
                 case NoticeKind.NemesesRequest:   // we host: ask our enRage

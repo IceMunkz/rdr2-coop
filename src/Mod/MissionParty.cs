@@ -79,7 +79,7 @@ namespace RDR2Coop.Mod
         public void Toggle(ServerLink link)
         {
             if (!link.IAmHost) { Say("Co-op: only the host starts missions"); return; }
-            if (_mode == Mode.Hosting) { _hostOff = true; End(link, "mission party off: nobody follows you now"); }
+            if (_mode == Mode.Hosting) { _hostOff = true; End(link, "friends no longer come with you into missions"); }
             else { _hostOff = false; Start(link, false); }
         }
 
@@ -91,8 +91,8 @@ namespace RDR2Coop.Mod
             _partyId = (uint)_rng.Next(1, int.MaxValue);
             _members.Clear();
             link.SendParty(new PartyMsg { Kind = PartyKind.Invite, PartyId = _partyId });
-            Say(auto ? "Co-op: mission party on - everyone follows you into missions (switch it off from the co-op menu, F10 twice)"
-                     : "Co-op: mission party on - everyone follows you into missions");
+            Say(auto ? "Co-op: your friends will come with you into story missions (co-op menu, F10 twice, to change it)"
+                     : "Co-op: your friends will come with you into story missions");
             CoopScript.Log($"party {_partyId}: on{(auto ? " (a second player is here)" : "")}");
         }
 
@@ -111,7 +111,7 @@ namespace RDR2Coop.Mod
             if (key == System.Windows.Forms.Keys.N && _prompt.Decline(Environment.TickCount))
             {
                 link.SendParty(new PartyMsg { Kind = PartyKind.Decline, PartyId = _partyId });
-                Say($"Co-op: staying here; you're asked again in {FollowPrompt.StayMs / 60000} minutes (or when {link.NameOf(_host)} is far again)");
+                Notify.Say($"Co-op: staying here. You'll be asked again in {FollowPrompt.StayMs / 60000} minutes", clear: "follow");
             }
             else if (key == System.Windows.Forms.Keys.Y && _prompt.Accept()) _goNow = true;
         }
@@ -135,27 +135,27 @@ namespace RDR2Coop.Mod
                     _host = from;
                     _prompt.Reset();
                     link.SendParty(new PartyMsg { Kind = PartyKind.Accept, PartyId = _partyId });
-                    Say($"Co-op: you're in {link.NameOf(from)}'s mission party (you're asked before being moved to them from far away)");
+                    Say($"Co-op: you'll go with {link.NameOf(from)} into their story missions (from far away you're asked first)");
                     break;
                 case PartyKind.Accept when _mode == Mode.Hosting && m.PartyId == _partyId:
                     _members.Add(from);
                     link.SendParty(new PartyMsg { Kind = PartyKind.Members, PartyId = _partyId, Members = new List<byte>(_members) });
-                    Say($"Co-op: {link.NameOf(from)} joined the mission");
+                    Notify.Say($"Co-op: {link.NameOf(from)} will come with you into missions", SayLevel.Chatter);
                     break;
                 case PartyKind.Decline when _mode == Mode.Hosting && m.PartyId == _partyId:
-                    Say($"Co-op: {link.NameOf(from)} stays where they are for now");
+                    Say($"Co-op: {link.NameOf(from)} chose to stay where they are for now");
                     break;
                 case PartyKind.Reward when _mode == Mode.Member && from == _host && m.PartyId == _partyId && m.Amount > 0:
                     int amount = Math.Min(m.Amount, MaxRewardCents);
                     if ((long)MONEY._MONEY_GET_CASH_BALANCE() + amount > int.MaxValue / 2) break;   // never near an overflow
                     MONEY._MONEY_INCREMENT_CASH_BALANCE(amount, MISC.GET_HASH_KEY("ADD_REASON_DEFAULT"));
-                    Say($"Co-op: mission money shared: +${amount / 100.0:0.00}");
+                    Say($"Co-op: your share of the mission money: +${amount / 100.0:0.00}");
                     CoopScript.Log($"party {_partyId}: received ${amount / 100.0:0.00}");
                     break;
                 case PartyKind.End when from == _host && m.PartyId == _partyId:
                     Leave();
                     _mode = Mode.None;
-                    Say($"Co-op: {link.NameOf(from)} ended the mission party");
+                    Say($"Co-op: {link.NameOf(from)} stopped taking friends into missions");
                     break;
             }
         }
@@ -254,10 +254,10 @@ namespace RDR2Coop.Mod
             _goNow = false;
             if (wanted && !go)
             {
-                if (_prompt.Asking && now - _lastSay > 2500)   // keep the question on screen: other subtitles would replace it
+                if (_prompt.Asking && now - _lastSay > 1000)   // a kept line (Notify) while the question lasts: the countdown ticks each second
                 {
                     _lastSay = now;
-                    Say($"Co-op: going to {name} in {_prompt.SecondsLeft(now)} s - press N to stay here, Y to go now");
+                    Notify.Keep("follow", $"Co-op: taking you to {name} in {_prompt.SecondsLeft(now)} s.   Y: go now   N: stay here", ttlMs: 1600);
                 }
                 return;
             }
@@ -409,6 +409,6 @@ namespace RDR2Coop.Mod
             CoopScript.Log($"party: moved next to the host at {at}");
         }
 
-        static void Say(string text) { if (!TableGames.Hold(text)) RDR2.UI.Screen.DisplaySubtitle(text); }
+        static void Say(string text) => Notify.Say(text);
     }
 }

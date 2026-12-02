@@ -1,7 +1,8 @@
 // Partners' names over their heads (0.8.0, Visuals.Names): drawn every frame in the
 // game's font over each partner's stand-in that is on screen within NameTag.Range of
-// you, smaller further away. Not during story cutscenes, nor while the screen is
-// faded (mission transitions, loading, dying).
+// you, smaller further away. A partner who's down gets a second line under the name
+// (what to press to revive them), so nobody has to read it off a subtitle. Not during
+// story cutscenes, nor while the screen is faded (mission transitions, loading, dying).
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -13,9 +14,10 @@ namespace RDR2Coop.Mod
 {
     static class NameTags
     {
-        static readonly Color Colour = Color.FromArgb(230, 255, 255, 255);
+        static readonly Color Colour = Color.FromArgb(230, 255, 255, 255), Alert = Color.FromArgb(240, 235, 120, 80);
 
-        public static unsafe void Draw(IDictionary<byte, Puppet> puppets, Func<byte, string> nameOf, Vector3 me)
+        // noteOf: a short line under a partner's name (null: none).
+        public static unsafe void Draw(IDictionary<byte, Puppet> puppets, Func<byte, string> nameOf, Vector3 me, Func<byte, string> noteOf = null)
         {
             if (puppets.Count == 0 || MissionProbe.InMissionScene || CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_OUT()) return;
             foreach (var kv in puppets)
@@ -29,8 +31,14 @@ namespace RDR2Coop.Mod
                 if (!GRAPHICS.GET_SCREEN_COORD_FROM_WORLD_COORD(at, &x, &y)) continue;
                 string name = NameTag.Clean(nameOf(kv.Key));
                 float scale = NameTag.Scale(d);
+                string note = noteOf?.Invoke(kv.Key);
                 // Roughly centred over them, sitting on that point (text hangs down from y).
-                Ui.Text(name, x - name.Length * 0.00875f * scale, y - 0.07f * scale, scale, Colour);
+                Ui.Text(name, x - name.Length * 0.00875f * scale, y - 0.07f * scale, scale, note != null ? Alert : Colour);
+                if (note != null)
+                {
+                    float ns = scale * 0.8f;
+                    Ui.Text(note, x - note.Length * 0.00875f * ns, y + 0.004f, ns, Alert);   // the name ends at y: just under it
+                }
             }
         }
     }

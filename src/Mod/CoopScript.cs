@@ -204,7 +204,7 @@ namespace RDR2Coop.Mod
             _pings.Key = ParseKey(ini.Get("Keys", "Ping", ""), Keys.None);
             _emotes.Key = ParseKey(ini.Get("Keys", "EmoteMenu", ""), Keys.None);
             _browser = new ServerBrowser(listServer, IsOwnServer, () => _builtIn == null, () => _hostPassword,
-                                         () => _link != null && _link.IAmHost ? (_party.IsHosting ? "Mission party: on (switch off)" : "Mission party: off (switch on)") : null,
+                                         () => _link != null && _link.IAmHost ? CoopMenu.PartyLabel(_party.IsHosting) : null,
                                          () => _party.Toggle(_link), _browserKey != Keys.None ? _browserKey : _statusKey,
                                          () => _updater?.MenuLabel, () => _updater?.Begin());
             _spectate.Key = _teleportKey; ServerBrowser.Extras.Add(new MenuExtra(() => _spectate.MenuLabel, () => _spectate.MenuAct(), help: () => "Watch a partner through their camera while you're down or dead."));
@@ -214,7 +214,10 @@ namespace RDR2Coop.Mod
             // Not while we're in the host's story as a guest: our own story comes back through this version's leave.
             ServerBrowser.Extras.Add(new MenuExtra(() => _hostWorld?.InHostStory == true ? null : _updater?.SwitchLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.Switch(); }, MenuExtra.More, () => _updater?.SwitchHelp));
             ServerBrowser.Extras.Add(new MenuExtra(() => _hostWorld?.InHostStory == true ? null : _updater?.RcLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.SwitchRc(); }, MenuExtra.More, () => _updater?.RcHelp));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _logs?.MenuLabel, () => _logs?.Toggle(), MenuExtra.More, () => "Sends your co-op logs to the developer so bugs get found and fixed sooner. Addresses and folders are removed first. Enter switches it on or off."));
+            ServerBrowser.Extras.Add(new MenuExtra(() => CommunityBuild.On ? null : _logs?.MenuLabel, () => _logs?.Toggle(), MenuExtra.More, () => "Sends your co-op logs to the developer so bugs get found and fixed sooner. Addresses and folders are removed first. Enter switches it on or off."));   // a community build uploads nothing: no switch
+            ServerBrowser.Extras.Add(new MenuExtra(() => _builtIn != null ? "Invite a friend" : null, () => CopyJoinCode(), help: () => InviteHelp(), top: true));
+            ServerBrowser.Extras.Add(new MenuExtra(() => "Keys", null, MenuExtra.More, () => CoopText.KeysHelp(_statusKey.ToString(), Extras.Chat ? _chat.Key.ToString() : null,
+                                                                                                         _revive.Key.ToString(), _teleportKey.ToString(), "Insert")));
             Contests.Register("race", () => new Race(), Races.Setup, Races.View);
             Contests.Register("hunting", () => new Hunting(), Hunts.Setup, Hunts.View);
             Contests.Register("shooting", () => new Shooting(), Shootings.Setup, Shootings.View);
@@ -232,9 +235,10 @@ namespace RDR2Coop.Mod
                 () => Say("Co-op is free. Tips at ko-fi.com/rdr2_coop go, every one, to the Wildlife Conservation Society. Thank you!"), MenuExtra.More,
                 () => "The mod is free. Every tip at ko-fi.com/rdr2_coop goes to the Wildlife Conservation Society."));
             ServerBrowser.Status = () => _link == null ? null
-                : _link.State != LinkState.Connected ? "Not connected (" + _link.State + ")"
-                : string.Join(", ", _link.Roster.Select(p => p.Name + (p.Role == PlayerRole.Host ? " (host)" : "")))
-                  + "    this area: " + (_owner == 0 ? "-" : _owner == _link.MyId ? "your game" : _link.NameOf(_owner) + "'s game");
+                : _link.State != LinkState.Connected ? (_link.State == LinkState.Closed ? "Not connected: pick a game in Join, or host your own" : "Connecting to the game...")
+                : _link.IAmHost ? (_link.Roster.Count > 1 ? "You're hosting" : "You're hosting. Nobody else is here yet: Invite a friend")
+                : $"You're in {_link.NameOf(_link.HostId)}'s game" + (_party.IsMember ? $": you go with {_link.NameOf(_link.HostId)} into their missions" : "");
+            ServerBrowser.People = () => _link != null && _link.State == LinkState.Connected ? _partyList.People : null;
             string dll = Path.Combine(BaseDirectory, "RDR2Coop.dll");   // where ScriptHookRDR2DotNet loaded us from
             if (!File.Exists(dll)) dll = Path.Combine(BaseDirectory, "scripts", "RDR2Coop.dll");
             _updater = new Updater(dll, !CommunityBuild.On   // a community build never takes the official update (CommunityBuild.cs)
@@ -348,14 +352,16 @@ namespace RDR2Coop.Mod
 
             _link.Joined += () =>
             {
-                Say($"Co-op: joined {server} as player {_link.MyId}");
+                if (_builtIn == null) Say("Co-op: connected");   // who's there comes with the roster; a host hears from its own server's note
+                _roster = new List<string>();
                 Log($"joined {server}:{port} as player {_link.MyId}, host {_link.HostId}");
             };
             _link.RosterChanged += OnRoster;
             _link.Disconnected += reason =>
             {
                 ClearSession();
-                Say("Co-op: " + reason);
+                Notify.Say(CoopText.Disconnect(reason), SayLevel.Important);
+                _roster = new List<string>();
                 Log("disconnected: " + reason);
             };
             _link.StateReceived += (from, s, at) =>
@@ -474,7 +480,7 @@ namespace RDR2Coop.Mod
 
             _status = $"Co-op: calling {server}:{port}";
             Log(_status);
-            Say(_status);
+            Say(server == "127.0.0.1" ? "Co-op: starting your game..." : "Co-op: connecting...");   // the address stays in the log (off a stream)
         }
 
         // Everything that belonged to the session we were in.
@@ -614,7 +620,9 @@ namespace RDR2Coop.Mod
             _horseStow.OnRoster(ids);
             _tackle.OnRoster(ids);
             string who = string.Join(", ", _link.Roster.Select(e => e.Name + (e.Role == PlayerRole.Host ? " (host)" : "")));
-            Say("Co-op: " + who);
+            var names = _link.Roster.Select(e => e.Name).ToList();
+            Say(CoopText.RosterNews(_roster, names, _link.NameOf(_link.MyId), _link.Roster.Where(e => e.Role == PlayerRole.Host).Select(e => e.Name).FirstOrDefault()));   // who came or went, not the whole list
+            _roster = names;
             Log("roster: " + who);
             _party.OnRoster(_link);
             _partyList.Show(_clock.ElapsedMilliseconds);
@@ -629,6 +637,9 @@ namespace RDR2Coop.Mod
             try { _logs?.Tick(_clock.ElapsedMilliseconds); TickBody(); }
             // The loader's abort (the mod closing) goes on to the loader, which stops the script: not an error (30 Oct).
             catch (Exception ex) when (ex.GetType().Name != "ScriptAbortedException") { TickFailed(ex); }
+            // The message box on its own: a tick that throws every frame still gets its error onto the screen.
+            try { Notify.Tick(_browser != null && _browser.IsOpen); }
+            catch (Exception ex) when (ex.GetType().Name != "ScriptAbortedException") { TickFailed(ex); }
         }
 
         string _lastError = "";
@@ -642,7 +653,7 @@ namespace RDR2Coop.Mod
             _lastError = key;
             _lastErrorMs = now;
             Log("error in the tick: " + ex);
-            Say("Co-op error: " + key + " (details in scripts\\RDR2Coop.log)");
+            Notify.Say("Co-op error: " + key + " (details in scripts\\RDR2Coop.log)", SayLevel.Important);
             _logs?.OnError(now);
         }
 
@@ -764,7 +775,7 @@ namespace RDR2Coop.Mod
             if (owner != _owner)
             {
                 if (!bubble) { if (Cutscenes.Active) _cutscenes.Stop("area owner changed"); _mirror.Clear(); }
-                if (_owner != 0 && !bubble) Say(owner == myId ? "Co-op: your game runs this area" : $"Co-op: sharing {_link.NameOf(owner)}'s world");
+                if (_owner != 0 && !bubble) Notify.Say(owner == myId ? "Co-op: the people around you are your own game's again" : $"Co-op: you now see the same people as {_link.NameOf(owner)}", SayLevel.Chatter);   // was "this area" jargon, every hand-over
                 string why = owner != myId || _link.IAmHost ? ""
                     : Activities.Busy && !Tables.Seated ? " (we're busy with an activity: our game runs it)"
                     : $" ({Authority.WhyOwn(myPos, _link.HostId, others, _owner == 0 ? myId : _owner)})";
@@ -1014,7 +1025,8 @@ namespace RDR2Coop.Mod
             _enrage.Tick(_link, _down.IsDown, now);
             if (bubble) { if (_linked.Contains(_link.HostId) && !TableGames.Busy) _enrage.DrawNames(_link.HostId, BubbleMirror(_link.HostId).HandleOf); }
             else if (owner != myId && !TableGames.Busy) _enrage.DrawNames(owner, _mirror.HandleOf);
-            if (Visuals.Names && !TableGames.Busy && !Cutscenes.Playing) NameTags.Draw(puppets, _link.NameOf, me.Position);   // off the card game's view and cutscenes
+            if (Visuals.Names && !TableGames.Busy && !Cutscenes.Playing) NameTags.Draw(puppets, _link.NameOf, me.Position,   // off the card game's view and cutscenes
+                id => _remotes.TryGetValue(id, out var nr) && nr.HasLast && (nr.Last.Flags & StateFlags.Downed) != 0 ? $"down - hold {_revive.Key} next to them" : null);
             Trace("tick: waypoints");
             _waypoints.Tick(_link, now);
             Trace("tick: mission assist");
@@ -1044,8 +1056,8 @@ namespace RDR2Coop.Mod
             _revive.Tick(_link, me, _down.IsDown, id => _remotes.TryGetValue(id, out var vr) && vr.HasLast ? vr.Last : (PlayerState?)null,
                          id => _remotes.TryGetValue(id, out var vp) ? vp.Puppet : null, now);
             Trace("tick: party list");
-            if (!_browser.IsOpen) _partyList.Tick(_link, id =>   // hidden while the co-op menu is open: it sat over the menu's corner
-                 _remotes.TryGetValue(id, out var pl) && pl.HasLast ? pl.Last : (PlayerState?)null, me, _down.IsDown, now);
+            _partyList.Tick(_link, id => _remotes.TryGetValue(id, out var pl) && pl.HasLast ? pl.Last : (PlayerState?)null, me, _down.IsDown, now,
+                            !_browser.IsOpen);   // not drawn while the co-op menu is open (it lists them): it sat over the menu's corner
             Kills.Tick(_link, bubble || owner == myId, me.Handle, puppets, now);
             _scoreboard.Tick(_link, now, _contests.Showing);   // the contest panel has the slot while it shows
             _contests.Tick(_link, myPos, now);
@@ -1251,7 +1263,7 @@ namespace RDR2Coop.Mod
             }
             if (now - _ownMissionSaid < 30000) return;
             _ownMissionSaid = now;
-            Say($"Co-op: your own save is in a story mission ({running}), so its people appear on top of {_link.NameOf(_link.HostId)}'s. Load a save outside a mission (after chapter 1) and rejoin.");
+            Notify.Say($"Co-op: your own save is in a story mission ({running}), so its people appear on top of {_link.NameOf(_link.HostId)}'s. Load a save outside a mission (after chapter 1) and rejoin.", SayLevel.Important);
         }
 
         // The weapon in our hand (unarmed, or one in a holster, counts as none).
@@ -1307,9 +1319,13 @@ namespace RDR2Coop.Mod
                 string players = string.Join(", ", _link.Roster.Select(p => p.Name + (p.Role == PlayerRole.Host ? " (host)" : "")
                                                                             + _tables.Doing(p.Id, _link.MyId, _clock.ElapsedMilliseconds)));
                 string area = _owner == 0 ? "-" : _owner == _link.MyId ? "your game" : _link.NameOf(_owner) + "'s game";
-                Say((_byNameNote != null ? _byNameNote + " | " : "") + $"Co-op {BuildInfo.Version}: {_link.State} | players: {players} | this area: {area} | NPC copies: {_mirror.Count} | {_party.Status}" +
-                    (_builtIn != null ? " | " + _builtIn.Status : "") + (_updater?.Available != null ? $" | {_updater.Available} is out: F10 twice > Update" : "") +
-                    (_browserKey == Keys.None ? $" | {_statusKey} again: server browser" : "") + (_logs?.Status(_clock.ElapsedMilliseconds) is string ls ? " | " + ls : ""));
+                // The details are for bug reports (the log); the screen gets one short line, and the party list shows who's here.
+                Log($"status: Co-op {BuildInfo.Version}: {_link.State} | players: {players} | this area: {area} | NPC copies: {_mirror.Count} | {_party.Status}" +
+                    (_builtIn != null ? " | " + _builtIn.Status : "") + (_updater?.Available != null ? $" | {_updater.Available} is out" : "") +
+                    (!CommunityBuild.On && _logs?.Status(_clock.ElapsedMilliseconds) is string ls ? " | " + ls : ""));
+                Notify.Say(_byNameNote ?? CoopText.Status(_link.State == LinkState.Connected, _link.Roster.Count, _link.State == LinkState.Connected ? null : "trying",
+                                                          _statusKey.ToString(), _browserKey == Keys.None, _updater?.Available != null ? $"{_updater.Available} is out: co-op menu > More" : null),
+                           SayLevel.Important);
             }
             else if (e.KeyCode == _pokerFoldKey) Say(PokerWatch.ArmFold());
             else if (e.KeyCode == _pokerDeckKey) Say(PokerWatch.ArmDeck());
@@ -1452,7 +1468,55 @@ namespace RDR2Coop.Mod
         internal static Vec3 ToNet(Vector3 v) => new Vec3(v.X, v.Y, v.Z);
         internal static Vector3 ToGame(Vec3 v) => new Vector3(v.X, v.Y, v.Z);
 
-        internal static void Say(string text) { if (!TableGames.Hold(text)) Screen.DisplaySubtitle(text); }
+        internal static void Say(string text) => Notify.Say(text);   // one queue for every line (Mod/Notify.cs)
+
+        // The host's join code for the menu's "Invite a friend": the router's internet address, else this PC's Tailscale
+        // one, else its home-network one. The network interfaces are looked at once every 10 s at most.
+        string _joinAddress;
+        bool _joinSameNetwork;
+        long _joinAddressMs = long.MinValue / 2;
+        List<string> _roster = new List<string>();   // the names at the last roster change: who came, who went
+
+        string JoinCodeNow()
+        {
+            if (_builtIn == null) return null;
+            long now = _clock.ElapsedMilliseconds;
+            if (now - _joinAddressMs > 10000)
+            {
+                _joinAddressMs = now;
+                var locals = new List<string>();
+                try
+                {
+                    foreach (var nic in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                        if (nic.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
+                            foreach (var a in nic.GetIPProperties().UnicastAddresses)
+                                if (a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork) locals.Add(a.Address.ToString());
+                }
+                catch (Exception e) { Log("invite: couldn't list this PC's addresses: " + e.Message); }
+                _joinAddress = JoinCode.PickAddress(_builtIn.RouterIp, locals, out _joinSameNetwork);
+            }
+            return _joinAddress == null ? null : JoinCode.Format(_joinAddress, _builtIn.Port, _password);
+        }
+
+        string InviteHelp()
+        {
+            string code = JoinCodeNow();
+            if (code == null) return "Your game is open, but the mod doesn't know an address your friends can reach. Turn on UPnP in your router, " +
+                                     "or set up Tailscale (run the co-op setup again), then look here again.";
+            return (_joinSameNetwork ? "Friends on your home network join with this code (for friends elsewhere, your router needs UPnP on, or use Tailscale):"
+                                     : "Send your friend this join code, privately (it has your password in it):") +
+                   "\n" + code + "\nThey paste it in their co-op setup, or type it in their co-op menu: Join > Join with a code.\nEnter copies it, to paste into a chat.";
+        }
+
+        void CopyJoinCode()
+        {
+            string code = JoinCodeNow();
+            if (code == null) { Notify.Say("Co-op: no address for your friends yet - see the co-op menu > Invite a friend", SayLevel.Important); return; }
+            bool ok = false;
+            try { ok = Ui.CopyText(code); } catch (Exception e) { Log("invite: copying the code: " + e.Message); }
+            Notify.Say(ok ? "Co-op: your join code is copied - paste it to your friend (it has your password in it)"
+                          : "Co-op: couldn't copy it - the code is in the co-op menu > Invite a friend", SayLevel.Important);
+        }
 
         // [Testing] TraceJoins=Yes: for 20 s after anyone joins or leaves, or a
         // story cutscene starts or ends, log a marker before each step of the

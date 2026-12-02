@@ -27,6 +27,7 @@ namespace RDR2Coop.Net
         public bool HostHere;   // the browser's "host your own game" row, not a server
         public bool Party;      // the browser's mission party row (host only)
         public bool Update;     // the browser's "Update to x" row
+        public bool ByCode;     // the browser's "Join with a code" row
         public int Extra = -1;  // a row a feature added (its index in ServerBrowser.Extras), else -1
 
         // The online list is read with DataContractJsonSerializer, which skips field initialisers:

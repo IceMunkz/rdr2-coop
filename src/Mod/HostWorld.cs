@@ -471,12 +471,7 @@ namespace RDR2Coop.Mod
                 CoopScript.Log("host world: no answer about the last session's checkpoint: left as it is (kept aside in RDR2Coop\\backup)");
                 return;
             }
-            if (now - _lastRecoverSay > 3000)
-            {
-                _lastRecoverSay = now;
-                CoopScript.Say("Co-op: you left the host's story without saving. Bring back your money, horse and items from it? Y / N"
-                               + (_pending != null && !_pendingOwn ? " (joining the host waits for your answer)" : ""));
-            }
+            if (now - _lastRecoverSay > 3000) { _lastRecoverSay = now; Notify.Keep("recover", "Co-op: you left the host's story without saving. Bring back your money, horse and items from it?   Y: yes   N: no" + (_pending != null && !_pendingOwn ? "   (joining the host waits for your answer)" : ""), ttlMs: 4000); }   // kept up while it asks
         }
 
         /// <summary>Y or N while the checkpoint question is up. True when the key was ours.</summary>

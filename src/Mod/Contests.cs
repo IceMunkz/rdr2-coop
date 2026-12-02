@@ -190,11 +190,11 @@ namespace RDR2Coop.Mod
             _run.Out.Clear();
         }
 
-        static void Said(string text) { if (text != null) Say(text); }
+        static void Said(string text) { if (text != null && !TableGames.Hold(text)) Notify.Keep("contest", text, SayLevel.Important, 4000); }   // a countdown replaces itself each second (a queue would lag it)
         static void Say(string text)   // waits while we play at a card table; names come from strangers: no ~ < >
         {
             text = new string(text.Where(c => c != '~' && c != '<' && c != '>').ToArray());
-            if (!TableGames.Hold(text)) Screen.DisplaySubtitle(text);
+            Notify.Say(text);
         }
     }
 }

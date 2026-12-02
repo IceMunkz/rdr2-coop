@@ -88,7 +88,7 @@ namespace RDR2Coop.Mod
             string doing = ActivityText.Of(text);
             CoopScript.Log(doing.Length > 0 ? $"{name} {doing}" : $"{name}'s activity is over");
             string line = $"Co-op: {ActivityText.Clean(name)} {doing}";
-            if (doing.Length > 0 && !TableGames.Hold(line)) Screen.DisplaySubtitle(line);   // waits while we play at a card table
+            if (doing.Length > 0) Notify.Say(line, SayLevel.Chatter);   // waits while we play at a card table (Notify)
         }
 
         // The last word on our state before it goes out.
