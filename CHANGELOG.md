@@ -10,6 +10,11 @@ the server's relay.py together with the mod.
   go of (a mission or robbery done with it) is unlocked for partners instead of
   staying locked, so nobody walks through a shut door. The log says
   "doors: door ... swings open here too" or "... unlocked here too" for each one.
+- A partner taking cover now takes cover on your screen too (#44): their stand-in
+  goes into cover where they are, facing the same way, and stands up when they
+  do, instead of standing upright beside the wall. The log says once whether the
+  stand-in made it into cover ("a stand-in's cover: ..."). Both players need
+  this version for it.
 
 ## 0.9.0-beta.8.8 (beta, 1 Dec 2026) - protocol 14
 - Story missions sync better: Companion play (a guest playing one of the mission's
