@@ -3,6 +3,14 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## Unreleased
+- Doors the host opens now open for partners too (#45: the motel room in
+  Valentine, a store's back room): a door that was unlocked but left shut on a
+  partner's screen swings open like the host's, and a door the host's game lets
+  go of (a mission or robbery done with it) is unlocked for partners instead of
+  staying locked, so nobody walks through a shut door. The log says
+  "doors: door ... swings open here too" or "... unlocked here too" for each one.
+
 ## 0.9.0-beta.8.8 (beta, 1 Dec 2026) - protocol 14
 - Story missions sync better: Companion play (a guest playing one of the mission's
   companions on the host's screen, new in beta.8.6) is now OFF unless you switch it
