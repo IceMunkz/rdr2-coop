@@ -3,6 +3,13 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## Unreleased
+- A partner taking cover now takes cover on your screen too (#44): their stand-in
+  goes into cover where they are, facing the same way, and stands up when they
+  do, instead of standing upright beside the wall. The log says once whether the
+  stand-in made it into cover ("a stand-in's cover: ..."). Both players need
+  this version for it.
+
 ## 0.9.0-beta.8.8 (beta, 1 Dec 2026) - protocol 14
 - Story missions sync better: Companion play (a guest playing one of the mission's
   companions on the host's screen, new in beta.8.6) is now OFF unless you switch it
