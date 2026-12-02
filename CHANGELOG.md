@@ -3,7 +3,8 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
-## Unreleased (community build) - protocol 14
+## 0.9.0-beta.8.8-community.3 (community build, 2 Dec 2026) - protocol 14
+Same mod as community.2 (only its version number changed); setup changes:
 - A host chooses how friends reach them: Tailscale or their own internet IP
   (UPnP). Before, setup always took Tailscale when it was installed. An update
   keeps the choice (read from UPnP= in the settings), C changes it, and
