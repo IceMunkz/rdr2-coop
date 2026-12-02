@@ -45,6 +45,14 @@ the server's relay.py together with the mod.
   staying intact.
 - Fishing: when you stand holding the fishing rod, partners' games now play the
   standing fishing scenario on your stand-in instead of leaving it idle.
+- Campfires a player sets up in the wilderness now show for partners (#19).
+- Pelts, carcasses and hogtied NPCs put on a partner's horse now show on it (#15).
+- Tackling or grappling a partner or an NPC is now synced (#21).
+- Story cutscenes: lip-sync no longer drifts for partners and missing actors
+  are filled in.
+  Campfires, horse loads and tackles are new messages: both players need this
+  version for them.
+- Fixed the built-in server's join address: it no longer shows an empty or unusable address ("friends join :27460") when the router gives no usable internet address, a failed UPnP renewal no longer passes silently or wipes the known address, and a changed address is shown and said as soon as it is known.
 
 ## 0.9.0-beta.8.8 (beta, 1 Dec 2026) - protocol 14
 - Story missions sync better: Companion play (a guest playing one of the mission's
