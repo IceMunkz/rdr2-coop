@@ -11,6 +11,22 @@ the server's relay.py together with the mod.
   and riding carry on under it. The words stay in the owner's game. It needs
   the new build on both sides; older games ignore it (no protocol change).
   [Gameplay] TalkGestures=No turns it off. Not yet tested in game.
+- Guests should see more of the host's story cutscenes and fewer black screens
+  around missions (a tester's guest saw only black for a whole cutscene, then
+  dropped when the host's mission failed). A cutscene that loads slowly is
+  waited for (up to 45 s while the host's still plays, not 8 s), and one that
+  starts late, or that a guest arrives in mid-way, runs fast with its sound off
+  under the black screen until it's level with the host's, then shows (no
+  native sets a scene's time, so this is how it jumps ahead). A failed one is
+  tried again up to 3 times. The black screen fades in and out with the host's,
+  says what the host's mission is doing (started, failed, restarting), and the
+  guest is put next to the host while it's still black, without the old stall
+  and flash. When the host dies in their mission, guests are held until the
+  restart and put back with them; a guest who was down with the host now waits
+  for it and gets up there instead of dying in their own game (likely what
+  dropped the tester). The host's mission news is a new notice (older builds
+  ignore it and keep the old behaviour); the rest works with an older host too.
+  Protocol unchanged. Not yet tested in game.
 
 ## 0.9.0-beta.8.8-community.3 (community build, 2 Dec 2026) - protocol 14
 Same mod as community.2 (only its version number changed); setup changes:
