@@ -17,6 +17,8 @@ the server's relay.py together with the mod.
   this version for it.
 - Removing the saddle from your horse now shows on partners' screens (the horse's
   look is also checked while you stand beside it on foot, not only while riding).
+- Clarified in RDR2Coop.ini and README-PLAYERS.txt that setting AppearAs= skips
+  outfit copying (outfits only match your own character model).
 
 ## 0.9.0-beta.8.8 (beta, 1 Dec 2026) - protocol 14
 - Story missions sync better: Companion play (a guest playing one of the mission's
