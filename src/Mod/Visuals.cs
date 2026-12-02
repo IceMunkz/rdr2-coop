@@ -46,6 +46,7 @@ namespace RDR2Coop.Mod
         public static bool Lasso = true;         // lassoed NPCs show on the rope, and a guest's lasso catches the real NPC (0.9.0-beta.8.7)
         public static bool Talk = true;          // greet / antagonize / defuse reach the owner's real NPC (0.9.0-beta.8.7)
         public static bool Campfires = true;     // wilderness campfires placed by a player show for partners (#19)
+        public static bool TalkGestures = true;  // copies of talking NPCs move their face and hands (src/Net/TalkGestures.cs)
 
         public static void Load(Ini ini)
         {
@@ -57,7 +58,7 @@ namespace RDR2Coop.Mod
             Bubbles = ini.Get("Gameplay", "Bubbles", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // beta: off unless asked for
             CompanionPlay = ini.Get("Gameplay", "CompanionPlay", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // off unless asked for (8.8)
             EntityMigration = ini.Get("Gameplay", "EntityMigration", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // beta: off unless asked for
-            Brawling = On(ini, "Brawling"); Lasso = On(ini, "Lasso"); Talk = On(ini, "Talk"); Campfires = On(ini, "Campfires");
+            Brawling = On(ini, "Brawling"); Lasso = On(ini, "Lasso"); Talk = On(ini, "Talk"); Campfires = On(ini, "Campfires"); TalkGestures = On(ini, "TalkGestures");
             Puppet.CarrySteer = ini.Get("Testing", "RideDoubleSteer", "rider").Trim().ToLowerInvariant();   // a stand-in's horse with our player behind: rider | horse | none
             Puppet.CarryGroup = ini.Get("Testing", "RideDoubleGroup", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
             BubbleCrowd.Volumes = ini.Get("Testing", "BubbleVolumes", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // spawn blocks round players instead of whole-map suppression

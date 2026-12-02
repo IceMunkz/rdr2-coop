@@ -3,6 +3,15 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## Unreleased (next community build) - protocol 14
+- NPCs talking no longer stand like statues in partners' games. While one of
+  the owner's NPCs speaks (a story mission's dialogue, town chatter), its copy
+  plays the game's talking face (men; women's faces have no talking mood) and,
+  every few seconds, a neutral speaker's gesture on the upper body, so walking
+  and riding carry on under it. The words stay in the owner's game. It needs
+  the new build on both sides; older games ignore it (no protocol change).
+  [Gameplay] TalkGestures=No turns it off. Not yet tested in game.
+
 ## 0.9.0-beta.8.8-community.3 (community build, 2 Dec 2026) - protocol 14
 Same mod as community.2 (only its version number changed); setup changes:
 - A host chooses how friends reach them: Tailscale or their own internet IP
