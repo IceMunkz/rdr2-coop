@@ -40,6 +40,9 @@ the server's relay.py together with the mod.
   TASK_CARRIABLE attaches so the game's own carrying animation isn't
   interrupted, and attach pinned fallback bodies to the upper spine bone
   instead of root bone 0.
+- Destroyed wagons (including oil wagons blown up by gunfire) now explode on
+  partners' screens when the owner's vehicle is marked destroyed instead of
+  staying intact.
 
 ## 0.9.0-beta.8.8 (beta, 1 Dec 2026) - protocol 14
 - Story missions sync better: Companion play (a guest playing one of the mission's
