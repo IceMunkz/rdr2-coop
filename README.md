@@ -11,8 +11,10 @@
 2. Double-click **`RDR2-Coop-Setup.exe`** and click Yes for administrator rights. If Windows says
    "Windows protected your PC": *More info*, then *Run anyway* (it's unsigned; the source is in
    [`tools/community-install/Setup`](tools/community-install/Setup)).
-3. Say whether you **host** or **join**. The host gets a join code (`100.x.x.x:27460/password`, copied to the
-   clipboard) to send privately; the guest pastes it.
+3. Say whether you **host** or **join**. A host then picks **Tailscale** (their IP stays private, and each friend
+   installs Tailscale) or **their own internet IP** (friends install nothing, UPnP opens the port, and friends can see
+   the IP). The host gets a join code (`address:27460/password`, copied to the clipboard) to send privately; the
+   guest pastes it.
 
 Setup does everything else by itself:
 - **Finds the game:** Steam libraries, the Rockstar Games Launcher, Epic, Windows' installed-programs list, then the
@@ -22,8 +24,8 @@ Setup does everything else by itself:
   from Downloads by itself, after a SHA-256 check.
 - **Installs the mod and a starter save:** if none of your saves is past Chapter 1, it adds one at the start of
   Chapter 2, in an empty slot.
-- **Networking:** offers Tailscale (installed with winget, so nobody sees your IP) and, for the host, adds a
-  firewall rule.
+- **Networking:** sets up Tailscale (installed with winget) when the host chose it or the host's address is a
+  Tailscale one, and adds the host's firewall rule.
 
 Run it again to update (settings kept), switch host/join, or uninstall.
 

@@ -18,9 +18,13 @@ INSTALL (a few minutes; everyone in the game does this)
    - Windows may say "Windows protected your PC": click "More info", then
      "Run anyway". The program isn't signed (a certificate costs money); its
      source code is public, see SECURITY CHECKS below.
-3. Answer one question: do you HOST or JOIN?
-   - HOST: you get a JOIN CODE like 100.101.102.103:27460/Ab3dE7fG9hJ2kL4m
-     (also copied to your clipboard). Send it to your friend privately.
+3. Answer: do you HOST or JOIN?
+   - HOST: then choose how friends reach you: T = Tailscale (your IP stays
+     private; each friend installs Tailscale too) or I = your own internet IP
+     (friends install nothing; they can see your IP). You get a JOIN CODE like
+     100.101.102.103:27460/Ab3dE7fG9hJ2kL4m (copied to your clipboard; on
+     your own IP the address part is shown in the co-op menu, F10 twice).
+     Send it to your friend privately.
    - JOIN: paste the join code your host sent you.
 4. Setup does the rest by itself:
    - finds the game (Steam, Rockstar Games Launcher or Epic, on any drive);
@@ -45,16 +49,24 @@ between host and join, U uninstalls. Setup also lists itself in Windows
 Settings > Apps, so you can uninstall from there after deleting the download.
 
 
-TAILSCALE (no IP shown to anyone, no router setup)
---------------------------------------------------
-Tailscale links your PCs privately. Setup offers to install it (free, with
-winget, Windows' own app installer) and opens Tailscale's sign-in page.
+TAILSCALE OR YOUR OWN IP
+------------------------
+The host chooses (run setup again and press C to change it later).
+
+Tailscale links your PCs privately: no IP shown in the game or the join code,
+no router setup. Setup installs it (free, with winget, Windows' own app
+installer) and opens Tailscale's sign-in page.
 - HOST: setup opens Tailscale's Machines page. Click "..." next to your PC >
   "Share...", and send your friend that link along with the join code.
 - JOIN: open the Share link your host sent and accept it. Setup checks that
   your PC can reach the host's.
-Without Tailscale the host's router opens UDP 27460 by itself (UPnP), and
-friends join the host's internet address, shown in the co-op menu (F10).
+Your own IP: friends install nothing. The host's router opens UDP 27460 by
+itself (UPnP), and friends join the host's internet address, shown in the
+co-op menu (F10). Friends with the join code can see that IP (roughly your
+town and internet provider), so don't post it publicly. If they can't
+connect: turn on UPnP in your router or forward UDP 27460 to your PC. If your
+router's WAN IP differs from your public IP, your provider shares one IP
+between customers (CGNAT) and only Tailscale will work.
 
 
 UNINSTALL (and getting your own saves back)

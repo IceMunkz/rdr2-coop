@@ -1,5 +1,5 @@
 // RDR2 Co-op Community Fixes (unofficial): setup. Double-click RDR2-Coop-Setup.exe in the unpacked download.
-// It does the whole install by itself and asks one thing, whether you host or join:
+// It does the whole install by itself and asks whether you host or join (and a host: over Tailscale or their own IP):
 //  1. finds Red Dead Redemption 2: Steam libraries, Rockstar Games Launcher, Epic, Windows' list of installed programs,
 //     then the usual game folders on every drive (you pick the folder only if all of that fails);
 //  2. waits for the game to close, then backs up your story saves (Documents\Rockstar Games\Red Dead Redemption 2\Profiles);
@@ -10,7 +10,8 @@
 //     internet" mark from those files only;
 //  5. if none of your saves is past Chapter 1 (you can't join a friend from the snowy mountains), puts a Chapter 2
 //     starter save into an EMPTY save slot (it never replaces a save);
-//  6. Tailscale, so nobody sees your IP: installs it with winget if you say yes, and you sign in in your browser;
+//  6. Tailscale, so nobody sees your IP (a host can choose their own internet IP instead): installs it with winget,
+//     and you sign in in your browser;
 //  7. host: makes a room password and a Windows Firewall rule (RDR2.exe, UDP 27460) and gives you a join code to send;
 //     join: asks for your host's join code;
 //  8. offers to start the game.
@@ -53,7 +54,7 @@ static class Setup
     static readonly string Cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "rdr2-coop-community");
 
     // Options, for scripted runs and tests; a double-click uses none of them.
-    static string OptGame, OptProfiles, OptDownloads, OptName, OptJoin;
+    static string OptGame, OptProfiles, OptDownloads, OptName, OptJoin, OptNetwork;
     static bool OptHost, OptUninstall, OptKeep, OptNoElevate, OptNoFirewall, OptNoTailscale, OptNoPause, OptNoLaunch, OptFind, OptNoStarter, OptNoBackup, OptNoRegister;
     static string Self => Process.GetCurrentProcess().MainModule.FileName;
     // Where Windows' app list finds the uninstaller.
@@ -61,7 +62,7 @@ static class Setup
     const string AppName = "RDR2 Co-op Community Fixes (unofficial)";
 
     const string Usage =
-        "RDR2-Coop-Setup.exe [--host | --join CODE | --keep | --uninstall] [--name NAME] [--game FOLDER]\n" +
+        "RDR2-Coop-Setup.exe [--host [--network tailscale|ip] | --join CODE | --keep | --uninstall] [--name NAME] [--game FOLDER]\n" +
         "  [--profiles FOLDER] [--downloads FOLDER] [--no-tailscale] [--no-firewall] [--no-starter-save] [--no-backup]\n" +
         "  [--no-register] [--no-launch] [--no-pause] [--no-elevate] [--find]\n" +
         "CODE is the host's join code: address:port/password (the port may be left out).";
@@ -102,7 +103,7 @@ static class Setup
                 return 0;
             }
             if (OptFind) { pause = false; return game == null ? 1 : 0; }
-            WaitForGameToClose();
+            WaitForGameToClose(game);
 
             string ini = Path.Combine(game, "scripts", "RDR2Coop.ini");
             var cur = ReadIni(ini);
@@ -115,8 +116,8 @@ static class Setup
             if (configured && !change && !OptKeep)
             {
                 Step("Already installed");
-                Say("  RDR2 Co-op is already installed here, set up to " + (hosts ? "HOST" : "JOIN " + Get(cur, "Server")) + ".");
-                char c = Choice("  Press Enter to update it and keep your settings, C to change host/join, or U to uninstall", "CU");
+                Say("  RDR2 Co-op is already installed here, set up to " + (hosts ? "HOST " + (HostsByIp(cur) ? "on your own IP" : "over Tailscale") : "JOIN " + Get(cur, "Server")) + ".");
+                char c = Choice("  Press Enter to update it and keep your settings, C to change them (host/join, Tailscale/your IP), or U to uninstall", "CU");
                 if (c == 'U') { Uninstall(game); return 0; }
                 change = c == 'C';
             }
@@ -136,6 +137,15 @@ static class Setup
                 else AskJoinCode(ref server, ref port, ref password);
             }
             if (host && password.Length == 0) password = NewPassword();
+            // A host's friends reach them over Tailscale or on the host's own internet IP: asked with the rest, kept on an update.
+            bool viaIp = false;
+            if (host)
+            {
+                if (OptNetwork != null) viaIp = OptNetwork == "ip";
+                else if (OptNoTailscale) viaIp = true;
+                else if (change) viaIp = AskHostNetwork();
+                else viaIp = HostsByIp(cur);
+            }
 
             BackUpSaves(installed ? "backup" : "before-coop");   // the first install's backup is what uninstalling can put back
             InstallScriptHook(game);
@@ -143,10 +153,12 @@ static class Setup
             if (!OptNoRegister) RegisterUninstaller(game);
             bool starterPending = AddStarterSave();
 
-            // Tailscale: host always offered; a guest only needs it for a host on a Tailscale address (100.64.0.0/10).
+            // Tailscale: a host who chose it (no "install it?" question: they just did), or a guest whose host is on a
+            // Tailscale address (100.64.0.0/10).
             string tsIp = null;
-            bool wantTs = !OptNoTailscale && (host || IsTailscaleAddress(server));
+            bool wantTs = host ? !viaIp : !OptNoTailscale && IsTailscaleAddress(server);
             if (wantTs) tsIp = SetUpTailscale(host);
+            if (host && !viaIp && tsIp == null) Yellow("  Going on without Tailscale: your friends join your own internet IP instead.");
             if (!host && tsIp != null) CheckHostReachable(server);
 
             Step("Your settings");
@@ -227,6 +239,10 @@ static class Setup
                 case "--profiles": OptProfiles = Next(); break;
                 case "--downloads": OptDownloads = Next(); break;
                 case "--no-tailscale": OptNoTailscale = true; break;
+                case "--network":
+                    OptNetwork = Next().ToLowerInvariant();
+                    if (OptNetwork != "tailscale" && OptNetwork != "ip") throw new ArgumentException("--network is tailscale or ip.\n" + Usage);
+                    break;
                 case "--no-firewall": OptNoFirewall = true; break;
                 case "--no-starter-save": OptNoStarter = true; break;
                 case "--no-backup": OptNoBackup = true; break;
@@ -378,20 +394,27 @@ static class Setup
             return d.ShowDialog() == System.Windows.Forms.DialogResult.OK ? d.SelectedPath : null;
     }
 
-    static void WaitForGameToClose()
+    static void WaitForGameToClose(string game)
     {
-        if (!GameRunning()) return;
+        if (!GameRunning(game)) return;
         Yellow("  Red Dead Redemption 2 is running. Save and quit it: setup carries on by itself once it has closed.");
-        while (GameRunning()) Thread.Sleep(1000);
+        while (GameRunning(game)) Thread.Sleep(1000);
         Thread.Sleep(3000);   // let it finish writing its files
         Ok("  It has closed.");
     }
 
-    static bool GameRunning()
+    // An RDR2.exe running from this game folder (one whose path can't be read counts as this one, to be safe).
+    static bool GameRunning(string game)
     {
-        var ps = Process.GetProcessesByName("RDR2");
-        foreach (var p in ps) p.Dispose();
-        return ps.Length > 0;
+        string exe = Path.Combine(game, "RDR2.exe");
+        bool running = false;
+        foreach (var p in Process.GetProcessesByName("RDR2"))
+        {
+            try { if (string.Equals(Path.GetFullPath(p.MainModule.FileName), exe, StringComparison.OrdinalIgnoreCase)) running = true; }
+            catch (Exception) { running = true; }
+            finally { p.Dispose(); }
+        }
+        return running;
     }
 
     // ------------------------------------------------------------ saves
@@ -715,6 +738,22 @@ static class Setup
         return m.Success ? m.Value : null;
     }
 
+    // Asked of a host when setting up: true = friends join the host's own internet IP, false = over Tailscale.
+    static bool AskHostNetwork()
+    {
+        Step("How will your friends reach your game?");
+        Say("  T = Tailscale (suggested): your IP isn't shown to anyone and there's no router setup, but each friend");
+        Say("      installs Tailscale too (free; setup does it for them).");
+        Say("  I = your own internet IP: friends install nothing. Your router opens UDP " + DefaultPort + " by itself (UPnP),");
+        Say("      and the friends you give the join code to can see your IP (roughly your town and your internet provider).");
+        bool ip = Choice("  Type T or I (Enter = T)", "TI") == 'I';
+        Ok(ip ? "  Your own IP." : "  Tailscale.");
+        return ip;
+    }
+
+    // A host's settings that use the host's own IP: UPnP on (setup turns it off for Tailscale).
+    static bool HostsByIp(Dictionary<string, string> cur) => Get(cur, "UPnP").StartsWith("y", StringComparison.OrdinalIgnoreCase);
+
     // Returns this PC's Tailscale address, or null to go without Tailscale.
     static string SetUpTailscale(bool host)
     {
@@ -722,9 +761,11 @@ static class Setup
         string exe = TailscaleExe();
         if (exe == null)
         {
-            Say(host ? "  It isn't installed. Without it, your friends connect to your internet address instead."
-                     : "  It isn't installed, and your host's address is a Tailscale one, so you need it.");
-            if (!YesNo("  Install Tailscale now? It's free; you sign in with Google, Microsoft, GitHub or Apple", true)) return null;
+            if (!host)
+            {
+                Say("  It isn't installed, and your host's address is a Tailscale one, so you need it.");
+                if (!YesNo("  Install Tailscale now? It's free; you sign in with Google, Microsoft, GitHub or Apple", true)) return null;
+            }
             Say("  Installing with winget (Windows' app installer), which accepts Tailscale's terms for you...");
             int code = RunVisible("winget", "install --id Tailscale.Tailscale --exact --source winget --silent --accept-package-agreements --accept-source-agreements");
             exe = TailscaleExe();

@@ -4,6 +4,12 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (community build) - protocol 14
+- A host chooses how friends reach them: Tailscale or their own internet IP
+  (UPnP). Before, setup always took Tailscale when it was installed. An update
+  keeps the choice (read from UPnP= in the settings), C changes it, and
+  --network tailscale|ip sets it without asking.
+- Setup waits only for an RDR2 running from the folder it's installing into,
+  not for any RDR2 (a second copy, or a test folder, used to wait forever).
 - Uninstalling puts your own saves back. It first finishes a guest session that
   never ended, using the mod's own SaveGuard: the host's world is moved out of
   your slots. It then lists the save backups and offers the ones from before
