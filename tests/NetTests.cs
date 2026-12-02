@@ -167,6 +167,19 @@ static class NetTests
         Run("migration: grant to the nearest follower only when the owner stands back, cooldown, lapse, drop", MigrationRules);
         Run("companion: guests by id take companions by handle, the same on every game", CompanionAssign);
         Run("talk gestures: the marker round trips, only on idle living NPCs, older reads ignore it", TalkGestureRules);
+        Run("interpolation: spaced by the sender's clock, arrival jitter neither stalls nor hurries them", InterpolatorSenderClock);
+        Run("interpolation: the delay grows on a jittery link, stays at the setting on a steady one", InterpolatorAdaptsDelay);
+        Run("interpolation: a teleport is never blended through; a restarted sender is a fresh stream", InterpolatorTeleportRestart);
+        Run("interpolation: the curve follows their velocities round a bend, straight when they don't fit", InterpolatorCurve);
+        Run("gait: walk, jog, run and sprint blends follow their speed, horses on their own scale", GaitBlends);
+        Run("steering: catch up when behind, ease off when ahead, snap rules, horse re-orders", SteeringRules);
+        Run("playback clock: slows with our slow motion, catches up at double speed, jumps when far behind", PlaybackClockRules);
+        Run("weapons: what counts as shown, hands free, thrown weapons tried less often", WeaponShowRules);
+        Run("slow motion: modes from the ini, ratio ignores hitches, notice text, playback rate", SlowMoModes);
+        Run("slow motion: our own needs a few slow frames to start and a few normal to end", SlowMoDetectorRules);
+        Run("slow motion: a partner's is capped, rationed, floored, near only, and ends on off or silence", SharedSlowMoRules);
+        Run("slow motion: on when it starts and every 500 ms, off once", SlowMoSenderRules);
+        Run("NPC reactions: who raises the alarm at a guest, who is pointed at a guest in a fight", NpcReactionRules);
         // The same server tests against relay.py and the server built into the mod.
         foreach (bool builtIn in new[] { false, true })
             using (var server = RelayServer.Start(builtIn))
@@ -2149,6 +2162,265 @@ static class NetTests
         i.Push(At(2, 10, 0, StateFlags.Mounted), 100);
         Check(!i.Sample(40).Mounted && i.Sample(40).Position.X == 0, "early half stays on foot");
         Check(i.Sample(60).Mounted && i.Sample(60).Position.X == 10, "late half is mounted");
+    }
+
+    // ---- player sync: interpolation, steering, slow motion, NPC reactions ----
+
+    static PlayerState Moving(uint seq, int timeMs, float x, float vx) =>
+        new PlayerState { Seq = seq, TimeMs = timeMs, Position = new Vec3(x, 0, 0), Velocity = new Vec3(vx, 0, 0), PedModel = 7 };
+
+    static void InterpolatorSenderClock()
+    {
+        // 3 m/s, a state every 33 ms of their clock, arriving 50 ms later plus 0..30 ms of jitter.
+        int[] jitter = { 0, 20, 5, 30, 0, 25, 10, 30, 2, 18 };
+        var i = new Interpolator(delayMs: 70);
+        int next = 0;
+        float last = float.NaN;
+        for (long now = 0; now <= 3000; now++)
+        {
+            while (true)
+            {
+                int sent = 1000 + next * 33;
+                long arrives = sent + 50 + jitter[next % jitter.Length];
+                if (arrives > now) break;
+                Check(i.Push(Moving((uint)(next + 1), sent, next * 0.099f, 3f), arrives), "in-order state accepted");
+                next++;
+            }
+            if (now < 1400 || now % 10 != 0) continue;
+            float x = i.Sample(now).Position.X;
+            if (!float.IsNaN(last))
+            {
+                float step = x - last;   // 3 m/s: 0.03 m per 10 ms
+                Check(step > 0.02f && step < 0.04f, $"steady at {now} ms: moved {step:0.000} m in 10 ms");
+            }
+            last = x;
+        }
+        Check(i.SenderTimed, "their clock is used");
+        Check(i.DelayMs >= 70 && i.DelayMs < 90, $"a mild jitter stays near the setting ({i.DelayMs} ms)");
+    }
+
+    static void InterpolatorAdaptsDelay()
+    {
+        var steady = new Interpolator(delayMs: 70);
+        var shaky = new Interpolator(delayMs: 70);
+        var rng = new Random(5);
+        for (int k = 0; k < 300; k++)
+        {
+            int sent = k * 33;
+            steady.Push(Moving((uint)(k + 1), sent, k * 0.1f, 3f), sent + 40);
+            shaky.Push(Moving((uint)(k + 1), sent, k * 0.1f, 3f), sent + 40 + rng.Next(0, 150));
+            steady.Sample(sent + 40);
+            shaky.Sample(sent + 40);
+        }
+        Near(steady.DelayMs, 70, "steady: the setting", 0.5f);
+        Check(shaky.DelayMs > 120 && shaky.DelayMs <= 250, $"shaky: drawn further back ({shaky.DelayMs} ms), never past 250 ms");
+        Check(shaky.JitterMs > 30, "the jitter is measured");
+        var old = new Interpolator(delayMs: 70);   // a sender whose clock doesn't move: arrival spacing, the setting as it is
+        old.Push(Moving(1, 0, 0, 0), 1000);
+        old.Push(Moving(2, 0, 1, 0), 1500);
+        Check(!old.SenderTimed && old.DelayMs == 70, "no usable clock: arrival times, as before");
+    }
+
+    static void InterpolatorTeleportRestart()
+    {
+        var i = new Interpolator(delayMs: 0);
+        i.Push(Moving(1, 1000, 0, 0), 1000);
+        i.Push(Moving(2, 1033, 500, 0), 1033);   // fast travel: 500 m in one state
+        for (long t = 1000; t <= 1033; t += 3)
+        {
+            float x = i.Sample(t).Position.X;
+            Check(x == 0f || x == 500f, $"never in between ({x} at {t})");
+        }
+        var r = new Interpolator();
+        Check(r.Push(Moving(1000, 50000, 1, 0), 100), "first");
+        Check(!r.Push(Moving(998, 49930, 1, 0), 110), "a late one dropped");
+        Check(r.Push(Moving(1, 10, 2, 0), 120), "sequence started again: their mod restarted, taken");
+        Check(r.Sample(5000).Position.X == 2f, "only the new stream left");
+    }
+
+    static void InterpolatorCurve()
+    {
+        // East at 10 m/s, then north: the curve bulges east (the way they were going), unlike a straight line.
+        var mid = Interpolator.Curve(new Vec3(0, 0, 0), new Vec3(0.5f, 0.5f, 0), new Vec3(10, 0, 0), new Vec3(0, 10, 0), 0.5f, 0.1f);
+        Near(mid.X, 0.375f, "bend, east", 0.001f);
+        Near(mid.Y, 0.125f, "bend, north", 0.001f);
+        var ends = Interpolator.Curve(new Vec3(0, 0, 0), new Vec3(0.5f, 0.5f, 0), new Vec3(10, 0, 0), new Vec3(0, 10, 0), 1f, 0.1f);
+        Near(ends.X, 0.5f, "ends where they are"); Near(ends.Y, 0.5f, "ends where they are");
+        var wall = Interpolator.Curve(new Vec3(0, 0, 0), new Vec3(1, 0, 0), new Vec3(0, 0, 0), new Vec3(0, 0, 0), 0.25f, 0.1f);
+        Near(wall.X, 0.25f, "velocities that don't fit: a straight line");
+        var steady = Interpolator.Curve(new Vec3(0, 0, 0), new Vec3(0.3f, 0, 0), new Vec3(3, 0, 0), new Vec3(3, 0, 0), 0.5f, 0.1f);
+        Near(steady.X, 0.15f, "a straight run stays straight and even", 0.001f);
+    }
+
+    static void GaitBlends()
+    {
+        Check(Gait.MoveBlend(0.5f, false) == 1f && Gait.MoveBlend(1.5f, false) == 1f, "slow and walking: walk");
+        Near(Gait.MoveBlend(3.8f, false), 2f, "run");
+        Check(Gait.MoveBlend(6.2f, false) == 3f && Gait.MoveBlend(9f, false) == 3f, "sprint");
+        float jog = Gait.MoveBlend(2.65f, false);
+        Check(jog > 1.4f && jog < 1.6f, $"a jog between walk and run ({jog})");
+        Check(Gait.MoveBlend(5f, false) < 3f && Gait.MoveBlend(5f, false) > 2f, "a fast run short of a sprint");
+        for (float v = 0; v < 15f; v += 0.25f)
+            Check(Gait.MoveBlend(v + 0.25f, false) >= Gait.MoveBlend(v, false) && Gait.MoveBlend(v + 0.25f, true) >= Gait.MoveBlend(v, true), "never slower for faster");
+        Check(Gait.MoveBlend(5f, true) < 2f && Gait.MoveBlend(11.5f, true) == 3f && Gait.MoveBlend(7f, true) == 2f, "horses: trot under a canter, gallop at full speed");
+    }
+
+    static void SteeringRules()
+    {
+        Check(Steering.DesiredSpeed(3f, 1f, 1f, false) > 3f, "behind: a little faster");
+        Check(Steering.DesiredSpeed(3f, -1f, 1f, false) < 3f && Steering.DesiredSpeed(3f, -10f, 10f, false) >= 1.79f, "ahead: a little slower, never stopping dead");
+        Check(Steering.DesiredSpeed(3f, 20f, 20f, false) <= 5.5f, "the boost is capped");
+        Near(Steering.DesiredSpeed(0f, 0f, 2f, false), 3f, "they stopped 2 m off: jog there");
+        Check(Steering.DesiredSpeed(0f, 0f, 0.6f, false) == 1f, "a short way: walk");
+        Check(Steering.Arrived(0.1f, 0.5f, false) && !Steering.Arrived(0.1f, 0.8f, false) && Steering.Arrived(0.1f, 0.8f, true), "arrived: closer on foot than on a horse");
+        Check(!Steering.ShouldSnap(7f, false, false, false), "close: walk");
+        Check(Steering.ShouldSnap(9f, false, false, false), "out of sight and behind: snap");
+        Check(!Steering.ShouldSnap(20f, false, true, false) && Steering.ShouldSnap(40f, false, true, false), "in sight: run unless hopeless");
+        Check(Steering.ShouldSnap(9f, false, true, true), "after our slow motion: snap even in sight");
+        Check(!Steering.ShouldSnap(12f, true, false, false) && Steering.ShouldSnap(17f, true, false, false), "horses: twice the distance");
+        Check(!Steering.HorseRetask(100, 150, 30f, 0f), "never sooner than the retask period");
+        Check(!Steering.HorseRetask(200, 150, 5f, 0.1f), "same way, same pace: let it run");
+        Check(Steering.HorseRetask(200, 150, 20f, 0f) && Steering.HorseRetask(200, 150, 0f, 0.5f), "a turn or a new pace: order again");
+        Check(Steering.HorseRetask(375, 150, 0f, 0f), "and now and then anyway");
+        Near(Steering.HeadingOf(0, 1), 0f, "north is 0"); Near(Steering.HeadingOf(-1, 0), 90f, "west is 90"); Near(Steering.HeadingOf(1, 0), 270f, "east is 270");
+        Near(Steering.Turn(350, 10), 20f, "turns the short way"); Near(Steering.Turn(10, 350), -20f, "both ways");
+        Check(Steering.IsJump(500f, 0.033f) && !Steering.IsJump(0.5f, 0.033f) && !Steering.IsJump(10f, 0.05f) && !Steering.IsJump(20f, 0.5f), "jumps: far and fast only");
+    }
+
+    static void PlaybackClockRules()
+    {
+        var c = new PlaybackClock();
+        long t = 1000;
+        Check(c.Advance(t, 1f) == t, "starts at the real time");
+        for (int k = 0; k < 60; k++) { t += 16; Check(c.Advance(t, 1f) == t, "normal: real time"); }
+        for (int k = 0; k < 62; k++) { t += 16; c.Advance(t, 0.3f); }   // ~1 s of our slow motion
+        Check(c.LagMs > 650 && c.LagMs < 720, $"slowed: {c.LagMs} ms behind");
+        long lag = c.LagMs;
+        t += 16; c.Advance(t, 1f);
+        Check(c.LagMs == lag - 16 && !c.Jumped, "normal again: catching up at double speed");
+        for (int k = 0; k < 60 && c.LagMs > 0; k++) { t += 16; c.Advance(t, 1f); }
+        Check(c.LagMs == 0, "caught up");
+        for (int k = 0; k < 400; k++) { t += 16; c.Advance(t, 0.1f); }   // 6 s of deep slow motion
+        Check(c.LagMs <= PlaybackClock.MaxHoldMs, "never further behind than the states kept");
+        t += 16; c.Advance(t, 1f);
+        Check(c.Jumped && c.LagMs == 0, "too far behind: one jump");
+        t += 16; c.Advance(t, 1f);
+        Check(!c.Jumped, "jumped once");
+        for (int k = 0; k < 30; k++) { t += 16; c.Advance(t, 0.3f); }
+        t += 5000;
+        Check(c.Advance(t, 1f) == t && !c.Jumped, "after a pause of ours: real time, no catching up through it");
+    }
+
+    static void WeaponShowRules()
+    {
+        const uint unarmed = 0xA2719263, cattleman = 0x169F59F7;
+        Check(WeaponShow.Shows(0, unarmed, unarmed) && WeaponShow.Shows(0, 0, unarmed) && WeaponShow.Shows(unarmed, 0, unarmed), "empty hands for none");
+        Check(WeaponShow.Shows(cattleman, cattleman, unarmed), "their gun in hand");
+        Check(!WeaponShow.Shows(cattleman, unarmed, unarmed) && !WeaponShow.Shows(cattleman, 0, unarmed) && !WeaponShow.Shows(0, cattleman, unarmed), "anything else: not shown");
+        Check(WeaponShow.RetryMs(0) == 300 && WeaponShow.RetryMs(WeaponShow.QuickTries) > 2000, "quick tries, then every few seconds");
+        var s = new PlayerState { Flags = StateFlags.Mounted, Weapon = cattleman };
+        Check(WeaponShow.HandsFree(s), "riding: hands free");
+        var seated = s; seated.VehicleId = 3;
+        var sitting = s; sitting.Scenario = 9;
+        var carrying = s; carrying.Carrying = 9;
+        var swimming = s; swimming.Pose = PoseFlags.Swimming;
+        var behind = s; behind.RidingWith = 2;
+        var down = s; down.Flags |= StateFlags.Downed;
+        Check(!WeaponShow.HandsFree(seated) && !WeaponShow.HandsFree(sitting) && !WeaponShow.HandsFree(carrying) && !WeaponShow.HandsFree(swimming)
+              && !WeaponShow.HandsFree(behind) && !WeaponShow.HandsFree(down), "seated, in a scenario, carrying, swimming, riding double or down: left alone");
+        var aiming = s; aiming.Pose = PoseFlags.Aiming | PoseFlags.Crouching;
+        Check(WeaponShow.HandsFree(aiming), "aiming crouched: hands free");
+    }
+
+    static void SlowMoModes()
+    {
+        Check(SlowMoRules.Parse("Off", "") == SlowMoMode.Off && SlowMoRules.Parse("no", "") == SlowMoMode.Off, "off");
+        Check(SlowMoRules.Parse(" Own ", "") == SlowMoMode.Own && SlowMoRules.Parse("local", "") == SlowMoMode.Own, "own");
+        Check(SlowMoRules.Parse("Shared", "No") == SlowMoMode.Shared, "SlowMotion wins over the old setting");
+        Check(SlowMoRules.Parse("", "No") == SlowMoMode.Own, "old NoSlowMotion=No: the game's own");
+        Check(SlowMoRules.Parse("", "Yes") == SlowMoMode.Shared && SlowMoRules.Parse(null, null) == SlowMoMode.Shared, "otherwise shared");
+        Near(SlowMoRules.Ratio(0.0083f, 0.0166f), 0.5f, "half speed");
+        Check(SlowMoRules.Ratio(0.033f, 0.5f) == 1f, "a hitch (the game caps its step) isn't slow motion");
+        Check(SlowMoRules.Ratio(0.01f, 0f) == 1f && SlowMoRules.Ratio(0.02f, 0.016f) == 1f, "no step, or faster: normal");
+        Check(SlowMoRules.Format(true, 0.3f) == "on 30" && SlowMoRules.Format(false, 0.3f) == "off", "notice text");
+        Check(SlowMoRules.TryParse("on 30", out bool on, out float scale) && on && Math.Abs(scale - 0.3f) < 0.001f, "on read");
+        Check(SlowMoRules.TryParse("off", out on, out scale) && !on, "off read");
+        Check(!SlowMoRules.TryParse("on", out on, out _) && !SlowMoRules.TryParse("sideways 3", out on, out _) && !SlowMoRules.TryParse(null, out on, out _), "garbage refused");
+        Check(SlowMoRules.TryParse("on 900", out on, out scale) && scale == 1f, "out of range clamped");
+        Near(SlowMoRules.PlaybackRate(SlowMoMode.Own, 0.3f, false, 1f), 0.3f, "own: partners slow with our world");
+        Near(SlowMoRules.PlaybackRate(SlowMoMode.Off, 1f, false, 1f), 1f, "normal: real time");
+        Near(SlowMoRules.PlaybackRate(SlowMoMode.Shared, 0.5f, false, 0.5f), 1f, "following theirs: they are slowed too, real time");
+        Near(SlowMoRules.PlaybackRate(SlowMoMode.Shared, 0.3f, true, 1f), 0.6f, "ours shared: they run at half, we at 0.3");
+        Check(NoticeKind.SlowMo == (NoticeKind)46, "notice kind 46");
+        var wire = Protocol.NoticePacket(new NoticeMsg { Kind = NoticeKind.SlowMo, Text = SlowMoRules.Format(true, 0.4f) }, Protocol.Broadcast);
+        var back = Protocol.Read(wire, wire.Length);
+        Check(back.Notice.Kind == NoticeKind.SlowMo && back.Notice.Text == "on 40", "crosses the wire as a notice");
+    }
+
+    static void SlowMoDetectorRules()
+    {
+        var d = new SlowMoDetector();
+        Check(!d.Feed(0.3f) && !d.Slow, "one slow frame: nothing");
+        d.Feed(1f);
+        for (int k = 0; k < SlowMoDetector.FramesToStart - 1; k++) d.Feed(0.3f);
+        Check(!d.Slow, "not yet");
+        Check(d.Feed(0.3f) && d.Slow && Math.Abs(d.Scale - 0.3f) < 0.01f, "a few slow frames: slow, at its speed");
+        for (int k = 0; k < SlowMoDetector.FramesToEnd - 1; k++) d.Feed(1f);
+        Check(d.Slow, "still slow for a moment");
+        Check(d.Feed(1f) && !d.Slow && d.Scale == 1f, "over");
+        d.Feed(0.92f); d.Feed(0.92f); d.Feed(0.92f); d.Feed(0.92f); d.Feed(0.92f);
+        Check(!d.Slow, "between the thresholds: no change");
+    }
+
+    static void SharedSlowMoRules()
+    {
+        var s = new SharedSlowMo();
+        Check(s.OnNotice(2, true, 0.3f, true, 0), "a partner's Dead Eye: we slow too");
+        Near(s.ScaleAt(100), SlowMoRules.ShareFloor, "never slower than the floor");
+        Check(!s.OnNotice(2, true, 0.8f, true, 400), "a refresh isn't a new go");
+        Near(s.ScaleAt(450), 0.8f, "at their speed when it's above the floor");
+        for (long t = 500; t <= 2900; t += 400) s.OnNotice(2, true, 0.3f, true, t);
+        Check(s.ScaleAt(2950) < 1f, "kept up while refreshed");
+        s.OnNotice(2, true, 0.3f, true, 3000);
+        Check(s.ScaleAt(3001) == 1f, "3 s at most, however long theirs lasts");
+        Check(!s.OnNotice(2, true, 0.3f, true, 4000) && s.ScaleAt(4001) == 1f, "not again so soon");
+        Check(s.OnNotice(2, true, 0.3f, true, 8000) && s.ScaleAt(8001) < 1f, "again after the cooldown");
+        s.OnNotice(2, false, 1f, true, 8200);
+        Check(s.ScaleAt(8201) == 1f, "off ends it");
+        Check(!s.OnNotice(3, true, 0.3f, false, 9000) && s.ScaleAt(9001) == 1f, "a partner far away: nothing");
+        Check(s.OnNotice(4, true, 0.6f, true, 10000), "another partner");
+        Check(s.ScaleAt(11000) < 1f && s.ScaleAt(11600) == 1f, "silent 1.5 s (a lost off): over");
+        s.OnNotice(5, true, 0.7f, true, 20000);
+        s.OnNotice(6, true, 0.55f, true, 20000);
+        Near(s.ScaleAt(20100), 0.55f, "two at once: the slower");
+        s.Clear();
+        Check(s.ScaleAt(20200) == 1f, "cleared");
+    }
+
+    static void SlowMoSenderRules()
+    {
+        var s = new SlowMoSender();
+        Check(s.Next(false, 1f, 0) == null, "nothing while normal");
+        Check(s.Next(true, 0.3f, 100) == "on 30" && s.On, "on at the start");
+        Check(s.Next(true, 0.3f, 300) == null, "not every frame");
+        Check(s.Next(true, 0.35f, 600) == "on 35", "again after 500 ms");
+        Check(s.Next(false, 1f, 700) == "off" && !s.On, "off when it ends");
+        Check(s.Next(false, 1f, 800) == null, "off once");
+    }
+
+    static void NpcReactionRules()
+    {
+        Check(!NpcReactions.RaisesAlarm(2, MissionRole.None, true), "the log's case: a liked gang member sees a guest, no alarm");
+        Check(!NpcReactions.RaisesAlarm(0, MissionRole.None, true) && !NpcReactions.RaisesAlarm(3, MissionRole.None, false), "companions and neutrals: none");
+        Check(NpcReactions.RaisesAlarm(4, MissionRole.None, false) && NpcReactions.RaisesAlarm(5, MissionRole.None, false), "dislike and hate: alarm");
+        Check(NpcReactions.RaisesAlarm(6, MissionRole.None, true) && !NpcReactions.RaisesAlarm(6, MissionRole.None, false), "no relationship: only the mission's own people");
+        Check(!NpcReactions.RaisesAlarm(5, MissionRole.Ally, true) && NpcReactions.RaisesAlarm(2, MissionRole.Enemy, true), "the mission map knows best");
+        Check(NpcReactions.RelationName(2) == "like" && NpcReactions.RelationName(6) == "none", "names for the log");
+        Check(NpcReactions.ShouldAssist(true, true, false, 20f, false, 5000), "fighting us, near a guest: point it at them too");
+        Check(!NpcReactions.ShouldAssist(false, true, false, 20f, false, 5000) && !NpcReactions.ShouldAssist(true, false, false, 20f, false, 5000), "not hostile, or not fighting: no");
+        Check(!NpcReactions.ShouldAssist(true, true, true, 20f, false, 5000), "never a lawman (crimes are each player's own)");
+        Check(!NpcReactions.ShouldAssist(true, true, false, 70f, false, 5000) && !NpcReactions.ShouldAssist(true, true, false, 20f, true, 5000)
+              && !NpcReactions.ShouldAssist(true, true, false, 20f, false, 1000), "too far, already on them, or told just now: no");
     }
 
     static void RideDoubleRules()

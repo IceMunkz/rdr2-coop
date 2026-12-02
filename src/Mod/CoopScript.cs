@@ -39,6 +39,9 @@ namespace RDR2Coop.Mod
             public uint AppliedLook;
             public uint AppliedWeapon;     // the weapon their puppet holds
             public long WeaponTryMs, WeaponWaitSince = -1;
+            public int WeaponMisses;       // failed tries at the current weapon (thrown ones are then tried less often)
+            public long WeaponCheckMs;     // when we last looked whether the stand-in still holds it
+            public uint LostWeaponLogged;
             public uint LoggedWeapon;      // diagnostics (0.9.0): said once per weapon and once for aiming
             public bool LoggedAim;
             public Appearance MountLook;   // their own horse's look (saddle, coat...)
@@ -126,6 +129,8 @@ namespace RDR2Coop.Mod
         long _lastLookCheck;
         readonly LookSender _lookSender = new LookSender();
         int _sendEveryMs = 33, _smoothingMs = 70;
+        readonly PlaybackClock _playback = new PlaybackClock();   // partners' movement plays back by it: slows with our own slow motion (Net/PuppetMotion.cs)
+        long _motionLogMs;   // movement diagnostics: each partner's jitter and delay, once a minute
         uint _seq;
         long _lastSendMs, _lastTickMs;
 
@@ -375,6 +380,14 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.Waypoint) { _waypoints.OnNotice(from, n.Text, _link); return; }
                 if (n.Kind == NoticeKind.Explosion) { _explosions.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Campfire) { _campfires.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
+                if (n.Kind == NoticeKind.SlowMo)
+                {
+                    var meSm = Game.Player.Character;
+                    bool near = meSm != null && meSm.Exists() && _remotes.TryGetValue(from, out var sm) && sm.HasLast
+                                && Vec3.Distance(sm.Last.Position, ToNet(meSm.Position)) <= SlowMoRules.ShareRange;
+                    SlowMo.OnNotice(from, n.Text, near, _link.NameOf(from), _clock.ElapsedMilliseconds);
+                    return;
+                }
                 if (n.Kind == NoticeKind.HorseStow)
                 {
                     int mp = PLAYER.PLAYER_PED_ID();
@@ -490,6 +503,8 @@ namespace RDR2Coop.Mod
             _tackle.Clear();
             _law.Clear();
             Melee.Clear();   // our melee defence back to full
+            SlowMo.Clear();  // never left slowed by a partner's slow motion
+            _playback.Reset();
             _doors.Clear();
             _tables.Clear();
             _scoreboard.Clear();
@@ -588,6 +603,7 @@ namespace RDR2Coop.Mod
                 _hostWorld?.OnRosterLeft(id);
                 _owned.DropGuest(id, _clock.ElapsedMilliseconds);   // its migration loans end (its mirror's Clear hands the peds back)
                 _remotes[id].Puppet?.Delete();
+                SlowMo.Forget(id);
                 Blips.Remove(ref _remotes[id].FarBlip);
                 _remotes.Remove(id);
             }
@@ -696,7 +712,7 @@ namespace RDR2Coop.Mod
             if (gap > 2000) _explosions.Clear();   // partners' blasts kept while we were frozen: long over, not into the game now
             Trace("tick: host world");
             _hostWorld.Tick(_link, now);   // every frame, connected or not: a dropped link takes the guest's own story back
-            NoSlowMo.Tick();
+            SlowMo.Tick(_link, now);   // our slow motion measured, shared or held off ([Gameplay] SlowMotion)
 #if !NET48
             EnrageGuest.Tick(_link.State == LinkState.Connected && !_link.IAmHost && _link.Roster.Count > 1, now);
 #endif
@@ -834,7 +850,13 @@ namespace RDR2Coop.Mod
                 }
             }
 
-            // Puppets for everyone close enough to be in a loaded area.
+            // Puppets for everyone close enough to be in a loaded area. Their movement plays back by our game's
+            // speed (slower in our own slow motion, catching up after): right after one, a stand-in or copy far
+            // behind may be put in place even in view (Peds.CatchUpUntilMs).
+            long playNow = _playback.Advance(now, SlowMo.PlaybackRate);
+            if (_playback.Jumped || SlowMo.JustEnded) Peds.CatchUpUntilMs = now + 1500;
+            bool logMotion = now - _motionLogMs > 60000;
+            if (logMotion) _motionLogMs = now;
             var puppets = new Dictionary<byte, Puppet>();
             foreach (var kv in _remotes)
             {
@@ -870,7 +892,8 @@ namespace RDR2Coop.Mod
                     continue;
                 }
                 Blips.Remove(ref r.FarBlip);   // close enough: the puppet carries their marker
-                var st = r.Interp.Sample(now);
+                var st = r.Interp.Sample(playNow);
+                if (logMotion) Log($"movement: {_link.NameOf(kv.Key)}'s states {(r.Interp.SenderTimed ? "spaced by their clock" : "spaced by arrival")}, jitter {r.Interp.JitterMs:0} ms, drawn {r.Interp.DelayMs} ms behind{(_playback.LagMs > 0 ? $", playback {_playback.LagMs} ms behind (slow motion)" : "")}");
                 if (r.Puppet == null || r.Puppet.PedModel != st.PedModel)
                 {
                     Trace($"puppet {kv.Key}: spawn");
@@ -890,14 +913,34 @@ namespace RDR2Coop.Mod
                     Log($"{_link.NameOf(kv.Key)}'s look applied ({r.Look.Tags.Count} pieces)");
                 }
                 // The weapon in their hand (the author: "add the showing of the weapons").
-                if (r.Last.Weapon != 0 && r.Last.Weapon != r.LoggedWeapon) { r.LoggedWeapon = r.Last.Weapon; Log($"{_link.NameOf(kv.Key)} holds weapon {r.Last.Weapon:X8}"); }
+                if (r.Last.Weapon != 0 && r.Last.Weapon != r.LoggedWeapon) { r.LoggedWeapon = r.Last.Weapon; r.WeaponMisses = 0; r.WeaponWaitSince = -1; Log($"{_link.NameOf(kv.Key)} holds weapon {r.Last.Weapon:X8}"); }
                 if ((r.Last.Pose & PoseFlags.Aiming) != 0 && !r.LoggedAim) { r.LoggedAim = true; Log($"{_link.NameOf(kv.Key)} aims (weapon {r.Last.Weapon:X8}; their stand-in holds {Peds.CurrentWeapon(r.Puppet.Handle):X8})"); }
-                if (r.Last.Weapon != r.AppliedWeapon && now - r.WeaponTryMs > 300)
+                // Shown once wasn't enough: the game takes a stand-in's weapon out of its hand by itself (a dismount, a
+                // ragdoll, a task change), and it was never given back ("their stand-in holds 00000000" while they aim, 2 Dec).
+                // So while its hands are free, look again every half second (at once while they aim) and give it back.
+                bool aimingNow = (r.Last.Pose & PoseFlags.Aiming) != 0;
+                if (r.Last.Weapon != 0 && r.Last.Weapon == r.AppliedWeapon && WeaponShow.HandsFree(r.Last) && now - r.WeaponCheckMs > (aimingNow ? 0 : 500)
+                    && !PED.IS_PED_RAGDOLL(r.Puppet.Handle) && !WEAPON._IS_WEAPON_HOLSTER_STATE_CHANGING(r.Puppet.Handle))
+                {
+                    r.WeaponCheckMs = now;
+                    uint inHand = Peds.CurrentWeapon(r.Puppet.Handle);
+                    if (!WeaponShow.Shows(r.Last.Weapon, inHand, Puppet.Unarmed))
+                    {
+                        if (r.LostWeaponLogged != r.Last.Weapon) { r.LostWeaponLogged = r.Last.Weapon; Log($"{_link.NameOf(kv.Key)}'s stand-in lost weapon {r.Last.Weapon:X8} from its hand (holds {inHand:X8}): given back"); }
+                        r.AppliedWeapon = r.Last.Weapon ^ 1;   // anything else: shown again below
+                        r.WeaponTryMs = 0;
+                    }
+                }
+                if (r.Last.Weapon != r.AppliedWeapon && now - r.WeaponTryMs > WeaponShow.RetryMs(r.WeaponMisses))
                 {
                     r.WeaponTryMs = now;
-                    if (r.Puppet.ShowWeapon(r.Last.Weapon)) { r.AppliedWeapon = r.Last.Weapon; r.WeaponWaitSince = -1; }
-                    else if (r.WeaponWaitSince < 0) r.WeaponWaitSince = now;
-                    else if (now - r.WeaponWaitSince > 5000) { Log($"weapon {r.Last.Weapon:X8} for {_link.NameOf(kv.Key)} not shown in 5 s (asset loaded {WEAPON._HAS_WEAPON_ASSET_LOADED(r.Last.Weapon)}, their stand-in holds {Peds.CurrentWeapon(r.Puppet.Handle):X8}); still trying"); r.WeaponWaitSince = long.MaxValue / 2; }
+                    if (r.Puppet.ShowWeapon(r.Last.Weapon)) { r.AppliedWeapon = r.Last.Weapon; r.WeaponWaitSince = -1; r.WeaponMisses = 0; }
+                    else if (r.WeaponWaitSince < 0) { r.WeaponWaitSince = now; r.WeaponMisses = 1; }
+                    else
+                    {
+                        r.WeaponMisses++;
+                        if (now - r.WeaponWaitSince > 5000) { Log($"weapon {r.Last.Weapon:X8} for {_link.NameOf(kv.Key)} not shown in 5 s (asset loaded {WEAPON._HAS_WEAPON_ASSET_LOADED(r.Last.Weapon)}, thrown {WEAPON._IS_WEAPON_THROWABLE(r.Last.Weapon)}, their stand-in holds {Peds.CurrentWeapon(r.Puppet.Handle):X8}); tried again every {WeaponShow.RetryMs(r.WeaponMisses) / 1000} s"); r.WeaponWaitSince = long.MaxValue / 2; }
+                    }
                 }
                 if (Visuals.Wear) Wear.Show(kv.Key, r.Puppet.Handle, r.AppliedLook, r.Last, now);   // wet, muddy or bloody clothes
                 Trace($"puppet {kv.Key}: follow");
@@ -1361,6 +1404,7 @@ namespace RDR2Coop.Mod
             _horseStow.Clear();
             _tackle.Clear();
             Melee.Clear();         // nor with their melee defence lowered
+            SlowMo.Clear();        // nor slowed by a partner's slow motion
             _assist?.Clear();
             _missionBlock.Restore();   // a guest's own missions back before the mod goes
             _doors.Clear();    // doors back as our own game had them

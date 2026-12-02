@@ -11,6 +11,50 @@ the server's relay.py together with the mod.
   and riding carry on under it. The words stay in the owner's game. It needs
   the new build on both sides; older games ignore it (no protocol change).
   [Gameplay] TalkGestures=No turns it off. Not yet tested in game.
+- Partners move more smoothly (player sync; built and unit-tested, NOT yet
+  tried in a game, please test and send logs):
+  - Their positions are spaced by their own game's clock instead of by when
+    each packet happened to arrive, so network jitter no longer makes their
+    character pause and then hurry. The smoothing delay starts at
+    [Net] SmoothingMs and grows by itself on a jittery connection (250 ms at
+    most). Between packets they follow a curve along their speed instead of
+    straight lines, and a teleport (fast travel) is jumped, never slid through.
+    Once a minute the log says "movement: <name>'s states ..., jitter ..., drawn
+    ... ms behind".
+  - Walking, jogging, running and sprinting (walk, trot, canter and gallop on a
+    horse) now pick a pace in between to match their real speed, a little faster
+    when behind and a little slower when ahead, instead of three fixed speeds
+    that overshot and stopped (foot sliding, late stops). A partner's horse is
+    re-ordered only when their way or pace changes, which should end the gait
+    stutter on horseback.
+  - The weapon in a partner's hand: it is looked at again every half second (at
+    once while they aim) and given back when the game took it away (the log's
+    "their stand-in holds 00000000"). Dynamite and other thrown weapons get
+    infinite ammo and are no longer taken away and given back over and over;
+    a weapon that won't show is tried every 4 s after a few quick tries. Guns the
+    host's story hasn't unlocked yet are given anyway.
+- NPCs fight both players: an NPC fighting the host near a guest is told the
+  guest is there too (so it can switch to them, and its copy shoots at the guest
+  in the guest's game). Never lawmen: crimes stay each player's own. Copies now
+  show who an NPC is actually shooting at when it fights both of you.
+- Stealth in story missions: the log's "relationship to us is 2: ignored" was
+  a friendly NPC (the gang) seeing the guest, which is right; it is now said once
+  per NPC model. Town folk with no relationship to you no longer jump a guest
+  they see during a mission; mission enemies and the mission map's enemies still
+  raise the alarm.
+- Slow motion in co-op: [Gameplay] SlowMotion=Shared|Own|Off replaces
+  NoSlowMotion (NoSlowMotion=No still means Own).
+  - Shared (default): Dead Eye, a kill cam or a mission's slow motion in one game
+    slows partners within 250 m too, so everyone stays in step: at most 3 s per
+    go, never slower than half speed for the others, once every 8 s per player.
+    The weapon wheel slows nobody while you play together. Both players need
+    Shared (a new notice, kind 46; older versions ignore it and keep their own).
+  - Own: the game's own slow motion in your game only. Your partners' characters
+    slow with your world and catch up after it (a quick jump if far behind).
+  - Off: the old NoSlowMotion=Yes. Its log line "slow motion still seen ...
+    something sets the time scale after us" was mostly frame hitches and Dead
+    Eye (whose slow-down is the game's own, which no script time scale undoes);
+    it now needs a few slow frames in a row and says which it was.
 
 ## 0.9.0-beta.8.8-community.3 (community build, 2 Dec 2026) - protocol 14
 Same mod as community.2 (only its version number changed); setup changes:
