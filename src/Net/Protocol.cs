@@ -141,7 +141,9 @@ namespace RDR2Coop.Net
         // A player paused (or is back): everyone's game holds still meanwhile (src/Net/PauseBook.cs).
         GroupPause = 41,
         // The host's story mission started, reached a checkpoint, failed, restarted or ended (src/Net/Transition.cs).
-        Transition = 42 }
+        Transition = 42,
+        // A guest went off on their own or is with the host again (src/Net/Together.cs). 43-46: other community work.
+        Together = 47 }
 
     public struct NoticeMsg
     {

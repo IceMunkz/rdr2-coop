@@ -45,6 +45,12 @@ INSTALL (a few minutes; everyone in the game does this)
 5. Start RDR2. The host loads a save first, then the others load theirs (the
    starter save is Story > Load Game > "Eastward Bound (7.2%)"). Press F10
    twice for the co-op menu. A subtitle says when you've joined.
+6. Play. There's nothing to set up to be together: a guest plays in the
+   host's story and is put next to the host. Close to the host, their
+   cutscenes and loading screens take you along. In free roam go where you
+   like; when the host is in a story mission and you're far off, a 10-second
+   countdown brings you to them (N stays where you are). To play apart: F10
+   twice > Go off on my own; F10 twice > Rejoin <host> brings you back.
 
 Run setup again any time: Enter updates and keeps your settings, C switches
 between host and join, U uninstalls. Setup also lists itself in Windows
@@ -101,6 +107,8 @@ IF SOMETHING GOES WRONG
   Security > App & browser control). It blocks the mod's unsigned files.
 - Can't connect: the host must be in the game with a save loaded. Over
   Tailscale, the guest must have accepted the host's Share link.
+- A guest stuck on a black screen: F10 twice > Go off on my own frees you
+  (then Rejoin <host> when the host is ready).
 - No starter save added: RDR2 makes your profile folder the first time it
   runs. Start the game to the main menu once, quit, and run setup again.
 - Anything else: send scripts\RDR2Coop.log from your game folder.

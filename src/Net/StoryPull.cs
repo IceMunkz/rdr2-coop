@@ -7,7 +7,7 @@
 //  - when the host's game is settled enough to send its story (not mid checkpoint restart, loading or faded out: a
 //    world read then is half restored, and the guest wrote it into its live globals);
 //  - a guest back after a link blip in the same camp catches up live instead of a second restore;
-//  - the mission party's "going to the host" prompt and moves wait while the host's world is on its way, so the
+//  - the "going to <host>'s mission" countdown and moves (src/Net/Together.cs) wait while the host's world is on its way, so the
 //    world is in before the guest is placed, and the guest is placed by HostWorld, behind a fade, with no prompt.
 using System;
 

@@ -9,7 +9,7 @@
 // after that restore really finished. Ticked every frame whatever the connection or role (CoopScript.HostWorldTick).
 // Whatever stage each player is at, the guest is pulled in (the rules: src/Net/StoryPull.cs): a guest in one of its own
 // story missions (a save in Chapter 1 always is) has it ended behind the fade before the restore, the restore spawns
-// it where the host is and it's put next to the host before the fade lifts; the party's prompt waits meanwhile. The
+// it where the host is and it's put next to the host before the fade lifts; the mission countdown (MissionParty) waits meanwhile. The
 // host sends nothing while its own game is restarting a checkpoint or loading, and a guest back from a link blip in
 // the same camp catches up live, then is put next to the host.
 using System;
@@ -54,7 +54,7 @@ namespace RDR2Coop.Mod
         // to load their last save instead. Their saves are as they were (guarded the whole time).
         static readonly string OwnMissionFile = Path.Combine(Root, "own-mission.txt");
 
-        /// <summary>The mission party holds its "going to the host" prompt and moves: the host's world is on its way
+        /// <summary>MissionParty holds its mission countdown and moves: the host's world is on its way
         /// and we're placed next to the host by it (set every tick).</summary>
         public static bool HoldsParty { get; private set; }
         /// <summary>A join ends our own story mission (CoopScript's "load a save outside a mission" warning isn't needed).</summary>
