@@ -50,14 +50,13 @@ the server's relay.py together with the mod.
 - Mission card for guests (the idea of a guest showing the host's card from
   zzyrrup's fork; not yet tested in game): when the host's story mission
   starts, a guest with the host sees its name, and at each new objective the
-  objective line the host sees ("Ride to the saloon in Valentine"), shown the
-  way the game shows its own mission name and objective (after any cutscene or
-  fade). The host's game reads the name's text label from the story mission
+  objective line the host sees ("Ride to the saloon in Valentine"), in the
+  co-op message box (after any cutscene or fade). It doesn't use the game's
+  own mission name card: posting that takes hand-built memory blocks, and a
+  wrong one closes the game. The host's game reads the name's text label from the story mission
   table and the line from the game's objective log, so a guest's game shows
-  the name in its own language. [Gameplay] MissionCard=No turns it off;
-  MissionCard=Box puts the name and objective in the co-op message box instead
-  (also used when the game won't post its card). New notice kind 50 (older
-  builds ignore it).
+  the name in its own language. [Gameplay] MissionCard=No turns it off. New notice kind 50 (older builds
+  ignore it).
 - Name tags over partners in the game's own lettering with a soft shadow,
   instead of the plain debug font ([Visuals] NativeNameTags=Yes; GameFont=False
   still turns the game's fonts off). The names of the host's enRage people on

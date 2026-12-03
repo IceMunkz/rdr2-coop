@@ -38,6 +38,7 @@ namespace RDR2Coop.Mod
             T("Gameplay", "Trading", "Trading", "Offer a partner money, a weapon, ammo or satchel items (co-op menu). Nothing leaves you unless they say yes.", true, false),
             T("Gameplay", "DialogueSubtitles", "Subtitles for the host's conversations", "The host's mission conversations show the game's subtitles in your game too (when subtitles are on in the game's settings).", true, false),
             T("Gameplay", "GuestObjectives", "Host's mission objectives on my map", "Inside the host's mission: where it sends you, as yellow markers with a GPS route.", true, false),
+            T("Gameplay", "MissionCard", "Host's mission name and objective", "When the host's mission starts and at each new objective: a line in the co-op message box.", true, false),
             T("Gameplay", "MountedAim", "Aiming from the saddle", "Partners aim from horseback and from the seat behind a rider on your screen.", true, false),
             T("Gameplay", "RideAnimations", "Get-on and get-off animations", "Riding double plays the game's own get-on and get-off behind the rider.", true, false),
             T("Gameplay", "GuestShops", "Shops in a partner's world", "Your own shopkeepers stay at their counters, so shops sell to you with your own money.", true, false),

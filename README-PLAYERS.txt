@@ -164,10 +164,9 @@ IN GAME
   markers on the map, with a GPS route to the nearest while you have no
   waypoint of your own (a few missions aren't covered yet: follow the host
   there). When the host's mission starts you see its name, and at each new
-  objective the objective line ("Ride to the saloon in Valentine"), the way the
-  game shows its own. GuestObjectives=No or MissionCard=No under [Gameplay] in
-  RDR2Coop.ini turns either off; MissionCard=Box shows the name and objective
-  in the co-op message box instead (use it if the game's card doesn't show).
+  objective the objective line ("Ride to the saloon in Valentine"), in the
+  co-op message box. GuestObjectives=No or MissionCard=No under [Gameplay] in
+  RDR2Coop.ini turns either off.
   Story talk (not yet tried in game): a guest near the host hears the host's
   mission conversations in their own game, with the game's own subtitles
   when subtitles are on in the game's settings. A line may start a moment

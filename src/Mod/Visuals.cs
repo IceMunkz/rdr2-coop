@@ -81,10 +81,9 @@ namespace RDR2Coop.Mod
             GroupPause.LimitMinutes = Math.Max(1, Math.Min(60, ini.Get("Gameplay", "GroupPauseMinutes", 5)));
             Trading = On(ini, "Trading"); SharedRewards = On(ini, "SharedRewards"); GuestNemesisTraits = On(ini, "GuestNemesisTraits");
             GuestObjectives = On(ini, "GuestObjectives");
-            // MissionCard: Yes (the game's own card), Box (our message box), No.
+            // MissionCard: Yes (or Box, as test builds wrote it) shows it in our message box; No: off.
             var card = ini.Get("Gameplay", "MissionCard", "Yes").Trim();
-            MissionCards.Show = card.StartsWith("n", StringComparison.OrdinalIgnoreCase) ? MissionCards.Style.Off
-                              : card.StartsWith("b", StringComparison.OrdinalIgnoreCase) ? MissionCards.Style.Box : MissionCards.Style.Game;
+            MissionCards.Show = card.StartsWith("n", StringComparison.OrdinalIgnoreCase) ? MissionCards.Style.Off : MissionCards.Style.Box;
             MountedAim = On(ini, "MountedAim"); RideAnimations = On(ini, "RideAnimations"); GuestShops = On(ini, "GuestShops");
             DialogueSubtitles = On(ini, "DialogueSubtitles");
             FriendlyFire = ini.Get("Gameplay", "FriendlyFire", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // off unless asked for (from Erekle2909's fork)
