@@ -853,7 +853,11 @@ static class Setup
         {
             Say("  ScriptHookRDR2 (dinput8.dll and ScriptHookRDR2.dll) loads mods into the game. Removing it makes the game");
             Say("  safe for Red Dead Online again; keep it only if you use other story-mode mods.");
-            if (YesNo("  Remove ScriptHookRDR2?", true))
+            // Other mods it loads (Lenny's Mod Loader's vfs.asi, Head Bleed V2...): named, and kept unless the player says so.
+            var others = Directory.GetFiles(game, "*.asi").Select(Path.GetFileName)
+                .Where(n => !n.Equals("RDR2Coop.asi", StringComparison.OrdinalIgnoreCase)).Select(Labelled).ToList();
+            if (others.Count > 0) Yellow("  Other mods here load through it and stop working without it: " + string.Join(", ", others) + ".");
+            if (YesNo("  Remove ScriptHookRDR2?", others.Count == 0))
                 foreach (var f in new[] { "dinput8.dll", "ScriptHookRDR2.dll" })
                 {
                     string t = Path.Combine(game, f);
@@ -872,12 +876,14 @@ static class Setup
     }
 
     // After uninstalling: anything left in the game folder that loads code into the game (ours or another mod's).
-    // Red Dead Online is only safe with none of it; the list says what to remove.
+    // Red Dead Online is only safe with none of it; the list says what to remove. Only listed: setup never moves or
+    // deletes another mod's files (Lenny's Mod Loader and its lml\ folder, Head Bleed V2 and HeadBleedFiles\...).
     static void CheckOnlineSafe(string game)
     {
         Step("Red Dead Online check");
         var left = new List<string>();
-        foreach (var name in new[] { "dinput8.dll", "ScriptHookRDR2.dll", "version.dll", "winmm.dll", "RDR2Coop.asi", "ScriptHookRDRDotNet.asi" })
+        foreach (var name in new[] { "dinput8.dll", "ScriptHookRDR2.dll", "version.dll", "winmm.dll", "RDR2Coop.asi", "ScriptHookRDRDotNet.asi",
+                                     "ModManager.Core.dll", "ModManager.NativeInterop.dll" })
             if (File.Exists(Path.Combine(game, name))) left.Add(name);
         foreach (var f in Directory.GetFiles(game, "*.asi")) if (!left.Contains(Path.GetFileName(f))) left.Add(Path.GetFileName(f));
         foreach (var dir in new[] { "lml", "RDR2Coop" })
@@ -885,14 +891,34 @@ static class Setup
                 left.Add(dir + "\\ (has .dll files)");
         string scripts = Path.Combine(game, "scripts");
         if (Directory.Exists(scripts) && Directory.EnumerateFiles(scripts, "*.dll", SearchOption.AllDirectories).Any()) left.Add("scripts\\ (has .dll files)");
+        // Other mods' data, harmless without a loader: named so nobody wonders, and left where they are.
+        var data = new List<string>();
+        if (Directory.Exists(Path.Combine(game, "lml")) && !left.Contains("lml\\ (has .dll files)")) data.Add("lml\\ (Lenny's Mod Loader's mods: only loaded by its vfs.asi)");
+        if (Directory.Exists(Path.Combine(game, "HeadBleedFiles"))) data.Add("HeadBleedFiles\\ (Head Bleed V2's settings: only read by HeadBleedV2.asi)");
         if (left.Count == 0)
         {
             Ok("  No mod loaders or mod files are left in the game folder: Red Dead Online is safe to play again.");
+            foreach (var d in data) Say("  Left as it is: " + Path.Combine(game, d));
             return;
         }
-        Yellow("  These still load mods into the game (another mod's, or ones you chose to keep):");
-        foreach (var l in left) Yellow("    " + Path.Combine(game, l));
+        Yellow("  These still load mods into the game (another mod's, or ones you chose to keep). Setup leaves them alone:");
+        foreach (var l in left) Yellow("    " + Path.Combine(game, Labelled(l)));
+        foreach (var d in data) Say("    " + Path.Combine(game, d));
         Yellow("  Move them out of the game folder before you play Red Dead Online: mods aren't allowed there.");
+    }
+
+    // A game-folder file with the mod it belongs to, when it's one we know by name (what each mod installs: their pages).
+    static string Labelled(string name)
+    {
+        string n = name.ToLowerInvariant();
+        string what = n == "vfs.asi" || n.StartsWith("modmanager.") ? "Lenny's Mod Loader"
+            : n.StartsWith("headbleedv2") && n.EndsWith(".asi") ? "Head Bleed V2"
+            : n.StartsWith("peddamageoverhaul") ? "Ped Damage Overhaul"
+            : n == "scripthookrdrdotnet.asi" ? "ScriptHookRDR2DotNet"
+            : n == "rdr2coop.asi" ? "RDR2 Co-op"
+            : n == "dinput8.dll" ? "the .asi loader, ScriptHookRDR2's or another's"
+            : n == "scripthookrdr2.dll" ? "ScriptHookRDR2" : null;
+        return what == null ? name : name + " (" + what + ")";
     }
 
     // ------------------------------------------------------------ putting saves back

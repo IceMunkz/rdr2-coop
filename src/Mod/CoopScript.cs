@@ -280,6 +280,11 @@ namespace RDR2Coop.Mod
             {
                 string gameDir = Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName), shr = Path.Combine(gameDir, "ScriptHookRDR2.dll");
                 Log(OtherMods.Describe(gameDir));
+                var known = OtherMods.Known(gameDir);
+                Log(known.Describe());
+                Gore.HeadBleed = known.HeadBleed;
+                if (known.HeadBleed && _nemesisKey == Keys.F11)
+                    Log("Head Bleed V2 opens its menu with F11 too (so does enRage): set [Keys] Nemeses= here, or Head Bleed's Menu Toggle Key, to another key");
 #if !NET48
                 // Our loader only (the author, 1 Nov: "force anyone using our mod to use our loader"): ScriptHookRDRDotNet
                 // ran scripts\ mods like enRage outside it, unpatched (two testers). Off, like the move to
@@ -1239,6 +1244,14 @@ namespace RDR2Coop.Mod
         long _hitLogMs, _hitReactMs = -2000;
         void OnHit(byte from, Hit hit)
         {
+            if (hit.Damage == Hit.Wound)
+            {
+                // The game that runs these NPCs shot one: its wound on our copy (SharedGore; src/Net/Gore.cs).
+                if (hit.EntityId == 0 || !Sync.SharedGore) return;
+                if (_bubbleMode) { if (_linked.Contains(from) && _bubbleMirrors.TryGetValue(from, out var bm)) bm.Wound(hit.EntityId, hit.Bone, hit.Weapon, _clock.ElapsedMilliseconds); }
+                else if (from == _owner && _owner != _link.MyId) _mirror.Wound(hit.EntityId, hit.Bone, hit.Weapon, _clock.ElapsedMilliseconds);
+                return;
+            }
             if (!Hit.Sane(hit.Damage)) return;
             long nowMs = _clock.ElapsedMilliseconds;
             if (nowMs - _hitLogMs > 1000) { _hitLogMs = nowMs; Log($"hit from {_link.NameOf(from)}: entity {hit.EntityId}, damage {hit.Damage} (we run area {_owner}, they follow {(_remotes.TryGetValue(from, out var rr) && rr.HasLast ? rr.Last.Following : -1)})"); }

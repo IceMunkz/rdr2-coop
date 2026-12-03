@@ -45,6 +45,21 @@ namespace RDR2Coop.Mod
             public bool Face;                               // ... the talking face is on
             public long NextGestureMs;
             public int LastGesture = -1;
+            public int CorpseCoats;                         // SharedGore: coats of blood put on its corpse (the death wipes the first)
+            public long NextCoatMs;
+        }
+
+        // SharedGore (src/Net/Gore.cs): the owner's wounds on our copies, kept by id for a copy made again and for its corpse.
+        sealed class WoundMemo { public int Bone; public uint Weapon; public long Ms; }
+        readonly Dictionary<ushort, WoundMemo> _wounds = new Dictionary<ushort, WoundMemo>();
+
+        /// <summary>The owner's game shot this NPC: the wound on our copy, now if it's here, else when it's made.</summary>
+        public void Wound(ushort id, int bone, uint weapon, long now)
+        {
+            if (_wounds.Count > 256) _wounds.Clear();
+            _wounds[id] = new WoundMemo { Bone = bone, Weapon = weapon, Ms = now };
+            if (_mirrors.TryGetValue(id, out var m) && Peds.Exists(m.Ped) && !Cutscenes.Scripted.Contains(m.Ped))
+                Gore.Paint(m.Ped, bone, weapon, ENTITY.IS_ENTITY_DEAD(m.Ped), true);
         }
 
         sealed class MirrorVehicle
@@ -314,6 +329,7 @@ namespace RDR2Coop.Mod
                 }
                 m = new Mirror { Ped = ped, Model = e.Model, Bound = bound, OldMaxHealth = oldMax };
                 _mirrors[e.Id] = m;
+                if (!e.Dead && _wounds.TryGetValue(e.Id, out var had)) Gore.Paint(ped, had.Bone, had.Weapon, false, false);   // made again: its wound again
             }
             if (Cutscenes.Scripted.Contains(m.Ped)) return;   // playing the host's cutscene here
 
@@ -359,12 +375,22 @@ namespace RDR2Coop.Mod
             if (e.Dead)
             {
                 if (!deadHere) ENTITY.SET_ENTITY_HEALTH(m.Ped, 0, 0);
+                // The owner's wound on the corpse, twice (the death itself wipes the first coat: zzyrrup's fork).
+                if (m.CorpseCoats < WoundRules.CorpseCoats && now >= m.NextCoatMs && _wounds.TryGetValue(e.Id, out var wd)
+                    && Gore.Paint(m.Ped, wd.Bone, wd.Weapon, true, false))
+                {
+                    m.CorpseCoats++;
+                    m.NextCoatMs = now + WoundRules.CorpseCoatGapMs;
+                }
                 return;
             }
             if (deadHere)
             {
                 if (m.KillSentMs == 0 && KilledByUs(m.Ped)) { m.KillSentMs = now; m.KillPending = true; return; }   // the hit loop tells the owner; the body stays meanwhile
                 if (m.KillSentMs > 0 && now - m.KillSentMs < KillWaitMs) return;
+                // Died here just after a wound (a gore mod here, such as Head Bleed V2, may have finished it): the owner's
+                // death is likely on its way, so the body stays down a while instead of standing up headless at once.
+                if (m.KillSentMs == 0 && Sync.SharedGore && _wounds.TryGetValue(e.Id, out var wh) && WoundRules.HoldDeath(true, now - wh.Ms)) return;
                 if (now - _deadLogMs > 1000)
                 {
                     _deadLogMs = now;
@@ -1353,6 +1379,7 @@ namespace RDR2Coop.Mod
             foreach (var kv in _sim) _link?.SendAction(_ownerId, ActionKind.Return, kv.Key);   // else the owner streams it never again
             _sim.Clear();   // the peds themselves become plain ambient here; the owner's stream re-adopts them
             _released.Clear();
+            _wounds.Clear();
             _bound.Clear();   // bound peds are handed back by the Remove loop below (Bound, never deleted)
             foreach (var id in _mirrors.Keys.ToList()) Remove(id);
             foreach (var id in _vehicles.Keys.ToList()) RemoveVehicle(id);

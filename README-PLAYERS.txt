@@ -213,6 +213,20 @@ ENRAGE (optional, host only)
   ScriptHookRDR2DotNet version of co-op moves itself onto the loader the first
   time it starts, then asks you to restart the game.
 
+OTHER MODS (Lenny's Mod Loader, Head Bleed V2...)
+  Co-op runs alongside them; setup and uninstalling never move or delete
+  their files (lml\, vfs.asi, HeadBleedV2.asi, HeadBleedFiles\): the Red
+  Dead Online check only lists them. The log (scripts\RDR2Coop.log) names the
+  ones it found, so please send it with a bug report.
+  - Mods that change people's looks or models (through LML) should be the
+    same on both PCs, or partners can see missing pieces on each other's
+    people.
+  - Head Bleed V2 (and its Gore Framework): new and not yet tried in game, a
+    wound from either player's shot shows on the same body on the other
+    screen, and Head Bleed adds its gore there too (SharedGore=No in
+    RDR2Coop.ini turns it off). Install it on both PCs. Its menu key is F11,
+    like co-op's Nemeses key and enRage's menu: set one of them to another key.
+
 UNINSTALL
   Windows: run RDR2CoopSetup.exe again and type U, or by hand delete
            RDR2Coop.asi, the RDR2Coop folder and scripts\RDR2Coop.ini (on the

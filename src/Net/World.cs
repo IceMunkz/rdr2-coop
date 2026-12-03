@@ -356,6 +356,7 @@ namespace RDR2Coop.Net
         public const short Kill = short.MaxValue;   // we killed our copy outright (fists, a finishing move): the owner's NPC dies too
         public const int MaxDamage = 1000;          // no gun does more
         public const uint RagdollFlag = 1u;         // EntityId 0 (hit on a player): their stand-in was knocked into ragdoll
+        public const short Wound = -1;              // no damage: the owner's wound to paint on the receiver's copy (src/Net/Gore.cs; older builds drop it)
         /// <summary>A hit's damage worth applying: a gun's, or the kill marker. Anything else is a bad packet.</summary>
         public static bool Sane(short damage) => damage >= 1 && (damage <= MaxDamage || damage == Kill);
     }
