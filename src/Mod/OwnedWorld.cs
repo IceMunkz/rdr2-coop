@@ -146,7 +146,7 @@ namespace RDR2Coop.Mod
             var list = new List<EntityState>(picked.Count);
             foreach (int h in picked) list.Add(Describe(h, byHandle[h], meH, link.MyId, followers, now));
             var vehicles = pickedVehicles.Select(v => DescribeVehicle(v, now)).ToList();
-            if (now - _lastCountLogMs > 5000)
+            if (now - _lastCountLogMs > 30000)
             {
                 _lastCountLogMs = now;
                 CoopScript.Log($"owned area: {candidates.Count} NPC candidates -> {picked.Count} sent; " +

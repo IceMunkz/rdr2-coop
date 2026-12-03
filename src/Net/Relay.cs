@@ -16,7 +16,7 @@ namespace RDR2Coop.Net
     public sealed class Relay
     {
         const int MaxPlayers = 4, MaxPending = 256, MaxPacket = 1400, MaxName = 32;
-        const double TimeoutS = 10.0, ChallengeTtlS = 10.0, StaleRebindS = 2.0;
+        const double TimeoutS = 15.0, ChallengeTtlS = 10.0, StaleRebindS = 2.0;   // longer than a guest waits for us (ServerLink.TimeoutMs): the guest's own view decides
         // A player whose address changed (a NAT rebind: CGNAT, mobile data) joins again from a new port while its old seat
         // was heard under StaleRebindS ago: held off this long (it retries every second) so the old seat goes stale and is
         // replaced, instead of a ghost copy of the player sitting in the room for 10 s. Two different players with the same
@@ -31,7 +31,8 @@ namespace RDR2Coop.Net
             public IPEndPoint Addr;
             public string Name, Build;
             public bool PreferHost;
-            public double LastHeard;
+            public double LastHeard, Joined;
+            public int Packets;
         }
 
         // Server browser, home network: a game broadcasts a query ("RDCQ", padded
@@ -137,6 +138,7 @@ namespace RDR2Coop.Net
             }
 
             player.LastHeard = now;
+            player.Packets++;
             if (type == PacketType.Hello) return new List<(byte[], IPEndPoint)> { (Welcome(player), addr), (RosterPacket(), addr) };   // resend Welcome + Roster so dropped UDP Roster self-heals
             if (type == PacketType.Bye) return Drop(player, "left");
             switch (type)
@@ -218,7 +220,7 @@ namespace RDR2Coop.Net
             if (takeHost && host != null) { host.Role = Guest; _log($"{host.Name} (id {host.Id}) hands the host role back to {pend.name}"); }
             byte id = oldId != 0 && !_players.Values.Any(o => o.Id == oldId) ? oldId : FreeId();   // a replaced seat keeps its id
             var p = new Player { Id = id, Addr = addr, Name = pend.name, Role = takeHost ? Host : Guest,
-                                 PreferHost = pend.preferHost, Build = pend.build, LastHeard = now };
+                                 PreferHost = pend.preferHost, Build = pend.build, LastHeard = now, Joined = now };
             _players[addr] = p;
             _log($"{p.Name} joined as {(p.Role == Host ? "host" : "guest")} (id {p.Id}) from {addr.Address}" + (p.Build.Length > 0 ? $", mod {p.Build}" : ", mod older than 0.9.0-beta.7"));
             var output = new List<(byte[], IPEndPoint)> { (Welcome(p), addr) };
@@ -260,7 +262,7 @@ namespace RDR2Coop.Net
                 _helloTimes.Remove(ip);
             var output = new List<(byte[], IPEndPoint)>();
             foreach (var p in _players.Values.Where(p => now - p.LastHeard > TimeoutS).ToList())
-                output.AddRange(Drop(p, "timed out"));
+                output.AddRange(Drop(p, $"timed out (nothing for {now - p.LastHeard:0} s; {p.Packets} packets in {p.LastHeard - p.Joined:0} s since joining)"));
             foreach (var a in _pending.Where(kv => now > kv.Value.expires).Select(kv => kv.Key).ToList())
                 _pending.Remove(a);
             foreach (var a in _heldSince.Where(kv => now - kv.Value > 30).Select(kv => kv.Key).ToList())

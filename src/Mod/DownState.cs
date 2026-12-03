@@ -36,6 +36,8 @@ namespace RDR2Coop.Mod
         long _calmSince = -1, _lastRagdoll, _deadSince = -1, _clearScreenUntil = -1, _letThroughAt = -1;
         long _now;   // the last tick's clock: GoDown also comes from a hit between ticks
         bool _wasDead, _returnAfterDeath, _held, _guarding, _clearLogged, _letGo, _letThrough, _waitLogged;
+        int _handBacks;   // this time down: how often something handed our controls back (a mission script does it every frame)
+        static readonly uint[] KeepWhileDown = { 0xA987235F, 0xD2047988, 0xD82E0BD2, 0x4A903C11 };   // INPUT_LOOK_LR, INPUT_LOOK_UD, INPUT_FRONTEND_PAUSE(_ALTERNATE)
 
         static Ped Me => Game.Player.Character;
         static int Health => ENTITY.GET_ENTITY_HEALTH(Me.Handle);
@@ -52,6 +54,7 @@ namespace RDR2Coop.Mod
             if (IsDown) return;
             IsDown = true;
             _clock.Start(_now);
+            _handBacks = 0;
             var me = Me;
             ENTITY.SET_ENTITY_HEALTH(me.Handle, System.Math.Max(1, (int)(MaxHealth * 0.1f)), 0);
             ENTITY.SET_ENTITY_INVINCIBLE(me.Handle, true);
@@ -65,6 +68,8 @@ namespace RDR2Coop.Mod
         {
             if (!IsDown) return;
             IsDown = false;
+            if (_handBacks > 1) CoopScript.Log($"down: our controls were handed back {_handBacks} times while down (a mission script sets them every frame): the inputs were blocked instead");
+            _handBacks = 0;
             _clock.Stop();
             var me = Me;
             if (at.HasValue)
@@ -187,12 +192,20 @@ namespace RDR2Coop.Mod
                 _lastRagdoll = now;
                 PED.SET_PED_TO_RAGDOLL(me.Handle, 4000, 4000, 0, false, false, null);
             }
-            // Something handed our controls back (the mission party after a cutscene): still down.
+            // Something handed our controls back (the mission party after a cutscene): still down. Some mission scripts
+            // (mudtown1, rcm_down1) hand them back every frame: taking them away each frame fought the script and wrote
+            // a log line a frame (13 000 lines on 10 installs, 3 Dec logs). After the first time the script keeps its
+            // control and our inputs are blocked each frame instead (looking around and the pause menu still work).
             if (PLAYER.IS_PLAYER_CONTROL_ON(Game.Player.Handle))
             {
-                PLAYER.SET_PLAYER_CONTROL(Game.Player.Handle, false, 0, false);
+                if (_handBacks++ == 0)
+                {
+                    PLAYER.SET_PLAYER_CONTROL(Game.Player.Handle, false, 0, false);
+                    CoopScript.Log("down: controls were handed back while down (a cutscene ending or a mission script): taken again");
+                }
                 ENTITY.SET_ENTITY_INVINCIBLE(me.Handle, true);
-                CoopScript.Log("down: controls were handed back while down (a cutscene ending?): taken again");
+                PAD.DISABLE_ALL_CONTROL_ACTIONS(0);
+                foreach (uint input in KeepWhileDown) PAD.ENABLE_CONTROL_ACTION(0, input, false);
             }
             Draw(partners, held ? ownerName : null, now);
         }

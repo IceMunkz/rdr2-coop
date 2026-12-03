@@ -430,7 +430,7 @@ namespace RDR2Coop.Mod
                 Notify.Say(CoopText.Disconnect(reason, !string.IsNullOrEmpty(_password)), SayLevel.Important);
                 if (_builtIn == null) _reconnect.Lost(reason, _hostNameSeen, _clock.ElapsedMilliseconds);
                 _roster = new List<string>();
-                Log("disconnected: " + reason);
+                Log("disconnected: " + reason + (_link.DropDetail is string detail && reason == "server not answering" ? " (" + detail + ")" : ""));
             };
             _link.StateReceived += (from, s, at) =>
             {
@@ -837,6 +837,7 @@ namespace RDR2Coop.Mod
             }
             Trace("tick: poll");
             _link.Poll(now);
+            if (_link.TakeStats() is string linkStats) Log(linkStats);
             if (_link.State == LinkState.Connected && !_link.IAmHost && _link.HostId != 0) { string hn = _link.NameOf(_link.HostId); if (hn != "?") _hostNameSeen = hn; if (_lastGame.Same(_linkTo, _linkPort) && _lastGame.SawHost(hn)) SaveLastGame(); }
             if (_link.State == LinkState.Connected && now - _buildTickMs >= 1000)
             {

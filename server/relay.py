@@ -51,7 +51,7 @@ import urllib.request
 MAGIC = b"RDCO"
 VERSION = 14
 MAX_PLAYERS = 4
-TIMEOUT_S = 10.0
+TIMEOUT_S = 15.0  # longer than a guest waits (ServerLink.TimeoutMs, 10 s): the guest decides
 CHALLENGE_TTL_S = 10.0
 STALE_REBIND_S = 2.0   # same IP + name reconnecting from a new port after this much silence replaces the old slot
 # A player whose address changed (a NAT rebind) joins again from a new port while its old seat was heard under

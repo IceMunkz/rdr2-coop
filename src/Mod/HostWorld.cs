@@ -836,15 +836,10 @@ namespace RDR2Coop.Mod
                 // Why not, in the log (a tester's game found none, 30 Oct, and said nothing more).
                 if (string.IsNullOrEmpty(docs)) { CoopScript.Log("host world: Windows gave no Documents folder"); return null; }
                 string profiles = Path.Combine(docs, "Rockstar Games", "Red Dead Redemption 2", "Profiles");
-                if (!Directory.Exists(profiles)) { CoopScript.Log("host world: no Rockstar Games\\Red Dead Redemption 2\\Profiles in Documents"); return null; }
-                var all = Directory.GetDirectories(profiles);
-                var dirs = all.Where(d => Directory.GetFiles(d, "SRDR3*").Length > 0)
-                              .Select(d => (d, t: Directory.GetFiles(d, "SRDR3*").Max(f => File.GetLastWriteTimeUtc(f)))).OrderByDescending(x => x.t).ToList();
-                if (dirs.Count == 0) { missing = SaveGuard.NoSaves; CoopScript.Log($"host world: {all.Length} profile folder(s), none with a save (SRDR3...) in it"); return null; }
                 DateTime started = System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime();
-                var since = dirs.Where(x => x.t >= started).ToList();
-                if (since.Count > 1) { missing = SaveGuard.ManyProfiles; CoopScript.Log("host world: more than one profile written since the game started: not sure which is yours"); return null; }
-                return (since.Count == 1 ? since[0] : dirs[0]).d;
+                string found = SaveGuard.FindProfile(profiles, started, out missing, out string log);
+                if (log != null) CoopScript.Log("host world: " + log);
+                return found;
             }
             catch (Exception e) { CoopScript.Log("host world: looking for the save folder failed: " + e.GetType().Name + ": " + e.Message); return null; }
         }

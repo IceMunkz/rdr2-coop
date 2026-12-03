@@ -52,7 +52,7 @@ namespace RDR2Coop.Mod
             if (speed < 0.5f) TASK.TASK_VEHICLE_DRIVE_TO_COORD(driver, veh, current, 0f, 0UL, model, MirrorWorld.DriveMode, 3f, 0f);
             else TASK.TASK_VEHICLE_DRIVE_TO_COORD(driver, veh, target + velocity * 4f, speed, 0UL, model, MirrorWorld.DriveMode, 1f, 0f);
 
-            if (!LastLog.TryGetValue(veh, out var last) || now - last > 5000)
+            if (!LastLog.TryGetValue(veh, out var last) || now - last > 60000)   // was every 5 s a wagon: a few percent of every log
             {
                 LastLog[veh] = now;
                 CoopScript.Log($"steer {veh}: driver {driver} in seat {VEHICLE.GET_PED_IN_VEHICLE_SEAT(veh, -1) == driver}, " +

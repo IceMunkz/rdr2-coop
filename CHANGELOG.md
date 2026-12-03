@@ -4,6 +4,19 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- From Erekle2909's fork (beta.21, from players' logs): a guest now waits 10 s of silence
+  before leaving the session (was 8 s) and the server 15 s (was 10 s), so a link that goes
+  quiet for a few seconds rides it out; their logs had guests dropped 25-45 s after joining.
+  When a drop still happens the log says what the link did before it (packets each way, the
+  longest quiet), and a link line once a minute shows the traffic.
+- A player who hasn't saved yet now joins the host's story (their empty save folder is
+  guarded, any save of the host's world there is moved aside) instead of being kept out of
+  it (Erekle2909's fork).
+- Down during a mission: a mission script that hands the player's controls back every frame
+  no longer fights the mod (and writes a log line a frame); the inputs are blocked instead
+  (Erekle2909's fork).
+- Smaller logs: mission prompts, wagon steering and the owned-area count are logged far
+  less often, so the 1 MB that goes up keeps the start of a session (Erekle2909's fork).
 - Riding along (from Erekle2909's fork): F by a wagon or coach a partner drives seats you in a free
   passenger seat, instead of the game pulling their driver off the reins. Getting off a partner's
   horse more than 12 m from where their game has them lands you beside them.

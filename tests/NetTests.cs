@@ -18,6 +18,7 @@ static class NetTests
         Run("network errors say the inner reason", NetErrorWords);
         Run("NPC copies: trap health floor, fresh spawn after repeated deaths (#50)", CopyHealthRules);
         Run("new NPC copies: a few a frame, a few models loading (#51)", SpawnBudgetRules);
+        Run("save guard: which profile folder; a player with no save yet is guarded empty, not kept out", SaveGuardProfiles);
         Run("state packet round trip", StateRoundTrip);
         Run("garbage and truncated packets are ignored", RejectsGarbage);
         Run("long names are cut to 32 bytes", LongNames);
@@ -5004,8 +5005,11 @@ static class NetTests
         Check(r.PlayerCount == 2, "both in after 30 s of Hello-only from A");
         t += 11;
         r.Handle(Protocol.State(At(2, 5)), b);
+        Check(r.Expire().Count == 0 && r.PlayerCount == 2, "11 s of silence: still in (a guest waits 10 s itself)");
+        t += 5;
+        r.Handle(Protocol.State(At(2, 5)), b);
         var output = r.Expire();
-        Check(r.PlayerCount == 1 && First(output, PacketType.Roster, b)?.Roster.Count == 1, "11 s of silence: A dropped, B told");
+        Check(r.PlayerCount == 1 && First(output, PacketType.Roster, b)?.Roster.Count == 1, "16 s of silence: A dropped, B told");
     }
 
     // From Erekle2909's fork (relay and net layer, 4-player reconnects).
@@ -6455,5 +6459,29 @@ static class NetTests
         Check(PosseScale.Damage(1) == 1.25f && PosseScale.AccuracyAdd(1) == 8, "one partner");
         Check(PosseScale.Damage(3) == PosseScale.Damage(9) && PosseScale.AccuracyAdd(9) == 24, "capped at three partners");
         Check(PosseScale.Accuracy(95, 3) == 100 && PosseScale.Accuracy(-5, 0) == 0, "accuracy stays 0-100");
+    }
+
+    static void SaveGuardProfiles()
+    {
+        string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "rdr2coop-profiles-" + System.Guid.NewGuid().ToString("N"));
+        try
+        {
+            var started = System.DateTime.UtcNow.AddMinutes(-5);
+            Check(SaveGuard.FindProfile(root, started, out string why, out _) == null && why == SaveGuard.NoFolder, "no Profiles folder: none");
+            string a = System.IO.Path.Combine(root, "AAAA0001");
+            System.IO.Directory.CreateDirectory(a);
+            Check(SaveGuard.FindProfile(root, started, out why, out string log) == a && log.Contains("guarded empty"), "one profile, no save yet: that one, guarded empty");
+            string b = System.IO.Path.Combine(root, "BBBB0002");
+            System.IO.Directory.CreateDirectory(b);
+            Check(SaveGuard.FindProfile(root, started, out why, out _) == null && why == SaveGuard.NoSaves, "two profiles, no save in either: not sure which, none");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(b, "SRDR30000"), "x");
+            System.IO.File.SetLastWriteTimeUtc(System.IO.Path.Combine(b, "SRDR30000"), started.AddMinutes(-60));
+            Check(SaveGuard.FindProfile(root, started, out why, out _) == b, "the one with a save");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(a, "SRDR30001"), "y");
+            Check(SaveGuard.FindProfile(root, started, out why, out _) == a, "the one written since the game started");
+            System.IO.File.SetLastWriteTimeUtc(System.IO.Path.Combine(b, "SRDR30000"), System.DateTime.UtcNow);
+            Check(SaveGuard.FindProfile(root, started, out why, out _) == null && why == SaveGuard.ManyProfiles, "both written since the start: not sure, none");
+        }
+        finally { try { System.IO.Directory.Delete(root, true); } catch (System.Exception) { } }
     }
 }

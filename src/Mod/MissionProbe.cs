@@ -188,6 +188,7 @@ namespace RDR2Coop.Mod
         {
             int count = Math.Min(GInt(PromptTable), 64);
             var parts = new List<string>();
+            var key = new System.Text.StringBuilder();
             for (int n = 0; n < count; n++)
             {
                 int b = PromptTable + 1 + PromptSize * n;
@@ -196,10 +197,14 @@ namespace RDR2Coop.Mod
                 var at = GVec(b + 6);
                 parts.Add($"#{n} prompt {prompt} active {HUD._UI_PROMPT_IS_ACTIVE(prompt)} control {(uint)GInt(b + 4):X8} " +
                           $"at {at} r {GFloat(b + 9):0.0} ped {GInt(b + 11)}");
+                key.Append(n).Append(':').Append(prompt).Append(':').Append(GInt(b + 4)).Append(' ');
             }
-            string line = string.Join("; ", parts);
-            if (line == _lastPrompts) return;
-            _lastPrompts = line;
+            // Logged when the set of prompts changes, not each time one turns active or inactive: that flickered a line
+            // every second or two through whole missions (a sixth of the 3 Dec logs, pushing the session's start out
+            // of the 1 MB that goes up).
+            string line = string.Join("; ", parts), k = key.ToString();
+            if (k == _lastPrompts) return;
+            _lastPrompts = k;
             CoopScript.Log($"mission prompts ({parts.Count} of {count} slots): {line}");
         }
 

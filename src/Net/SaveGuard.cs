@@ -28,6 +28,30 @@ namespace RDR2Coop.Net
                 default: return "Co-op: your copy keeps its saves outside Documents\\Rockstar Games, so the host's story stays off to keep them safe. You still play together.";
             }
         }
+        /// <summary>The profile the running game writes to, in Documents\Rockstar Games\Red Dead Redemption 2\Profiles:
+        /// the newest save written since the game started, else the newest at all. A player who hasn't saved yet has
+        /// nothing to lose: their one profile folder is guarded empty (every save the host's world writes there is moved
+        /// aside), where it used to keep the host's story out (4 Steam/Epic players on 2-3 Dec, all new to the game).
+        /// null and why (missing, log) when it can't be told.</summary>
+        public static string FindProfile(string profiles, DateTime startedUtc, out string missing, out string log)
+        {
+            missing = NoFolder; log = null;
+            if (!Directory.Exists(profiles)) { log = "no Rockstar Games\\Red Dead Redemption 2\\Profiles in Documents"; return null; }
+            var all = Directory.GetDirectories(profiles);
+            var dirs = all.Select(d => (d, saves: Saves(d).ToList())).Where(x => x.saves.Count > 0)
+                          .Select(x => (x.d, t: x.saves.Max(f => File.GetLastWriteTimeUtc(f)))).OrderByDescending(x => x.t).ToList();
+            if (dirs.Count == 0)
+            {
+                if (all.Length == 1) { log = "no saved game yet: the profile folder is guarded empty (any save of the host's world there is moved aside)"; return all[0]; }
+                missing = NoSaves;
+                log = $"{all.Length} profile folder(s), none with a save (SRDR3...) in it";
+                return null;
+            }
+            var since = dirs.Where(x => x.t >= startedUtc).ToList();
+            if (since.Count > 1) { missing = ManyProfiles; log = "more than one profile written since the game started: not sure which is yours"; return null; }
+            return (since.Count == 1 ? since[0] : dirs[0]).d;
+        }
+
         public readonly string Profile, Backup;   // the game's profile folder; this join's backup folder
         readonly Dictionary<string, (long size, DateTime time)> _seen = new Dictionary<string, (long, DateTime)>();
         int _moved;

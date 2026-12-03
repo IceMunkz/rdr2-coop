@@ -155,7 +155,7 @@ class RelayTest(unittest.TestCase):
         self.clock.t += 5
         self.r.handle(R.header(R.STATE, 0, R.BROADCAST) + b"s", g1)
         self.r.handle(R.header(R.STATE, 0, R.BROADCAST) + b"s", g2)
-        self.clock.t += 6        # host silent for 11 s
+        self.clock.t += 11       # host silent for 16 s
         out = self.r.expire()
         self.assertEqual(roster(out[0][0])[0], (2, R.HOST, "G1"))
 
@@ -188,15 +188,15 @@ class RelayTest(unittest.TestCase):
             self.r.handle(state, b)
             self.assertEqual(self.r.expire(), [])
         self.assertEqual(len(self.r.players), 2)
-        self.clock.t += 11
+        self.clock.t += 16
         self.r.handle(state, b)
         out = self.r.expire()
-        self.assertEqual(roster(out[0][0]), [(2, R.HOST, "B")], "11 s of silence: A dropped, B told")
+        self.assertEqual(roster(out[0][0]), [(2, R.HOST, "B")], "16 s of silence: A dropped, B told")
 
     def drop_host_by_timeout(self, b):
         state = R.header(R.STATE, 0, R.BROADCAST) + b"s" * 40
         self.clock.t += 5; self.r.handle(state, b)
-        self.clock.t += 6; self.r.expire()   # the host silent 11 s: dropped, b stands in
+        self.clock.t += 11; self.r.expire()   # the host silent 16 s: dropped, b stands in
 
     def test_prefer_host_gets_role_back_on_rejoin(self):
         a, b = ("1.1.1.1", 1), ("2.2.2.2", 2)

@@ -24,11 +24,13 @@ namespace RDR2Coop.Net
     public sealed class ServerLink : IDisposable
     {
         public const int DefaultPort = 27460;
-        // Silence before we call the link lost and end the session. The server keeps a quiet player's seat for 10 s
-        // (Relay.TimeoutS), so a blip shorter than this (Wi-Fi, a Tailscale route change) carries on where it was
-        // instead of tearing everything down; it was 5 s, which ended sessions the server would have kept.
-        public const int TimeoutMs = 8000;
+        // Silence before we call the link lost and end the session. The server keeps a quiet player's seat for 15 s
+        // (Relay.TimeoutS), so a blip shorter than this (Wi-Fi, a busy router, the host's game loading) carries on where
+        // it was instead of tearing everything down. 5 s, then 8 s; 10 s after Erekle2909's 3 Dec logs had guests dropped
+        // 25-45 s after joining, again on each rejoin, with their own game ticking fine.
+        public const int TimeoutMs = 10000;
         const int JoinGraceMs = 5000;       // a challenge this soon after joining is a late one from the join itself
+        const int StatsEveryMs = 60000;   // a link line in the log this often while in a session
         const int HelloEveryMs = 1000;      // while joining
         const int KeepaliveEveryMs = 2000;  // once in: the server answers with Welcome
         const int StallMs = 1000;           // no Poll for this long: the game isn't ticking
@@ -78,6 +80,17 @@ namespace RDR2Coop.Net
         readonly HashSet<(byte, uint)> _seenHits = new HashSet<(byte, uint)>();
         readonly Queue<(byte, uint)> _seenOrder = new Queue<(byte, uint)>();
         readonly WorldAssembler _assembler = new WorldAssembler();
+        // Link counters (receiver thread writes the rx ones, Send the tx ones; read for the log): what the link did before
+        // a drop, which the logs couldn't tell (3 Dec: 57 drops, no word on whether anything still arrived).
+        volatile int _lastRxTick = Environment.TickCount;
+        int _rxPackets, _rxBytes, _txPackets, _txBytes, _hellos, _longestQuietMs;
+        int _statsRx, _statsRxBytes, _statsTx, _statsHellos;   // at the last stats line
+        long _statsAtMs = -1;
+        volatile string _stats;
+        /// <summary>What the link looked like when it dropped for silence (counts, quiet time), for the log; else null.</summary>
+        public string DropDetail { get; private set; }
+        /// <summary>A link line once a minute while in a session (null between): packets each way, the longest quiet.</summary>
+        public string TakeStats() => Interlocked.Exchange(ref _stats, null);
 
         public ServerLink(string name, bool preferHost, string password, string serverHost, int port = DefaultPort, string rendezvous = null, Action<string> log = null)
         {
@@ -219,8 +232,25 @@ namespace RDR2Coop.Net
 
             HelloIfDue(State == LinkState.Connected ? KeepaliveEveryMs : HelloEveryMs);
 
-            if (State == LinkState.Connected && nowMs - _lastHeardMs > TimeoutMs)
+            int quiet = unchecked(Environment.TickCount - _lastRxTick);   // the receiver's clock: a slow tick isn't silence
+            if (State == LinkState.Connected && nowMs - _lastHeardMs > TimeoutMs && quiet > TimeoutMs)
+            {
+                DropDetail = $"nothing from {_server} for {quiet / 1000.0:0.0} s (handled {(nowMs - _lastHeardMs) / 1000.0:0.0} s ago); " +
+                             $"in the session {(nowMs - _connectedMs) / 1000} s: in {_rxPackets} packets ({_rxBytes / 1024} KB), out {_txPackets} ({_txBytes / 1024} KB), " +
+                             $"keepalives {_hellos}, longest quiet before {_longestQuietMs} ms, game ticking {!Stalled}, local port {LocalPort}";
                 Drop("server not answering", nowMs);
+            }
+            else if (State == LinkState.Connected)
+            {
+                if (_statsAtMs < 0) _statsAtMs = nowMs;
+                else if (nowMs - _statsAtMs >= StatsEveryMs)
+                {
+                    int rx = _rxPackets - _statsRx, rxb = _rxBytes - _statsRxBytes, tx = _txPackets - _statsTx, h = _hellos - _statsHellos;
+                    _stats = $"link: last {(nowMs - _statsAtMs) / 1000} s: in {rx} packets ({rxb / 1024} KB, {rxb / 1024.0 / ((nowMs - _statsAtMs) / 1000.0):0.0} KB/s), out {tx}, keepalives {h}, longest quiet {_longestQuietMs} ms";
+                    _statsAtMs = nowMs; _statsRx = _rxPackets; _statsRxBytes = _rxBytes; _statsTx = _txPackets; _statsHellos = _hellos;
+                    _longestQuietMs = 0;
+                }
+            }
         }
 
         void HelloIfDue(int everyMs)
@@ -230,6 +260,7 @@ namespace RDR2Coop.Net
                 if (unchecked(Environment.TickCount - _lastHelloTick) < everyMs) return;
                 _lastHelloTick = Environment.TickCount;
             }
+            Interlocked.Increment(ref _hellos);
             Send(Protocol.Hello(Name, _preferHost, Build));
         }
 
@@ -352,6 +383,9 @@ namespace RDR2Coop.Net
                         _assembler.Clear();
                         State = LinkState.Connected;
                         _connectedMs = nowMs;
+                        _statsAtMs = -1; _longestQuietMs = 0; DropDetail = null;
+                        _rxPackets = _rxBytes = _txPackets = _txBytes = _hellos = 0;
+                        _statsRx = _statsRxBytes = _statsTx = _statsHellos = 0;
                         Joined?.Invoke();
                     }
                     return;
@@ -409,6 +443,8 @@ namespace RDR2Coop.Net
 
         void Send(byte[] data)
         {
+            Interlocked.Increment(ref _txPackets);
+            Interlocked.Add(ref _txBytes, data.Length);
             var turn = _turn;
             if (turn != null) { Raw(turn.Wrap(data, data.Length, _server), _turnEp); return; }
             try { _udp.Send(data, data.Length, _server); }
@@ -448,6 +484,14 @@ namespace RDR2Coop.Net
                     var from = any;
                     var data = _udp.Receive(ref from);
                     if (Rendezvous(data, from)) continue;
+                    if (from.Equals(_server))
+                    {
+                        int t = Environment.TickCount, gap = unchecked(t - _lastRxTick);
+                        if (State == LinkState.Connected && gap > _longestQuietMs) _longestQuietMs = gap;
+                        _lastRxTick = t;
+                        Interlocked.Increment(ref _rxPackets);
+                        Interlocked.Add(ref _rxBytes, data.Length);
+                    }
                     if (!Stalled || KeepWhileStalled(data)) _inbox.Enqueue((from, data));
                 }
                 catch (SocketException) { }   // the 1 s receive timeout, or a reset we couldn't switch off
