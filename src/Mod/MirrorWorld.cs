@@ -519,7 +519,11 @@ namespace RDR2Coop.Mod
 
             // The weapon and its shots go on before the mount and seat checks, so a rider
             // or passenger shows them too (before v15 only foot soldiers were ever armed).
-            if (e.Weapon != 0 && e.Weapon != m.Weapon && WEAPON.IS_WEAPON_VALID(e.Weapon))
+            // Brawling: fists or the melee weapon only, whatever gun the owner's NPC is said to hold (a test owner that
+            // said "revolver" mid-brawl got the copy shooting at the guest with real bullets, 3 Dec).
+            bool brawl = e.Action == EntityAction.Fighting && Sync.Brawling && PED.IS_PED_HUMAN(m.Ped);
+            if (brawl) { if (m.Weapon != BrawlWeapon(e.Weapon)) FistsOnly(m, e.Weapon); }
+            else if (e.Weapon != 0 && e.Weapon != m.Weapon && WEAPON.IS_WEAPON_VALID(e.Weapon))
             {
                 WEAPON.GIVE_WEAPON_TO_PED(m.Ped, e.Weapon, 100, true, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
                 WEAPON.SET_PED_INFINITE_AMMO(m.Ped, true, e.Weapon);
@@ -1120,15 +1124,21 @@ namespace RDR2Coop.Mod
         // A brawl stays a brawl here: the copy holds only the melee weapon (or bare fists) the owner's NPC fights with,
         // and the combat task can't pick a gun (a scripted saloon fight turned into a gunfight on a guest's screen).
         static uint _unarmed;
-        static void FistsOnly(Mirror m, uint weapon)
+        static uint BrawlWeapon(uint weapon)
         {
             if (_unarmed == 0) _unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
             bool melee = weapon != 0 && weapon != _unarmed && WEAPON.IS_WEAPON_VALID(weapon)
                          && (WEAPON.IS_WEAPON_MELEE_WEAPON(weapon) || WEAPON._IS_WEAPON_KNIFE(weapon));
+            return melee ? weapon : _unarmed;
+        }
+
+        static void FistsOnly(Mirror m, uint weapon)
+        {
+            uint held = BrawlWeapon(weapon);
             WEAPON.REMOVE_ALL_PED_WEAPONS(m.Ped, true, true);
-            if (melee) WEAPON.GIVE_WEAPON_TO_PED(m.Ped, weapon, 1, true, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
-            WEAPON.SET_CURRENT_PED_WEAPON(m.Ped, melee ? weapon : _unarmed, true, 0, false, false);
-            m.Weapon = melee ? weapon : _unarmed;
+            if (held != _unarmed) WEAPON.GIVE_WEAPON_TO_PED(m.Ped, held, 1, true, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
+            WEAPON.SET_CURRENT_PED_WEAPON(m.Ped, held, true, 0, false, false);
+            m.Weapon = held;
             PED.SET_PED_COMBAT_ATTRIBUTES(m.Ped, 5, true);    // CA_CAN_FIGHT_ARMED_PEDS_WHEN_NOT_ARMED: fists against a gun too
             PED.SET_PED_COMBAT_ATTRIBUTES(m.Ped, 46, true);   // CA_ALWAYS_FIGHT: no running from a player who draws
         }
