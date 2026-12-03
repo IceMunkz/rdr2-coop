@@ -33,7 +33,7 @@ namespace RDR2Coop.Mod
         // INPUT_SELECT_QUICKSELECT_* on 1-4: held off while a vote is up, so 1-4 vote instead of switching weapons.
         static readonly uint[] NumberControls = { 0xE6F612E4, 0x1CE6D9EB, 0x4F49CC4C, 0x8F9F9E58 };
         const ulong TriggerSkip = 0x4B85B3CF9197AEDF;        // TRIGGER_ANIM_SCENE_SKIP
-        const ulong SkipAllowed = 0x4B85B3CF91972222;        // the scripts offer their skip prompt only while this says yes
+        const ulong SkipAllowed = 0x4CDFFE3189EBDBD0;        // _IS_ANIM_SCENE_SKIPPABLE: the scripts offer their skip prompt only while this says yes
         const ulong FeedControl = 0xE8A25867FBA3B05E;        // SET_CONTROL_VALUE_NEXT_FRAME
         const ulong HasHoldMode = 0xB60C9F9ED47ABB76, HoldDone = 0xE0F65F0640EF0617;
         const ulong HasMashMode = 0xCD072523791DDC1B, MashDone = 0x845CE958416DC473, StandardDone = 0xC92AC953F0A982AE;
