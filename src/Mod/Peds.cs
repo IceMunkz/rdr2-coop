@@ -13,6 +13,7 @@ namespace RDR2Coop.Mod
     {
         public const float TeleportDistance = Steering.TeleportDistance;   // further than this: snap, don't walk
         public static int RetaskEveryMs = 150;      // re-issuing a task every frame resets its animation
+        static readonly System.Collections.Generic.Dictionary<int, long> _behindSince = new System.Collections.Generic.Dictionary<int, long>();
 
         // Model streaming is asynchronous; ask and check, giving up after a
         // short wait so a bad model can't hang the game tick.
@@ -104,11 +105,25 @@ namespace RDR2Coop.Mod
             if (lastTaskMs == 0) standing = false;
 
             // Far behind: jump there where nobody sees it; in view, run to catch up
-            // (unless it's hopelessly far, or our slow motion just ended).
+            // (unless it's hopelessly far, our slow motion just ended, or it hasn't caught up in CatchUpMs: a stand-in
+            // galloping after a partner who gallops too never closes the gap, and Erekle2909's 3 Dec story sweep saw
+            // them 18-128 m behind in missions).
             float snapAt = TeleportDistance * (horse ? 2f : 1f);
-            if (Steering.ShouldSnap(gap, horse, ENTITY.IS_ENTITY_ON_SCREEN(ped), now < CatchUpUntilMs))
+            long behindMs = 0;
+            if (gap > snapAt)
+            {
+                if (!_behindSince.TryGetValue(ped, out long since))
+                {
+                    if (_behindSince.Count > 256) _behindSince.Clear();
+                    _behindSince[ped] = since = now;
+                }
+                behindMs = now - since;
+            }
+            else _behindSince.Remove(ped);
+            if (Steering.ShouldSnap(gap, horse, ENTITY.IS_ENTITY_ON_SCREEN(ped), now < CatchUpUntilMs, behindMs))
             {
                 ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, target, heading, false, false, false);
+                _behindSince.Remove(ped);
                 standing = false;
                 _orders.Remove(ped);
                 return 0;

@@ -4,6 +4,9 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- Stand-ins (and NPC copies) in view that are still more than 8 m (16 m on a horse)
+  behind after 2 s jump to their player instead of chasing forever: one galloping after
+  a partner who gallops too never closed the gap (18-128 m behind in story missions).
 - Riding into a busy town as a guest, the host's people appear over about a
   second instead of all in one frame: 4 new copies a frame, nearest first, with
   at most 12 models loading at once. With up to 192 copies (0.9.1-beta.1) a town

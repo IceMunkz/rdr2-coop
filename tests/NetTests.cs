@@ -2815,6 +2815,8 @@ static class NetTests
         Check(!Steering.ShouldSnap(7f, false, false, false), "close: walk");
         Check(Steering.ShouldSnap(9f, false, false, false), "out of sight and behind: snap");
         Check(!Steering.ShouldSnap(20f, false, true, false) && Steering.ShouldSnap(40f, false, true, false), "in sight: run unless hopeless");
+        Check(!Steering.ShouldSnap(20f, false, true, false, Steering.CatchUpMs) && Steering.ShouldSnap(20f, false, true, false, Steering.CatchUpMs + 1)
+              && !Steering.ShouldSnap(7f, false, true, false, 60000), "in sight but still behind after 2 s: snap (a gallop that never closes the gap)");
         Check(Steering.ShouldSnap(9f, false, true, true), "after our slow motion: snap even in sight");
         Check(!Steering.ShouldSnap(12f, true, false, false) && Steering.ShouldSnap(17f, true, false, false), "horses: twice the distance");
         Check(!Steering.HorseRetask(100, 150, 30f, 0f), "never sooner than the retask period");

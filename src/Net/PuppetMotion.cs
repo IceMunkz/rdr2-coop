@@ -47,10 +47,11 @@ namespace RDR2Coop.Net
 
         // Whether to put it where they are at once: far behind out of sight, hopelessly far in sight, or
         // straight after our own slow motion (catchingUp), when the gap is the clock's, not their running.
-        public static bool ShouldSnap(float gap, bool horse, bool onScreen, bool catchingUp)
+        public const int CatchUpMs = 2000;   // in view and still further than that behind after this long: snap (Erekle2909)
+        public static bool ShouldSnap(float gap, bool horse, bool onScreen, bool catchingUp, long behindMs = 0)
         {
             float at = TeleportDistance * (horse ? 2f : 1f);
-            return gap > at && (gap > at * 4f || !onScreen || catchingUp);
+            return gap > at && (gap > at * 4f || !onScreen || catchingUp || behindMs > CatchUpMs);
         }
 
         // A stand-in that stood still is told to stand once and then left be (its idle animations play).
