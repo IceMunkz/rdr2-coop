@@ -53,6 +53,7 @@ namespace RDR2Coop.Mod
         public static bool Dialogue = true;      // guests hear the host's story conversations from their copies (src/Net/Dialogue.cs)
         public static bool Trading = true;       // trade money, weapons, ammo and satchel items with a partner (src/Mod/Trading.cs)
         public static bool SharedRewards = true; // what the host's story gives the host, each guest gets too (src/Mod/SharedRewards.cs)
+        public static bool GuestObjectives = true; // the host's mission objectives on guests' maps, with a GPS route (src/Mod/MissionObjectives.cs)
 
         public static void Load(Ini ini)
         {
@@ -68,6 +69,11 @@ namespace RDR2Coop.Mod
             Brawling = On(ini, "Brawling"); Lasso = On(ini, "Lasso"); Talk = On(ini, "Talk"); Campfires = On(ini, "Campfires"); TalkGestures = On(ini, "TalkGestures"); Dialogue = On(ini, "Dialogue");
             GroupPause.On = On(ini, "GroupPause"); GroupPause.LimitMinutes = Math.Max(1, Math.Min(60, ini.Get("Gameplay", "GroupPauseMinutes", 5)));
             Trading = On(ini, "Trading"); SharedRewards = On(ini, "SharedRewards");
+            GuestObjectives = On(ini, "GuestObjectives");
+            // MissionCard: Yes (the game's own card), Box (our message box), No.
+            var card = ini.Get("Gameplay", "MissionCard", "Yes").Trim();
+            MissionCards.Show = card.StartsWith("n", StringComparison.OrdinalIgnoreCase) ? MissionCards.Style.Off
+                              : card.StartsWith("b", StringComparison.OrdinalIgnoreCase) ? MissionCards.Style.Box : MissionCards.Style.Game;
             TeamVotes.SkipOn = On(ini, "SkipVote"); TeamVotes.ChoiceOn = On(ini, "ChoiceVote");
             Puppet.CarrySteer = ini.Get("Testing", "RideDoubleSteer", "rider").Trim().ToLowerInvariant();   // a stand-in's horse with our player behind: rider | horse | none
             Puppet.CarryGroup = ini.Get("Testing", "RideDoubleGroup", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);

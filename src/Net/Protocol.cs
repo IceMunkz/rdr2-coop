@@ -152,7 +152,11 @@ namespace RDR2Coop.Net
         // A guest went off on their own or is with the host again (src/Net/Together.cs).
         Together = 47,
         // The mission party votes on skipping a story cutscene and on the mission's choices (src/Net/TeamVote.cs).
-        TeamVote = 48 }
+        TeamVote = 48,
+        // The host's mission objective markers on guests' maps (src/Net/Objective.cs, src/Mod/MissionObjectives.cs).
+        Objective = 49,
+        // The host's mission title and objective line for guests (src/Net/MissionCard.cs, src/Mod/MissionCards.cs).
+        MissionCard = 50 }
 
     public struct NoticeMsg
     {

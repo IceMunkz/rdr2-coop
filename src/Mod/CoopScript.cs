@@ -102,6 +102,8 @@ namespace RDR2Coop.Mod
         MissionRecorder _missionRec;   // beta logs on: the memory of game scripts that start while we play, for mapping them (Net/MissionTape.cs)
         readonly MissionBlock _missionBlock = new MissionBlock();
         readonly MissionAssist _assist = new MissionAssist();
+        readonly MissionObjectives _objectives = new MissionObjectives();   // the host's mission objectives on guests' maps
+        readonly MissionCards _missionCards = new MissionCards();          // the host's mission title and objective line for guests
         readonly MissionCompanion _companions = new MissionCompanion();   // guests play the mission's companions on the host's screen
         readonly Chat _chat = new Chat();
         readonly EnrageLink _enrage = new EnrageLink();   // run from the tick: waiting inside a key handler isn't safe
@@ -422,6 +424,8 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.GroupPause) { _groupPause.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Transition) { _party.OnTransition(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Dialogue) { _dialogues.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
+                if (n.Kind == NoticeKind.Objective) { _objectives.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
+                if (n.Kind == NoticeKind.MissionCard) { _missionCards.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Together) { _party.OnTogether(from, n.Text, _link); return; }
                 if (n.Kind == NoticeKind.TeamVote) { _votes.OnNotice(from, n.Text, _link, _cutscenes, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Ping) { _pings.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
@@ -523,6 +527,8 @@ namespace RDR2Coop.Mod
             foreach (var r in _remotes.Values) { r.Puppet?.Delete(); Blips.Remove(ref r.FarBlip); }
             _remotes.Clear();
             _assist.Clear();
+            _objectives.Reset();
+            _missionCards.Clear();
             _ride.Clear();
             _enrage.Clear();
             _waypoints.Clear();
@@ -1090,6 +1096,10 @@ namespace RDR2Coop.Mod
             else if (owner != myId && !TableGames.Busy) _enrage.DrawNames(owner, _mirror.HandleOf);
             if (Visuals.Names && !TableGames.Busy && !Cutscenes.Playing) NameTags.Draw(puppets, _link.NameOf, me.Position,   // off the card game's view and cutscenes
                 id => _remotes.TryGetValue(id, out var nr) && nr.HasLast && (nr.Last.Flags & StateFlags.Downed) != 0 ? $"down - hold {_revive.Key} next to them" : null);
+            Trace("tick: mission objectives and card");   // before the waypoints: the GPS route goes to the nearest objective
+            string hostMission = _link.IAmHost ? _missionProbe.Running ?? MissionProbe.RunningRcm(now) : null;
+            if (_link.IAmHost) { _objectives.HostTick(_link, hostMission, now); _missionCards.HostTick(_link, hostMission, now); }
+            else { _objectives.GuestTick(_party.WithHost, _link.NameOf(_link.HostId), now); _missionCards.GuestTick(_party.WithHost, hostState, _link.NameOf(_link.HostId), now); }
             Trace("tick: waypoints");
             _waypoints.Tick(_link, now);
             Trace("tick: mission assist");
@@ -1463,6 +1473,8 @@ namespace RDR2Coop.Mod
             Melee.Clear();         // nor with their melee defence lowered
             SlowMo.Clear();        // nor slowed by a partner's slow motion
             _assist?.Clear();
+            _objectives?.Reset();
+            _missionCards?.Clear();
             _missionBlock.Restore();   // a guest's own missions back before the mod goes
             _groupPause.Clear();       // never left held still
             _doors.Clear();    // doors back as our own game had them

@@ -3,6 +3,32 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## Unreleased (next community build) - protocol 14
+- Mission objectives for guests (from Erekle2909's fork; not yet tested in
+  game): inside the host's story mission, where it sends you (a place, a
+  person, an area) now shows on the map of a guest with the host as yellow
+  "<host>'s objective" markers, with a GPS route to the nearest while the
+  guest has no waypoint of their own. The host's game reads the places from
+  the mission's own markers, found from a table of where each mission keeps
+  them (taken from the decompiled story scripts, tools/make-objective-table.py:
+  72 of the 79 story missions, not yet winter2, mudtown2, guama1, finale3,
+  laramie1, beechers2_2 or the dream, plus 21 story stranger missions). A goal
+  on the move keeps its marker and route, and people's and wagons' markers are
+  left out. Before, objective waypoints stayed on the host's map only.
+  [Gameplay] GuestObjectives=No turns it off. New notice kind 49 (older builds
+  ignore it).
+- Mission card for guests (the idea of a guest showing the host's card from
+  zzyrrup's fork; not yet tested in game): when the host's story mission
+  starts, a guest with the host sees its name, and at each new objective the
+  objective line the host sees ("Ride to the saloon in Valentine"), shown the
+  way the game shows its own mission name and objective (after any cutscene or
+  fade). The host's game reads the name's text label from the story mission
+  table and the line from the game's objective log, so a guest's game shows
+  the name in its own language. [Gameplay] MissionCard=No turns it off;
+  MissionCard=Box puts the name and objective in the co-op message box instead
+  (also used when the game won't post its card). New notice kind 50 (older
+  builds ignore it).
+
 ## 0.9.0-beta.8.8-community.4 (community build, 3 Dec 2026) - protocol 14
 The co-op overhaul. Everything below is new and NOT yet tested in game: please
 send both players' logs (scripts\RDR2Coop.log) with any problem.
