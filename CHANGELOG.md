@@ -4,6 +4,13 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- NPC copies that drop dead on a partner's screen while alive for the owner (#50):
+  a copy is never held below 5% health (an NPC under 1% for the owner came over
+  as 0%, and its copy sat on 1 health, so anything killed it), copies don't drown,
+  and a copy that dies on its own 3 times in 30 s is spawned again at the owner's
+  spot instead of getting up where it fell. The log line for such a death now says
+  the cause, its health, distance from the owner's spot, height above ground and
+  whether it was swimming, burning, falling or ragdolling.
 - Crash fix: every game crash in players' beta.19 logs was the game running out of item
   sets (the lists of entities the mod asks for near the players) in the middle of a
   session. The mod now makes its few item sets once and reuses them.
