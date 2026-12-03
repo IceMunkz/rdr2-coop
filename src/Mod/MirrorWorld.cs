@@ -766,10 +766,13 @@ namespace RDR2Coop.Mod
             TASK.TASK_START_SCENARIO_IN_PLACE_HASH(ped, scenario, -1, true, 0, heading, false);
         }
 
-        // The ground under a point (searching from a little above it), else the point.
+        // The ground under a point (searching from just above it), else the point. From 1 m up, not 5: a copy standing
+        // by a table, a wagon or a shelf landed on top of it (3 Dec).
         static unsafe Vector3 OnGround(Vector3 p)
         {
             float z = 0f;
+            if (MISC.GET_GROUND_Z_FOR_3D_COORD(p.X, p.Y, p.Z + 1f, &z, false)) return new Vector3(p.X, p.Y, z);
+            // Our ground a little higher than the owner's here (5 m, as before): still on it, not under it.
             return MISC.GET_GROUND_Z_FOR_3D_COORD(p.X, p.Y, p.Z + 5f, &z, false) ? new Vector3(p.X, p.Y, z) : p;
         }
 

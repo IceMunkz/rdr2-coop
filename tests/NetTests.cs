@@ -70,6 +70,7 @@ static class NetTests
         Run("waypoints: text round trip, clear, bad numbers ignored; the host's followed only without your own", WaypointNotices);
         Run("explosion notices: round trip, foreign kinds and bad numbers refused, bursts capped", ExplosionNotices);
         Run("wagons: only real wrecks explode on partners' screens, not undriveable whole ones", VehicleWreckRules);
+        Run("landing: clear floor at the host's level, behind them first, guests on their own sides", LandingRules);
         Run("campfire notices: set and clear round trip, bad input refused", CampfireNotices);
         Run("chat: text cleaned and wrapped, lines shown 10 s, floods capped", ChatRules);
         Run("entity look round trip", EntityLookRoundTrip);
@@ -3743,6 +3744,31 @@ static class NetTests
         Check(VehicleWreck.IsWrecked(false, 0, true), "no health left is wrecked (an oil wagon blown up by gunfire)");
         Check(VehicleWreck.IsWrecked(false, 5, false), "undriveable with almost no health is wrecked");
         Check(!VehicleWreck.IsWrecked(false, 5, true), "low health but still driveable rolls on");
+    }
+
+    static void LandingRules()
+    {
+        Check(Landing.Standable(100f, 100f), "the host's own floor");
+        Check(Landing.Standable(100f, 100.3f), "a step up");
+        Check(Landing.Standable(100f, 99f), "down a slope");
+        Check(!Landing.Standable(100f, 100.45f), "a chair seat");
+        Check(!Landing.Standable(100f, 100.8f), "a table top");
+        Check(!Landing.Standable(100f, 101f), "a wagon bed");
+        Check(!Landing.Standable(100f, 101.5f), "a horse's back");
+        Check(!Landing.Standable(100f, 97f), "off a balcony");
+        Check(!Landing.Standable(100f, null), "nothing there (collision not loaded)");
+        var host = new Vec3(10f, 20f, 100f);
+        var behind = Landing.At(host, 0f, (0f, -2.5f));
+        Check(Math.Abs(behind.X - 10f) < 0.01f && Math.Abs(behind.Y - 17.5f) < 0.01f, "heading 0 faces north: behind is south");
+        var west = Landing.At(host, 90f, (0f, -2.5f));
+        Check(Math.Abs(west.X - 12.5f) < 0.01f && Math.Abs(west.Y - 20f) < 0.01f, "heading 90 faces west: behind is east");
+        var right = Landing.At(host, 0f, (2f, 0f));
+        Check(Math.Abs(right.X - 12f) < 0.01f, "right of a host facing north is east");
+        var first = new System.Collections.Generic.List<(float, float)>();
+        foreach (byte slot in new byte[] { 1, 2, 3 }) foreach (var o in Landing.Offsets(slot)) { first.Add(o); break; }
+        Check(first[0] != first[1] && first[1] != first[2] && first[0] != first[2], "each guest slot starts on its own spot");
+        int n = 0; foreach (var o in Landing.Offsets(0)) { n++; Check(Math.Sqrt(o.right * o.right + o.ahead * o.ahead) >= 2f, "never on top of the host"); }
+        Check(n >= 8, "enough spots to try in a cramped room");
     }
 
     static void ExplosionNotices()

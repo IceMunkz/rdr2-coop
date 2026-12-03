@@ -262,6 +262,8 @@ namespace RDR2Coop.Mod
 
         static void Centred(string text, float y, float scale, Color c) => Ui.Text(text, 0.5f - text.Length * 0.00875f * scale, y, scale, c);
 
-        static Vector3 Beside(Vector3 p) => p + new Vector3(2f, 2f, 0f);
+        // Clear floor beside them (Mod/Landing.cs), else a couple of metres off as before.
+        static Vector3 Beside(Vector3 p) =>
+            LandingSpot.Near(p, 0f, 0, PLAYER.PLAYER_PED_ID()) is Vector3 at ? at + new Vector3(0f, 0f, 0.5f) : p + new Vector3(2f, 2f, 0f);
     }
 }

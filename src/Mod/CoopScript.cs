@@ -1704,8 +1704,9 @@ namespace RDR2Coop.Mod
                 var target = _remotes.Values.Where(r => r.Puppet != null && r.Puppet.Exists)
                     .OrderBy(r => r.Puppet.Position.DistanceTo(me.Position)).FirstOrDefault();
                 if (target == null) { Say("Co-op: nobody close enough to teleport to"); return; }
-                var to = target.Puppet.Position + new Vector3(1.5f, 1.5f, 0f);
-                ENTITY.SET_ENTITY_COORDS(RideDouble.Mover(me), to, false, false, false, false);
+                int mover = RideDouble.Mover(me);
+                if (!LandingSpot.Land(mover, target.Puppet.Position, ENTITY.GET_ENTITY_HEADING(target.Puppet.Handle), 0, "teleport key"))
+                    ENTITY.SET_ENTITY_COORDS(mover, target.Puppet.Position + new Vector3(1.5f, 1.5f, 0f), false, false, false, false);
             }
         }
 

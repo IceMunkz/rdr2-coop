@@ -184,6 +184,7 @@ namespace RDR2Coop.Mod
             STREAMING.REQUEST_COLLISION_AT_COORD(at);
             ENTITY.SET_ENTITY_COORDS(mover, at, false, false, false, false);
             for (int i = 0; i < 60 && !ENTITY.HAS_COLLISION_LOADED_AROUND_ENTITY(mover); i++) Script.Yield();
+            if (LandingSpot.Land(mover, near, 0f, 0, "mission marker")) at = Peds.Position(mover);   // clear floor beside them, not on a wagon or table
             HorseAlong.Follow("joined at a mission marker");
             CAM.DO_SCREEN_FADE_IN(600);
             _moving = false;

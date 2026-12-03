@@ -566,7 +566,8 @@ namespace RDR2Coop.Mod
             int mover = RideDouble.Mover(me);
             ENTITY.SET_ENTITY_COORDS(mover, at, false, false, false, false);
             for (int i = 0; i < 60 && !ENTITY.HAS_COLLISION_LOADED_AROUND_ENTITY(mover); i++) Script.Yield();
-            SnapToGround(mover, at);
+            // Clear floor round the host at their level (Mod/Landing.cs, Erekle2909): not on a table, wagon, horse, roof or the host.
+            if (!LandingSpot.Land(mover, CoopScript.ToGame(host.Position), host.Heading, myId, "party")) SnapToGround(mover, at);
             CoopScript.Log($"party: moved next to the host at {at}");
             HorseAlong.Follow("put next to the host");
         }
@@ -591,7 +592,8 @@ namespace RDR2Coop.Mod
         {
             if (!Peds.Exists(mover)) return;
             float gz = 0f;
-            if (MISC.GET_GROUND_Z_FOR_3D_COORD(target.X, target.Y, target.Z + 20f, &gz, false)
+            // From just above the host's height, not 20 m up: that found the highest surface (a roof, a tree, a shelf). Erekle2909.
+            if (MISC.GET_GROUND_Z_FOR_3D_COORD(target.X, target.Y, target.Z + 1f, &gz, false)
                 && StoryMoves.NeedsGroundSnap(Peds.Position(mover).Z, gz))
                 ENTITY.SET_ENTITY_COORDS(mover, new Vector3(target.X, target.Y, gz + 0.5f), false, false, false, false);
         }
