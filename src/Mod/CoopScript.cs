@@ -33,6 +33,7 @@ namespace RDR2Coop.Mod
             public bool HasLast;
             public long HeardMs;           // their last position's arrival: silent too long = away (paused)
             public long LastDriveMs;
+            public long SeatLogMs;         // last "not in their seat" log line
             public Appearance Look;
             public long LookAppliedMs = long.MinValue / 2;   // "long ago": now - long.MinValue overflows to a negative and the clothes never went on
             public bool HasLook;
@@ -1143,6 +1144,13 @@ namespace RDR2Coop.Mod
                 if (Visuals.Wear) Wear.Show(kv.Key, r.Puppet.Handle, r.AppliedLook, r.Last, now);   // wet, muddy or bloody clothes
                 Trace($"puppet {kv.Key}: follow");
                 int vehicle = VehicleFor(r.Last, kv.Key, owner, myId);
+                // In a vehicle in their game but not in ours: why, every 5 s (a guest couldn't get on the host's wagon, 3 Dec).
+                if (st.VehicleId != 0 && (vehicle == 0 || Peds.VehicleOf(r.Puppet.Handle) != vehicle) && now - r.SeatLogMs > 5000 && st.RidingWith == 0)
+                {
+                    r.SeatLogMs = now;
+                    Log($"{_link.NameOf(kv.Key)} sits in vehicle {st.VehicleId} (of {VehicleWorld(st, kv.Key)}'s world) seat {st.Seat}: here {vehicle}"
+                        + (vehicle != 0 ? $", seat {st.Seat} holds {(st.Seat >= -1 && st.Seat < VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(vehicle) ? VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, st.Seat) : -2)} (their stand-in {r.Puppet.Handle}, us {me.Handle}), {Peds.Position(vehicle).DistanceTo(ToGame(st.Position)):0.0} m from them" : ""));
+                }
                 // Sitting behind someone (ride double): seated, not steered; its aim (MountedAim) and shots still show.
                 if (_ride.Carry(kv.Key, r.Puppet, st, myId, _remotes.TryGetValue(st.RidingWith, out var rider) ? rider.Puppet : null, now))
                 {
