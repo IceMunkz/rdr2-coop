@@ -71,6 +71,7 @@ namespace RDR2Coop.Mod
             else hide.RemoveWhere(KeepShown);
             int newly = 0, back = 0;
             var names = new List<string>();
+            hide.RemoveWhere(Cutscenes.IsSceneEntity);   // acting in the host's cutscene here: never hidden (Cutscenes.ShowHiddenActors)
             foreach (int h in hide)
             {
                 if (_hidden.Add(h) && Peds.Exists(h))
