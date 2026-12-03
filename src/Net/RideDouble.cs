@@ -39,6 +39,16 @@ namespace RDR2Coop.Net
 
         // Rider's game: put a passenger's stand-in (back) in the seat behind us?
         public static bool CanSeatBehind(float distance) => distance <= SeatRange;
+
+        // The passenger seat to put us in on a partner's wagon: the first free one (seats 0..), or -1. occupied(seat)
+        // says whether someone sits there. Never the driver's seat (-1): the game's own key there pulled the driver
+        // out (Erekle2909's fork).
+        public static int FreePassengerSeat(int seats, System.Func<int, bool> occupied)
+        {
+            for (int seat = 0; seat < seats; seat++)
+                if (!occupied(seat)) return seat;
+            return -1;
+        }
     }
 
     // Getting on behind a rider and off again as the game plays it ([Gameplay] RideAnimations, community build; the

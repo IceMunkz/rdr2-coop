@@ -4,6 +4,9 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- Riding along (from Erekle2909's fork): F by a wagon or coach a partner drives seats you in a free
+  passenger seat, instead of the game pulling their driver off the reins. Getting off a partner's
+  horse more than 12 m from where their game has them lands you beside them.
 - Guests' gunfights (from Erekle2909's fork): a marker at the crosshair for every hit on the host's people (white)
   and every kill (red, with a sound) (`[Visuals] HitFeedback`). A shot that surely kills
   by what the host's game last said of the man's health drops him at once, instead of a

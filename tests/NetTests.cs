@@ -3000,6 +3000,10 @@ static class NetTests
         Check(Riding.HoldSeat(0) && Riding.HoldSeat(Riding.GlitchMs - 1) && !Riding.HoldSeat(Riding.GlitchMs) && !Riding.HoldSeat(-1),
               "the rider's stand-in stays in the saddle through a short 'on foot' only");
         Check(Riding.CanSeatBehind(20f) && !Riding.CanSeatBehind(30f), "a passenger's stand-in goes back behind the rider within 25 m");
+
+        // A partner's wagon: the first free passenger seat, never the driver's.
+        Check(Riding.FreePassengerSeat(3, s => s == 0) == 1, "first free passenger seat");
+        Check(Riding.FreePassengerSeat(2, s => true) == -1 && Riding.FreePassengerSeat(0, s => false) == -1, "full, or no passenger seats: none");
     }
 
     static RideTrail Trail(params (float x, float y)[] points)

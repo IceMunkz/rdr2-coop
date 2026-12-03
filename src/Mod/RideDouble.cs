@@ -24,7 +24,7 @@ namespace RDR2Coop.Mod
 {
     sealed class RideDouble
     {
-        const int Seat = 0;                      // behind the rider
+        public const int Seat = 0;               // behind the rider
         const float Reach = 3f;
         const uint MountKey = 0xCEFD9220;        // INPUT_ENTER: mount (F)
         const uint DismountKey = 0xCBDB82A8;     // INPUT_HORSE_EXIT
@@ -36,6 +36,8 @@ namespace RDR2Coop.Mod
         string _withName = "";
         byte _near;                              // a partner whose horse we could get on now (looked for every 200 ms)
         int _nearHorse;
+        int _nearWagon;                          // else a wagon a partner sits in, with someone driving and a passenger seat free
+        const float WagonReach = 4.5f;           // from the wagon's middle: a coach or wagon is 5-7 m long
         bool _takeMountKey, _keyPressed, _keyHeld, _guarded;
         long _lastLook, _offAt, _lastBackLog = -10000, _lastPutBackLog = -10000, _dismountAt = -1;
         readonly RideSeat _seat = new RideSeat();
@@ -59,9 +61,19 @@ namespace RDR2Coop.Mod
             if (now - _lastLook >= 200 || _keyPressed) { _lastLook = now; Look(me, down, puppets, stateOf); }
             bool go = _keyPressed;
             _keyPressed = false;
+            if (_near == 0 && _nearWagon != 0)
+            {
+                if (_takeMountKey)
+                {
+                    PAD.DISABLE_CONTROL_ACTION(0, MountKey, false);   // F by their wagon sits us in a free seat, never pulls the driver off
+                    go |= PAD.IS_DISABLED_CONTROL_JUST_PRESSED(0, MountKey);
+                }
+                if (go) Board(me, _nearWagon, link, puppets);
+                return;
+            }
             if (_near == 0)
             {
-                if (go) Notify.Say("Co-op: stand next to a partner on their horse to ride with them");
+                if (go) Notify.Say("Co-op: stand next to a partner on their horse or wagon to ride with them");
                 return;
             }
             if (_takeMountKey)
@@ -118,7 +130,7 @@ namespace RDR2Coop.Mod
         // with empty arms (carrying something, F stows it on their horse as usual).
         void Look(int me, bool down, IDictionary<byte, Puppet> puppets, Func<byte, PlayerState> stateOf)
         {
-            _near = 0;
+            _near = 0; _nearWagon = 0;
             if (down || MissionProbe.InMissionScene || PED.IS_PED_ON_MOUNT(me) || PED.IS_PED_IN_ANY_VEHICLE(me, false)
                 || ENTITY.IS_ENTITY_DEAD(me) || PED.IS_PED_CARRYING_SOMETHING(me)) return;
             var at = Peds.Position(me);
@@ -131,10 +143,41 @@ namespace RDR2Coop.Mod
                 if (d > best) continue;
                 best = d; _near = kv.Key; _nearHorse = horse;
             }
-            if (_near == 0) return;
+            if (_near == 0)
+            {
+                // A wagon (or coach, or boat) a partner sits in. Our F there went for the nearest door, which was often the
+                // driver's: the game tried to pull their stand-in off the reins and the guest never got a seat (a tester, 3 Dec).
+                best = WagonReach;
+                foreach (var kv in puppets)
+                {
+                    int veh = Peds.VehicleOf(kv.Value.Handle);
+                    if (veh == 0 || TrainDrive.IsTrain(veh) || VEHICLE.GET_PED_IN_VEHICLE_SEAT(veh, -1) == 0) continue;   // nobody driving: the game's F takes the reins
+                    if (Riding.FreePassengerSeat(VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(veh), s => VEHICLE.GET_PED_IN_VEHICLE_SEAT(veh, s) != 0) < 0) continue;
+                    float d = Peds.Position(veh).DistanceTo(at);
+                    if (d > best) continue;
+                    best = d; _nearWagon = veh;
+                }
+                if (_nearWagon == 0) return;
+            }
             // Our own horse nearer still: F mounts it as usual (RideDouble's key still works).
             int mine = PLAYER._GET_SADDLE_HORSE_FOR_PLAYER(PLAYER.PLAYER_ID());
             _takeMountKey = !(Peds.Exists(mine) && Peds.Position(mine).DistanceTo(at) < best);
+        }
+
+        // Into the first free passenger seat of a partner's wagon, at once (a moving wagon has no door to climb in by).
+        // Our state then names the seat as for any vehicle, and their game seats our stand-in in their real wagon.
+        void Board(int me, int veh, ServerLink link, IDictionary<byte, Puppet> puppets)
+        {
+            _nearWagon = 0;
+            if (!Peds.Exists(veh)) return;
+            int seat = Riding.FreePassengerSeat(VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(veh), s => VEHICLE.GET_PED_IN_VEHICLE_SEAT(veh, s) != 0);
+            if (seat < 0) return;
+            TASK.CLEAR_PED_TASKS_IMMEDIATELY(me, false, true);
+            PED.SET_PED_INTO_VEHICLE(me, veh, seat);
+            var with = puppets.FirstOrDefault(kv => Peds.VehicleOf(kv.Value.Handle) == veh).Key;
+            string name = Clean(link.NameOf(with));
+            Notify.Say($"Co-op: riding along with {name}");
+            CoopScript.Log($"ride along: into seat {seat} of {name}'s wagon {veh:X} (model {ENTITY.GET_ENTITY_MODEL(veh):X8}, driver {VEHICLE.GET_PED_IN_VEHICLE_SEAT(veh, -1)}), in it now {PED.IS_PED_IN_VEHICLE(me, veh, false)}");
         }
 
         // Behind someone. RideDouble's key gets us off at once; the game's dismount key after a moment, if the
@@ -217,6 +260,7 @@ namespace RDR2Coop.Mod
                     PED.SET_PED_TO_RAGDOLL(me, 1500, 3000, 0, false, false, null);
                     return;
                 default:
+                    if (_seat.EverOn && !on) LandBeside(me, rs, p != null);   // off far from where they are: beside them (Erekle2909)
                     End(me, !there ? "their horse is gone here" : _leaving ? "we got off" : !_seat.EverOn ? "never got on"
                           : $"came off and couldn't go back on ({gap:0.0} m from it, seat free {PED._IS_MOUNT_SEAT_FREE(horse, Seat)})");
                     return;
@@ -250,6 +294,23 @@ namespace RDR2Coop.Mod
         }
 
         static bool JustPressed(uint control) => PAD.IS_CONTROL_JUST_PRESSED(0, control) || PAD.IS_DISABLED_CONTROL_JUST_PRESSED(0, control);
+
+        // Off their horse: where their horse here was is where we land, and theirs may be elsewhere if ours fell behind
+        // (a tester landed somewhere along the way and vanished from their partner's screen, 3 Dec). Far from where their
+        // game has them, we land beside them there instead.
+        static void LandBeside(int me, PlayerState rider, bool here)
+        {
+            if (!here || !rider.Mounted || PED.IS_PED_ON_MOUNT(me) || PED.IS_PED_IN_ANY_VEHICLE(me, false)) return;
+            var at = CoopScript.ToGame(rider.MountPosition);
+            float gap = Peds.Position(me).DistanceTo(at);
+            if (gap <= LandFar) return;
+            double h = rider.MountHeading * Math.PI / 180.0;
+            var side = new RDR2.Math.Vector3(at.X + (float)Math.Cos(h) * 1.5f, at.Y + (float)Math.Sin(h) * 1.5f, at.Z);   // their right
+            side = MirrorWorld.OnGround(side);
+            ENTITY.SET_ENTITY_COORDS(me, side, false, false, false, false);
+            CoopScript.Log($"ride double: got off {gap:0.0} m from where they are: put beside them");
+        }
+        const float LandFar = 12f;
 
         // A partner's game says they sit behind st.RidingWith: put their stand-in in the seat behind that rider
         // here (on our own horse when it's us), or take it down once they've got off. True while it sits

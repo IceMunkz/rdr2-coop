@@ -833,7 +833,7 @@ namespace RDR2Coop.Mod
 
         // The ground under a point (searching from just above it), else the point. From 1 m up, not 5: a copy standing
         // by a table, a wagon or a shelf landed on top of it (3 Dec).
-        static unsafe Vector3 OnGround(Vector3 p)
+        internal static unsafe Vector3 OnGround(Vector3 p)
         {
             float z = 0f;
             if (MISC.GET_GROUND_Z_FOR_3D_COORD(p.X, p.Y, p.Z + 1f, &z, false)) return new Vector3(p.X, p.Y, z);
