@@ -55,6 +55,8 @@ namespace RDR2Coop.Mod
         public static bool Campfires = true;     // wilderness campfires placed by a player show for partners (#19)
         public static bool TalkGestures = true;  // copies of talking NPCs move their face and hands (src/Net/TalkGestures.cs)
         public static bool Dialogue = true;      // guests hear the host's story conversations from their copies (src/Net/Dialogue.cs)
+        public static bool DialogueSubtitles = true;   // ... with the game's own subtitles for them (the mission's subtitle block loaded first)
+        public static bool SharedGore = true;    // a wound one player's shot makes shows on the same body in the partner's game (src/Net/Gore.cs)
         public static bool Trading = true;       // trade money, weapons, ammo and satchel items with a partner (src/Mod/Trading.cs)
         public static bool SharedRewards = true; // what the host's story gives the host, each guest gets too (src/Mod/SharedRewards.cs)
         public static bool GuestObjectives = true; // the host's mission objectives on guests' maps, with a GPS route (src/Mod/MissionObjectives.cs)
@@ -84,6 +86,7 @@ namespace RDR2Coop.Mod
             MissionCards.Show = card.StartsWith("n", StringComparison.OrdinalIgnoreCase) ? MissionCards.Style.Off
                               : card.StartsWith("b", StringComparison.OrdinalIgnoreCase) ? MissionCards.Style.Box : MissionCards.Style.Game;
             MountedAim = On(ini, "MountedAim"); RideAnimations = On(ini, "RideAnimations"); GuestShops = On(ini, "GuestShops");
+            DialogueSubtitles = On(ini, "DialogueSubtitles"); SharedGore = On(ini, "SharedGore");
             TeamVotes.SkipOn = On(ini, "SkipVote"); TeamVotes.ChoiceOn = On(ini, "ChoiceVote");
             Puppet.CarrySteer = ini.Get("Testing", "RideDoubleSteer", "rider").Trim().ToLowerInvariant();   // a stand-in's horse with our player behind: rider | horse | none
             Puppet.CarryGroup = ini.Get("Testing", "RideDoubleGroup", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);

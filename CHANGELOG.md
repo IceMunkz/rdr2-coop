@@ -107,6 +107,52 @@ the server's relay.py together with the mod.
   partner's copy isn't put on top of it) and you buy from your own shop with
   your own money; the same for the host in a guest's world. Not yet tested in
   game.
+- Story talk on guests' screens: subtitles and smoother lines. Not yet tested
+  in game. A guest's game now loads the host's mission's subtitles before it
+  starts the conversation, so the game draws its own subtitles for each line,
+  in its own style and in time with it (subtitles switched on in the game's
+  settings; [Gameplay] DialogueSubtitles=No turns them off). The subtitles are
+  looked for where the game keeps them: 410 of the table's conversations
+  (odriscolls3 and 5, mudtown3b, braithwaites2...) keep theirs under another
+  mission code than their name says, so a table of each mission's subtitle
+  blocks comes with it (tools/make-dialogue-roots.py, checked against the
+  game's subtitle keys). Less choppy: the conversation is loaded first and
+  started when ready (it began late and its first lines were cut while it
+  loaded); a guest one line behind the host finishes that line instead of
+  being cut each time the host moves on (skipped only after 2.5 s, or two
+  lines behind); the host's next conversation waits up to 2 s for the last
+  line of the one before; a copy made again mid-conversation hands its lines
+  to the new copy instead of stopping it all; the game's memory of lines
+  already played is cleared, so a conversation the mission repeats plays
+  whole; it waits for the host's stand-in (after a cutscene or a move) and up
+  to 1.5 s for the speakers' copies; speakers the host doesn't share (no copy
+  in the guest's game) are voiced by the host's stand-in instead of stalling
+  the conversation; and nothing plays over a cutscene. Preloading, the wait
+  for the stand-in, clearing the history, the stand-in voicing the uncopied
+  and the cutscene rule are from Erekle2909's fork (its mission dialogue).
+  Older builds ignore the new speaker lines in the Dialogue notice.
+- Other mods: Lenny's Mod Loader, Head Bleed V2 and its Gore Framework. Not
+  yet tested in game. The log now says at every start which of these it found
+  ("known mods: Lenny's Mod Loader (vfs.asi, lml\ with 3 mod folder(s)), Head
+  Bleed V2 with its Gore Framework...") next to the list of other files, and
+  warns when Head Bleed's F11 menu meets co-op's F11 Nemeses key. Uninstalling
+  still leaves their files alone; it now names them (vfs.asi as Lenny's Mod
+  Loader, HeadBleedV2.asi as Head Bleed V2, LML's ModManager files, lml\ and
+  HeadBleedFiles\ as data only its loader reads), and when other .asi mods are
+  there it says they need ScriptHookRDR2 and keeps it unless you say Y.
+- Wounds on both screens ([Gameplay] SharedGore=Yes). A shot was a real bullet
+  only in the shooter's game, so the other game's body stayed clean (and Head
+  Bleed V2 only built its gore there). Now a guest's shot paints the game's
+  own blood packs on the host's real NPC, and the host's own shots go to the
+  guests as a wound on their copy (a Hit packet with no damage, which older
+  builds drop unread), kept for a copy that's made again and put on its
+  corpse twice (the death wipes the first coat). With Head Bleed V2 installed
+  a 0-damage round with no owner goes into the same bone, so Head Bleed builds
+  its gore there too; and a copy that dies here just after such a wound stays
+  down up to 10 s for the owner's word instead of standing up again at once.
+  From zzyrrup's fork (branch cursor/gore-both-screens: the pack names, which
+  packs for a head, a body or a corpse, the round for Head Bleed, the corpse
+  coated twice), fitted to this build's hits.
 
 ## 0.9.0-beta.8.8-community.4 (community build, 3 Dec 2026) - protocol 14
 The co-op overhaul. Everything below is new and NOT yet tested in game: please

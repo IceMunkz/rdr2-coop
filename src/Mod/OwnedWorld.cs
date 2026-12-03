@@ -53,6 +53,7 @@ namespace RDR2Coop.Mod
         {
             _lastIdsNow = now;
             _link = link;
+            Gore.OwnerTick(link, this, followers.Keys, now);   // every tick: the game keeps an event one frame
             CoopScript.Trace("owned: shots");
             CountShots(now);
             CoopScript.Trace("owned: stealth");
@@ -557,6 +558,9 @@ namespace RDR2Coop.Mod
             }
             HitWeapons[ped] = hit.Weapon;   // enRage's damage event has no weapon for script damage
             PED.APPLY_DAMAGE_TO_PED(ped, damage, 0, hit.Bone, inflictor);
+            // The guest's bullet was real only in their game: the hole and the blood here too (SharedGore).
+            Gore.Paint(ped, hit.Bone, hit.Weapon, ENTITY.IS_ENTITY_DEAD(ped), true);
+            Gore.Applied(ped, _lastIdsNow);   // credited to us above: not sent back to the shooter as our own wound
         }
 
         // Hurting a story mission's ally (or an ally's horse) fails the mission for everyone, so a guest's hits on

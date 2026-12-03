@@ -165,6 +165,11 @@ IN GAME
   game shows its own. GuestObjectives=No or MissionCard=No under [Gameplay] in
   RDR2Coop.ini turns either off; MissionCard=Box shows the name and objective
   in the co-op message box instead (use it if the game's card doesn't show).
+  Story talk (not yet tried in game): a guest near the host hears the host's
+  mission conversations in their own game, with the game's own subtitles
+  when subtitles are on in the game's settings. A line may start a moment
+  after the host's. Dialogue=No or DialogueSubtitles=No in RDR2Coop.ini turns
+  the talk or its subtitles off.
 
   DOWN AND REVIVE
   With a partner in the session, low health puts you down instead of dead.
@@ -232,6 +237,20 @@ ENRAGE (optional, host only)
   The installers switch it off (ScriptHookRDRDotNet.asi.off), and the old
   ScriptHookRDR2DotNet version of co-op moves itself onto the loader the first
   time it starts, then asks you to restart the game.
+
+OTHER MODS (Lenny's Mod Loader, Head Bleed V2...)
+  Co-op runs alongside them; setup and uninstalling never move or delete
+  their files (lml\, vfs.asi, HeadBleedV2.asi, HeadBleedFiles\): the Red
+  Dead Online check only lists them. The log (scripts\RDR2Coop.log) names the
+  ones it found, so please send it with a bug report.
+  - Mods that change people's looks or models (through LML) should be the
+    same on both PCs, or partners can see missing pieces on each other's
+    people.
+  - Head Bleed V2 (and its Gore Framework): new and not yet tried in game, a
+    wound from either player's shot shows on the same body on the other
+    screen, and Head Bleed adds its gore there too (SharedGore=No in
+    RDR2Coop.ini turns it off). Install it on both PCs. Its menu key is F11,
+    like co-op's Nemeses key and enRage's menu: set one of them to another key.
 
 UNINSTALL
   Windows: run RDR2CoopSetup.exe again and type U, or by hand delete
