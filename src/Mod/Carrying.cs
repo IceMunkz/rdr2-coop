@@ -67,7 +67,7 @@ namespace RDR2Coop.Mod
             var sizes = new List<float>();
             if (PED.IS_PED_CARRYING_SOMETHING(mount))
             {
-                int set = ITEMSET.CREATE_ITEMSET(true);
+                int set = ItemSets.Get(ItemSets.Carrying);
                 try
                 {
                     PED.FIND_ALL_ATTACHED_CARRIABLE_ENTITIES(mount, set);
@@ -83,7 +83,7 @@ namespace RDR2Coop.Mod
                         sizes.Add(x.X * x.Y * x.Z);
                     }
                 }
-                finally { if (ITEMSET.IS_ITEMSET_VALID(set)) ITEMSET.DESTROY_ITEMSET(set); }
+                finally { ItemSets.Done(set); }
             }
             int best = Carry.Biggest(sizes);
             if (best >= 0) { _what = models[best]; _where = Carry.Horse; return; }

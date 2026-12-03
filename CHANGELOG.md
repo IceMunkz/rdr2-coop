@@ -4,6 +4,9 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- Crash fix: every game crash in players' beta.19 logs was the game running out of item
+  sets (the lists of entities the mod asks for near the players) in the middle of a
+  session. The mod now makes its few item sets once and reuses them.
 - Merged the official mod's 0.9.0-beta.8.9 to 0.9.1-beta.1 (from upstream
   0.9.1-beta.1, BigCheeseThe3st). Not yet tested in game. Taken: a dead body no
   longer jumps back up on a guest's screen when the host's game says "alive" for

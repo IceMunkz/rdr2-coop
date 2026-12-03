@@ -40,7 +40,7 @@ namespace RDR2Coop.Mod
         {
             float d = radius * 2f;   // volume scale is the full size, not the radius
             int volume = VOLUME.CREATE_VOLUME_SPHERE(centre, new Vector3(0f, 0f, 0f), new Vector3(d, d, d));
-            int set = ITEMSET.CREATE_ITEMSET(true);
+            int set = ItemSets.Get(ItemSets.Scan);
             try
             {
                 ENTITY._GET_ENTITIES_IN_VOLUME(volume, set, type);
@@ -49,7 +49,7 @@ namespace RDR2Coop.Mod
             }
             finally
             {
-                if (ITEMSET.IS_ITEMSET_VALID(set)) ITEMSET.DESTROY_ITEMSET(set);
+                ItemSets.Done(set);
                 VOLUME.DELETE_VOLUME(volume);
             }
         }
