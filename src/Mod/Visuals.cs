@@ -51,6 +51,7 @@ namespace RDR2Coop.Mod
         public static bool Campfires = true;     // wilderness campfires placed by a player show for partners (#19)
         public static bool TalkGestures = true;  // copies of talking NPCs move their face and hands (src/Net/TalkGestures.cs)
         public static bool Dialogue = true;      // guests hear the host's story conversations from their copies (src/Net/Dialogue.cs)
+        public static bool DialogueSubtitles = true;   // ... with the game's own subtitles for them (the mission's subtitle block loaded first)
         public static bool Trading = true;       // trade money, weapons, ammo and satchel items with a partner (src/Mod/Trading.cs)
         public static bool SharedRewards = true; // what the host's story gives the host, each guest gets too (src/Mod/SharedRewards.cs)
 
@@ -66,6 +67,7 @@ namespace RDR2Coop.Mod
             CompanionPlay = ini.Get("Gameplay", "CompanionPlay", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // off unless asked for (8.8)
             EntityMigration = ini.Get("Gameplay", "EntityMigration", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // beta: off unless asked for
             Brawling = On(ini, "Brawling"); Lasso = On(ini, "Lasso"); Talk = On(ini, "Talk"); Campfires = On(ini, "Campfires"); TalkGestures = On(ini, "TalkGestures"); Dialogue = On(ini, "Dialogue");
+            DialogueSubtitles = On(ini, "DialogueSubtitles");
             GroupPause.On = On(ini, "GroupPause"); GroupPause.LimitMinutes = Math.Max(1, Math.Min(60, ini.Get("Gameplay", "GroupPauseMinutes", 5)));
             Trading = On(ini, "Trading"); SharedRewards = On(ini, "SharedRewards");
             TeamVotes.SkipOn = On(ini, "SkipVote"); TeamVotes.ChoiceOn = On(ini, "ChoiceVote");

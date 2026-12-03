@@ -154,6 +154,11 @@ IN GAME
   host's map only (they live inside each mission's own script), so follow the
   host once a mission starts. Get to a start marker first and the host can
   press Y to join you there.
+  Story talk (not yet tried in game): a guest near the host hears the host's
+  mission conversations in their own game, with the game's own subtitles
+  when subtitles are on in the game's settings. A line may start a moment
+  after the host's. Dialogue=No or DialogueSubtitles=No in RDR2Coop.ini turns
+  the talk or its subtitles off.
 
   DOWN AND REVIVE
   With a partner in the session, low health puts you down instead of dead.

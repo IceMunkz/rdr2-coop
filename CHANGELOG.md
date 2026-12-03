@@ -3,6 +3,32 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## Unreleased (next community build) - protocol 14
+- Story talk on guests' screens: subtitles and smoother lines. Not yet tested
+  in game. A guest's game now loads the host's mission's subtitles before it
+  starts the conversation, so the game draws its own subtitles for each line,
+  in its own style and in time with it (subtitles switched on in the game's
+  settings; [Gameplay] DialogueSubtitles=No turns them off). The subtitles are
+  looked for where the game keeps them: 410 of the table's conversations
+  (odriscolls3 and 5, mudtown3b, braithwaites2...) keep theirs under another
+  mission code than their name says, so a table of each mission's subtitle
+  blocks comes with it (tools/make-dialogue-roots.py, checked against the
+  game's subtitle keys). Less choppy: the conversation is loaded first and
+  started when ready (it began late and its first lines were cut while it
+  loaded); a guest one line behind the host finishes that line instead of
+  being cut each time the host moves on (skipped only after 2.5 s, or two
+  lines behind); the host's next conversation waits up to 2 s for the last
+  line of the one before; a copy made again mid-conversation hands its lines
+  to the new copy instead of stopping it all; the game's memory of lines
+  already played is cleared, so a conversation the mission repeats plays
+  whole; it waits for the host's stand-in (after a cutscene or a move) and up
+  to 1.5 s for the speakers' copies; speakers the host doesn't share (no copy
+  in the guest's game) are voiced by the host's stand-in instead of stalling
+  the conversation; and nothing plays over a cutscene. Preloading, the wait
+  for the stand-in, clearing the history, the stand-in voicing the uncopied
+  and the cutscene rule are from Erekle2909's fork (its mission dialogue).
+  Older builds ignore the new speaker lines in the Dialogue notice.
+
 ## 0.9.0-beta.8.8-community.4 (community build, 3 Dec 2026) - protocol 14
 The co-op overhaul. Everything below is new and NOT yet tested in game: please
 send both players' logs (scripts\RDR2Coop.log) with any problem.
