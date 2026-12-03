@@ -134,13 +134,13 @@ namespace RDR2Coop.Net
         EntityKeys = 25,
         // A guest plays the story mission's companion through the host's game (0.9.0-beta.8.6, src/Mod/MissionCompanion.cs).
         Companion = 26,
-        // 27 and 28 clash with upstream 0.9.0-beta.8.9+ (BigCheeseThe3st), which uses 27 for its shared slow motion and 28
-        // for its pause: an upstream player's 27/28 would be misread here as a campfire / horse stow (and ours there).
-        // Mixing builds isn't supported; our own slow motion and pause are SlowMo = 46 and GroupPause = 41 below.
-        // Wilderness campfires placed by a player (src/Net/Campfire.cs, src/Mod/Campfires.cs).
-        Campfire = 27,
-        // A player put a pelt, carcass, or NPC onto a partner's stand-in horse (#15, src/Mod/HorseStow.cs).
-        HorseStow = 28,   // 28, not 27: Campfire took 27 (the same numbers as Erekle2909's combined build)
+        // 27 and 28: upstream 0.9.0-beta.8.9+ (BigCheeseThe3st) uses them for its shared slow motion and its pause, while
+        // Erekle2909's fork and community builds before community.5 sent campfires and horse loads on them. We send those
+        // on Campfire = 53 and HorseStow = 54 now, and still read 27/28 from older builds: the campfire and horse-load
+        // readers only take their own text ("set x y z h" / "clear", "stow seq hash kind"), so upstream's "0.50" or "1"
+        // is ignored. Upstream reads ours on 53/54 as unknown (ignored).
+        LegacyCampfire = 27,
+        LegacyHorseStow = 28,
         // Community build (40 and up, clear of upstream's numbers):
         // The host's story conversations, played by guests' copies (src/Net/Dialogue.cs).
         Dialogue = 40,
@@ -164,7 +164,11 @@ namespace RDR2Coop.Net
         // A player's own news for partners' name tags, now "honor=<value>" every 10 s (src/Net/Honor.cs).
         PlayerInfo = 51,
         // The area owner's enRage tags and traits for the copies of its named people (src/Net/NemesisTag.cs).
-        NemesisTags = 52 }
+        NemesisTags = 52,
+        // Wilderness campfires placed by a player (src/Net/Campfire.cs, src/Mod/Campfires.cs); was 27 (LegacyCampfire).
+        Campfire = 53,
+        // A player put a pelt, carcass, or NPC onto a partner's stand-in horse (#15, src/Mod/HorseStow.cs); was 28.
+        HorseStow = 54 }
 
     public struct NoticeMsg
     {

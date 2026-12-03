@@ -423,7 +423,7 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.Clock) { if (from == _link.HostId && !_link.IAmHost) _env.OnClock(n.Text, _owner == _link.HostId); return; }
                 if (n.Kind == NoticeKind.Waypoint) { _waypoints.OnNotice(from, n.Text, _link); return; }
                 if (n.Kind == NoticeKind.Explosion) { _explosions.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
-                if (n.Kind == NoticeKind.Campfire) { _campfires.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
+                if (n.Kind == NoticeKind.Campfire || n.Kind == NoticeKind.LegacyCampfire) { _campfires.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.PlayerInfo) { _honor.OnNotice(from, n.Text); return; }
                 if (n.Kind == NoticeKind.SlowMo)
                 {
@@ -433,7 +433,7 @@ namespace RDR2Coop.Mod
                     SlowMo.OnNotice(from, n.Text, near, _link.NameOf(from), _clock.ElapsedMilliseconds);
                     return;
                 }
-                if (n.Kind == NoticeKind.HorseStow)
+                if (n.Kind == NoticeKind.HorseStow || n.Kind == NoticeKind.LegacyHorseStow)   // 28 from an older build; upstream's pause "1"/"0" isn't a stow line
                 {
                     int mp = PLAYER.PLAYER_PED_ID();
                     int mm = PED.IS_PED_ON_MOUNT(mp) && RideDouble.With == 0 ? PED.GET_MOUNT(mp) : 0;

@@ -229,6 +229,7 @@ static class NetTests
         Run("team vote: the wire round trips, older and broken texts are refused, kind 48", TeamVoteWire);
         Run("team vote: choice texts from the catalog by statics, by keys alone, ambiguous, not a choice", ChoiceCatalogLookup);
         Run("mission objectives: table, picking, notice and GPS route (from Erekle2909's fork), kind 49", ObjectiveTests);
+        Run("notice numbers: campfires 53 and horse loads 54, the old 27/28 still read, upstream's slow motion and pause text ignored", NoticeNumberClash);
         Run("mission card: notice round trip, cleaning, the host's stale line, the guest's title and objective once each, kind 50", MissionCardTests);
         // The same server tests against relay.py and the server built into the mod.
         foreach (bool builtIn in new[] { false, true })
@@ -6166,5 +6167,20 @@ static class NetTests
         var bytes = Protocol.NoticePacket(new NoticeMsg { Kind = NoticeKind.MissionCard, Text = c.Write() }, Protocol.Broadcast);
         var n = Protocol.Read(bytes, bytes.Length);
         Check(n != null && (byte)n.Notice.Kind == 50 && MissionCard.Read(n.Notice.Text)?.Objective == c.Objective, "notice kind 50 round trips");
+    }
+
+    static void NoticeNumberClash()
+    {
+        Check((byte)NoticeKind.Campfire == 53 && (byte)NoticeKind.HorseStow == 54, "new numbers");
+        Check((byte)NoticeKind.LegacyCampfire == 27 && (byte)NoticeKind.LegacyHorseStow == 28, "old numbers kept for reading");
+        var kinds = Enum.GetValues(typeof(NoticeKind)).Cast<NoticeKind>().Select(k => (byte)k).ToList();
+        Check(kinds.Count == kinds.Distinct().Count(), "no two kinds share a number");
+        // Upstream 0.9.1's own texts on 27 (slow motion "<scale>") and 28 (pause "1"/"0") never read as ours.
+        foreach (var t in new[] { "0.50", "1.00", "0.10 x", "1", "0", "" })
+            Check(!CampfireMsg.Read(t, out _) && !HorseStowMsg.Read(t, out _), "upstream text ignored: '" + t + "'");
+        Check(CampfireMsg.Read(CampfireMsg.Write(new Vec3(1, 2, 3), 90f), out _) && CampfireMsg.Read(CampfireMsg.ClearText, out _), "ours still read");
+        var pkt = Protocol.NoticePacket(new NoticeMsg { Kind = NoticeKind.Campfire, Text = CampfireMsg.ClearText }, Protocol.Broadcast);
+        var back = Protocol.Read(pkt, pkt.Length);
+        Check(back != null && (byte)back.Notice.Kind == 53, "53 round trips");
     }
 }
