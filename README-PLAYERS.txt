@@ -125,16 +125,24 @@ IN GAME
   carry on with it). New and not yet tried in game: if a guest in Chapter 1
   still ends up stuck in the snow, load a save from the start of Chapter 2
   (setup adds one) and rejoin. A host in Chapter 1 is fine.
-
-  MISSIONS TOGETHER ("Friends join your missions", the mission party)
-  On by default as soon as a friend joins: when the host starts a story
-  mission, the friends come along. While the host is in a cutscene or a
-  loading screen, a friend's game plays the cutscene too or shows a dark
-  screen saying "<host> is in a cutscene"; afterwards the friend is put next
-  to the host, and also whenever the host gets far away (fast travel). A
-  friend who is far from the host (hunting, say) is asked first: "taking you
-  to <host> in 30 s. Y: go now  N: stay here". N keeps you where you are for
-  5 minutes. The host switches it off and on in the co-op menu (Players).
+  Playing together needs nothing from you: a guest is always with the host.
+  - Close to the host, when they're in a cutscene or loading, your screen
+    goes black with a line saying what the host is doing (or the cutscene
+    plays in your game too), and you're put next to them when it ends.
+  - In free roam, go where you like: wander off hunting and nothing pulls
+    you back.
+  - When the host is in a story mission and you're far away, a 10-second
+    countdown says "going to <host>'s mission" and then puts you next to
+    them. Press N to stay where you are instead.
+  - To play apart for a while: F10 twice > Go off on my own. The host's
+    missions and cutscenes then leave you alone (you stay in their story).
+    F10 twice > Rejoin <host> puts you back next to them; riding back to the
+    host does it too. You're reminded when the host starts a mission.
+  - Ever stuck on a black screen? F10 twice > Go off on my own frees you
+    (it also lifts by itself if the host's game stops answering for 2
+    minutes).
+  The host has nothing to switch. KeepTogether=No under [Gameplay] in the
+  host's RDR2Coop.ini stops guests being brought along (for power users).
   Guests see where the host's story missions start: yellow markers named
   "<host>'s mission". Objective waypoints inside a running mission stay on the
   host's map only (they live inside each mission's own script), so follow the
