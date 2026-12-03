@@ -9,6 +9,7 @@
 // game build by MissionProbe); nothing else in it is touched.
 using System.Collections.Generic;
 using RDR2;
+using RDR2.Native;
 using RDR2Coop.Net;
 
 namespace RDR2Coop.Mod
@@ -32,8 +33,37 @@ namespace RDR2Coop.Mod
                 if (guest && !_warned) { _warned = true; CoopScript.Log("own missions NOT blocked as a guest: the script globals don't match this game build, so a mission started next to the host runs twice"); }
                 return;
             }
-            if (guest) { if (!_on || now - _lastScan > RescanMs) { _lastScan = now; Block(); } }
+            if (guest) { if (!_on || now - _lastScan > RescanMs) { _lastScan = now; Block(); } if (now - _lastIntroCheck >= IntroCheckMs) { _lastIntroCheck = now; StopIntros(); } }
             else if (_on) Restore();
+        }
+
+        // A story mission's intro script ("mudtown3_intro") makes its trigger volumes from the start point when it
+        // starts: one already running when we join (or started again by the game before our next rescan) keeps the
+        // real point, so a guest put next to the host there started their own mission under the host's (Zak, 3 Dec:
+        // his own mudtown3 began a second after the host's MUD3 cutscene, and the game went down). While we're a
+        // guest, intro scripts are stopped; the game starts them again once the start points are back. Not while one
+        // plays its own opening cutscene here (a fade would stay).
+        const int IntroCheckMs = 1000;
+        long _lastIntroCheck;
+        List<(string name, uint hash)> _introHashes;
+        readonly HashSet<string> _stoppedLogged = new HashSet<string>();
+
+        void StopIntros()
+        {
+            if (_introHashes == null)
+            {
+                _introHashes = new List<(string, uint)>();
+                foreach (var n in MissionProbe.Names) { string intro = MissionProbe.IntroScript(n); _introHashes.Add((intro, MISC.GET_HASH_KEY(intro))); }
+            }
+            if (MissionProbe.InMissionScene) return;
+            foreach (var (name, hash) in _introHashes)
+            {
+                if (SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(hash) <= 0) continue;
+                SCRIPTS.TERMINATE_ALL_SCRIPTS_WITH_THIS_NAME(name);
+                CoopScript.Log(_stoppedLogged.Add(name)
+                    ? $"own missions: stopped {name} (its start trigger would begin our own mission next to the host's)"
+                    : $"own missions: stopped {name} again");
+            }
         }
 
         unsafe void Block()
@@ -63,6 +93,7 @@ namespace RDR2Coop.Mod
             }
             if (_on) CoopScript.Log($"own missions back ({_saved.Count} start points restored)");
             _saved.Clear();
+            _stoppedLogged.Clear();
             _on = false;
         }
 
