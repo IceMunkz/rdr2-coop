@@ -16,11 +16,15 @@ namespace RDR2Coop.Mod
         public static bool Emotes = true;     // emotes, sitting and other actions
         public static bool GameFont = true;   // the co-op menu in the game's own fonts (No: the plain font; a translation mod can blank them)
         public static bool OwnMessages = true;   // co-op's lines in their own box (Messages=Subtitles: on the game's objective line, as before)
+        public static bool NativeNameTags = true;   // name tags in the game's own font with a shadow (No: the plain font, as before)
+        public static bool HonorOnTags = true;      // a partner's honor after their name (sent by their game, notice PlayerInfo)
+        public static bool LockOnNames = true;      // locking on shows the game's own name prompt: partners' names, enRage's names
 
         public static void Load(Ini ini)
         {
             Aiming = On(ini, "Aiming"); Horses = On(ini, "Horses"); Stance = On(ini, "Stance");
             Carrying = On(ini, "Carrying"); Names = On(ini, "Names"); Wear = On(ini, "Wear"); Emotes = On(ini, "Emotes");
+            NativeNameTags = On(ini, "NativeNameTags"); HonorOnTags = On(ini, "HonorOnTags"); LockOnNames = On(ini, "LockOnNames");
             OwnMessages = !ini.Get("Visuals", "Messages", "Box").Trim().StartsWith("sub", StringComparison.OrdinalIgnoreCase);
             // True/False like enRage's own GameFont (players copy that line); No and 0 count as False too.
             var font = ini.Get("Visuals", "GameFont", "True").Trim().ToLowerInvariant();
@@ -54,6 +58,7 @@ namespace RDR2Coop.Mod
         public static bool Trading = true;       // trade money, weapons, ammo and satchel items with a partner (src/Mod/Trading.cs)
         public static bool SharedRewards = true; // what the host's story gives the host, each guest gets too (src/Mod/SharedRewards.cs)
         public static bool GuestObjectives = true; // the host's mission objectives on guests' maps, with a GPS route (src/Mod/MissionObjectives.cs)
+        public static bool GuestNemesisTraits = true;   // the full enRage tag and traits over copies of the host's named people, and in F11 (src/Net/NemesisTag.cs)
 
         public static void Load(Ini ini)
         {
@@ -69,7 +74,7 @@ namespace RDR2Coop.Mod
             Brawling = On(ini, "Brawling"); Lasso = On(ini, "Lasso"); Talk = On(ini, "Talk"); Campfires = On(ini, "Campfires"); TalkGestures = On(ini, "TalkGestures"); Dialogue = On(ini, "Dialogue");
             GroupPause.On = On(ini, "GroupPause") && On(ini, "HostPauseForAll");   // upstream's HostPauseForAll=No (its own pause-for-all) switches ours off too
             GroupPause.LimitMinutes = Math.Max(1, Math.Min(60, ini.Get("Gameplay", "GroupPauseMinutes", 5)));
-            Trading = On(ini, "Trading"); SharedRewards = On(ini, "SharedRewards");
+            Trading = On(ini, "Trading"); SharedRewards = On(ini, "SharedRewards"); GuestNemesisTraits = On(ini, "GuestNemesisTraits");
             GuestObjectives = On(ini, "GuestObjectives");
             // MissionCard: Yes (the game's own card), Box (our message box), No.
             var card = ini.Get("Gameplay", "MissionCard", "Yes").Trim();

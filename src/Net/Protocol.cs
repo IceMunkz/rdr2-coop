@@ -159,7 +159,11 @@ namespace RDR2Coop.Net
         // The host's mission objective markers on guests' maps (src/Net/Objective.cs, src/Mod/MissionObjectives.cs).
         Objective = 49,
         // The host's mission title and objective line for guests (src/Net/MissionCard.cs, src/Mod/MissionCards.cs).
-        MissionCard = 50 }
+        MissionCard = 50,
+        // A player's own news for partners' name tags, now "honor=<value>" every 10 s (src/Net/Honor.cs).
+        PlayerInfo = 51,
+        // The area owner's enRage tags and traits for the copies of its named people (src/Net/NemesisTag.cs).
+        NemesisTags = 52 }
 
     public struct NoticeMsg
     {
