@@ -146,6 +146,9 @@ namespace RDR2Coop.Net
         Transition = 42,
         // Trading between players and the host's story rewards for guests (src/Net/Trade.cs, src/Net/Rewards.cs).
         Trade = 45,
+        // A player's slow motion (Dead Eye, a kill cam) for partners with [Gameplay] SlowMotion=Shared: "on <percent>" / "off"
+        // (src/Net/SlowMoRules.cs).
+        SlowMo = 46,
         // A guest went off on their own or is with the host again (src/Net/Together.cs).
         Together = 47 }
 

@@ -3,7 +3,7 @@
 // A script can't open another player's pause menu, so "still" is: the time scale at 0 (people, horses, wagons, NPC
 // copies, the host's NPCs), the clock stopped, and our controls off except the pause menu's (Esc still opens ours).
 // Not over our own story cutscene, a loading screen or a fade (the game times those; held at 0 they could stall),
-// nor under our own pause menu (the game is paused anyway). NoSlowMo leaves the time scale to us meanwhile.
+// nor under our own pause menu (the game is paused anyway). SlowMo stands back meanwhile (SlowMo.StandBack).
 // Our own pause: the pause menu stops our tick, so ServerLink's receiver says it (StallNotice, made here each tick);
 // the co-op menu's "Pause everyone" holds every game, ours included, without the pause menu.
 using System;
@@ -19,7 +19,7 @@ namespace RDR2Coop.Mod
     {
         public static bool On = true;          // [Gameplay] GroupPause
         public static int LimitMinutes = 5;    // [Gameplay] GroupPauseMinutes: the longest anyone holds the others
-        public static bool Frozen { get; private set; }   // our game is held still right now (NoSlowMo stands back)
+        public static bool Frozen { get; private set; }   // our game is held still right now (SlowMo stands back)
         static readonly uint[] PauseControls = { 0xD82E0BD2, 0x4A903C11 };   // INPUT_FRONTEND_PAUSE, INPUT_FRONTEND_PAUSE_ALTERNATE (as Spectate.cs)
         static readonly Color Title = Color.FromArgb(255, 235, 200, 120), Body = Color.FromArgb(255, 235, 225, 200), Dim = Color.FromArgb(220, 200, 190, 170);
 
@@ -128,7 +128,7 @@ namespace RDR2Coop.Mod
         {
             if (!Frozen) return;
             Frozen = false;
-            MISC.SET_TIME_SCALE(1f);   // once: NoSlowMo (when on) holds it at 1 from the next tick
+            MISC.SET_TIME_SCALE(1f);   // once: SlowMo takes the time scale back from the next tick
             CoopScript.Log("group pause: our game runs again");
         }
 

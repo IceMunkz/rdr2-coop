@@ -60,7 +60,7 @@ namespace RDR2Coop.Mod
             Law = On(ini, "Law"); Doors = On(ini, "Doors"); Trains = On(ini, "Trains"); MiniGames = On(ini, "MiniGames");
             Cutscenes.On = On(ini, "Cutscenes");
             HostWorld.On = On(ini, "HostWorld");
-            NoSlowMo.On = On(ini, "NoSlowMotion");
+            SlowMo.Mode = SlowMoRules.Parse(ini.Get("Gameplay", "SlowMotion", ""), ini.Get("Gameplay", "NoSlowMotion", ""));   // Off | Own | Shared (the old NoSlowMotion=No: Own)
             Bubbles = ini.Get("Gameplay", "Bubbles", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // beta: off unless asked for
             KeepTogether = On(ini, "KeepTogether");
             CompanionPlay = ini.Get("Gameplay", "CompanionPlay", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // off unless asked for (8.8)
