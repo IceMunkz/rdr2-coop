@@ -1246,7 +1246,7 @@ namespace RDR2Coop.Mod
             _enrage.Tick(_link, _down.IsDown, now);
             if (bubble) { if (_linked.Contains(_link.HostId) && !TableGames.Busy) _enrage.DrawNames(_link.HostId, BubbleMirror(_link.HostId).HandleOf); }
             else if (owner != myId && !TableGames.Busy) _enrage.DrawNames(owner, _mirror.HandleOf);
-            if (Visuals.Names && !TableGames.Busy && !Cutscenes.Playing) NameTags.Draw(puppets, _link.NameOf, me.Position,   // off the card game's view and cutscenes
+            if (Visuals.Names && !TableGames.Busy && !Cutscenes.Playing && !_party.Blacked) NameTags.Draw(puppets, _link.NameOf, me.Position,   // off the card game's view, cutscenes and the black waiting screen
                 id => _remotes.TryGetValue(id, out var nr) && nr.HasLast && (nr.Last.Flags & StateFlags.Downed) != 0 ? $"down - hold {_revive.Key} next to them" : null,
                 _honor.Of);
             Trace("tick: mission objectives and card");   // before the waypoints: the GPS route goes to the nearest objective

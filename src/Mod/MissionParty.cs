@@ -62,6 +62,7 @@ namespace RDR2Coop.Mod
         long _lastSay, _lastChoiceSent = -RepeatMs, _nowMs;
         byte _myId;            // our player id: our own spot beside the host
         bool _hidden;          // our screen is faded and we are frozen for the host's cutscene
+        public bool Blacked => _hidden;   // our black "in a cutscene" screen is up (no name tags over it)
 
         // Our black screen (drawn by the mod: the game's fade covered any text, bug #23), faded in step with the host's.
         const int CoverInMs = 400, CoverOutMs = 700;
