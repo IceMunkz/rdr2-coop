@@ -59,6 +59,9 @@ namespace RDR2Coop.Mod
         public static bool SharedRewards = true; // what the host's story gives the host, each guest gets too (src/Mod/SharedRewards.cs)
         public static bool GuestObjectives = true; // the host's mission objectives on guests' maps, with a GPS route (src/Mod/MissionObjectives.cs)
         public static bool GuestNemesisTraits = true;   // the full enRage tag and traits over copies of the host's named people, and in F11 (src/Net/NemesisTag.cs)
+        public static bool MountedAim = true;    // partners' stand-ins aim from the saddle and from the seat behind a rider (src/Mod/AimShots.cs)
+        public static bool RideAnimations = true;   // riding double: the game's own get-on and get-off behind the rider (src/Mod/RideDouble.cs)
+        public static bool GuestShops = true;    // showing another game's area, our own shop clerks stay at their counters (src/Net/ShopClerks.cs)
 
         public static void Load(Ini ini)
         {
@@ -80,6 +83,7 @@ namespace RDR2Coop.Mod
             var card = ini.Get("Gameplay", "MissionCard", "Yes").Trim();
             MissionCards.Show = card.StartsWith("n", StringComparison.OrdinalIgnoreCase) ? MissionCards.Style.Off
                               : card.StartsWith("b", StringComparison.OrdinalIgnoreCase) ? MissionCards.Style.Box : MissionCards.Style.Game;
+            MountedAim = On(ini, "MountedAim"); RideAnimations = On(ini, "RideAnimations"); GuestShops = On(ini, "GuestShops");
             TeamVotes.SkipOn = On(ini, "SkipVote"); TeamVotes.ChoiceOn = On(ini, "ChoiceVote");
             Puppet.CarrySteer = ini.Get("Testing", "RideDoubleSteer", "rider").Trim().ToLowerInvariant();   // a stand-in's horse with our player behind: rider | horse | none
             Puppet.CarryGroup = ini.Get("Testing", "RideDoubleGroup", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);

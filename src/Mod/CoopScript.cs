@@ -991,7 +991,9 @@ namespace RDR2Coop.Mod
                 // ragdoll, a task change), and it was never given back ("their stand-in holds 00000000" while they aim, 2 Dec).
                 // So while its hands are free, look again every half second (at once while they aim) and give it back.
                 bool aimingNow = (r.Last.Pose & PoseFlags.Aiming) != 0;
-                if (r.Last.Weapon != 0 && r.Last.Weapon == r.AppliedWeapon && WeaponShow.HandsFree(r.Last) && now - r.WeaponCheckMs > (aimingNow ? 0 : 500)
+                // Behind a rider (ride double) only while they aim from there ([Gameplay] MountedAim): its gun, else that seat aims nothing.
+                bool handsFree = WeaponShow.HandsFree(r.Last) || (Sync.MountedAim && Aim.FromRearSeat(r.Last));
+                if (r.Last.Weapon != 0 && r.Last.Weapon == r.AppliedWeapon && handsFree && now - r.WeaponCheckMs > (aimingNow ? 0 : 500)
                     && !PED.IS_PED_RAGDOLL(r.Puppet.Handle) && !WEAPON._IS_WEAPON_HOLSTER_STATE_CHANGING(r.Puppet.Handle))
                 {
                     r.WeaponCheckMs = now;
@@ -1017,9 +1019,12 @@ namespace RDR2Coop.Mod
                 if (Visuals.Wear) Wear.Show(kv.Key, r.Puppet.Handle, r.AppliedLook, r.Last, now);   // wet, muddy or bloody clothes
                 Trace($"puppet {kv.Key}: follow");
                 int vehicle = VehicleFor(r.Last, kv.Key, owner, myId);
-                // Sitting behind someone (ride double): seated, not steered; its shots still show.
+                // Sitting behind someone (ride double): seated, not steered; its aim (MountedAim) and shots still show.
                 if (_ride.Carry(kv.Key, r.Puppet, st, myId, _remotes.TryGetValue(st.RidingWith, out var rider) ? rider.Puppet : null, now))
+                {
                     r.Puppet.ShowShots(st, now);
+                    if (_ride.SeatedBehind(kv.Key)) r.Puppet.RearAim(st, now);   // not while it climbs on or off
+                }
                 else if (!_tables.Sit(kv.Key, r.Puppet, st, now)) r.Puppet.Follow(st, now, vehicle);   // at a card table: seated there, not steered
                 r.Puppet.Carried.Show(r.Puppet, st, now);   // what they carry (Visuals.Carrying): no order of its own, it rides along whichever of those steered
                 // Their horse's saddle and coat, once their horse is here (same breed only).
