@@ -17,6 +17,7 @@ static class NetTests
         Run("TURN: 401 then signed allocate, permission, host found, channel, data both ways", TurnExchange);
         Run("network errors say the inner reason", NetErrorWords);
         Run("NPC copies: trap health floor, fresh spawn after repeated deaths (#50)", CopyHealthRules);
+        Run("new NPC copies: a few a frame, a few models loading (#51)", SpawnBudgetRules);
         Run("state packet round trip", StateRoundTrip);
         Run("garbage and truncated packets are ignored", RejectsGarbage);
         Run("long names are cut to 32 bytes", LongNames);
@@ -6276,5 +6277,20 @@ static class NetTests
         n = 0; first = 0;
         CopyHealth.Died(ref n, ref first, 0); CopyHealth.Died(ref n, ref first, 10000);
         Check(!CopyHealth.Died(ref n, ref first, 45000) && n == 1, "spread over more than 30 s: the count starts over");
+    }
+
+    static void SpawnBudgetRules()
+    {
+        var b = new SpawnBudget();
+        b.NewFrame();
+        int made = 0;
+        for (int i = 0; i < 192; i++) if (b.Take()) made++;
+        Check(made == SpawnBudget.PerFrame && b.Deferred == 192 - SpawnBudget.PerFrame && b.MostInOneFrame == 192 - SpawnBudget.PerFrame, "a whole town at once: only a few this frame");
+        int frames = 1, left = 192 - made;
+        while (left > 0) { b.NewFrame(); frames++; while (left > 0 && b.Take()) left--; }
+        Check(frames == 192 / SpawnBudget.PerFrame, "all 192 within " + frames + " frames (about a second)");
+        b.Report();
+        Check(b.Deferred == 0 && b.MostInOneFrame == 0, "the report starts the count over");
+        Check(SpawnBudget.MayLoad(0) && SpawnBudget.MayLoad(SpawnBudget.ModelsLoading - 1) && !SpawnBudget.MayLoad(SpawnBudget.ModelsLoading), "a few models loading at once");
     }
 }

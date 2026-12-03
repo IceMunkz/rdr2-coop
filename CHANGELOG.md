@@ -4,6 +4,12 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- Riding into a busy town as a guest, the host's people appear over about a
+  second instead of all in one frame: 4 new copies a frame, nearest first, with
+  at most 12 models loading at once. With up to 192 copies (0.9.1-beta.1) a town
+  asked the guest's game for all of them at once. Guests' games froze or closed
+  with "Unknown error: FFFFF" entering Valentine and Rhodes (#43, #51); this may
+  be why, not confirmed. The log says every 10 s how many were put off.
 - NPC copies that drop dead on a partner's screen while alive for the owner (#50):
   a copy is never held below 5% health (an NPC under 1% for the owner came over
   as 0%, and its copy sat on 1 health, so anything killed it), copies don't drown,
