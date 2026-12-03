@@ -81,7 +81,7 @@ namespace RDR2Coop.Mod
                     CoopScript.Log("ride double: nothing to get on: " + (puppets.Count == 0 ? "no partners here" : string.Join("; ", puppets.Select(kv =>
                         $"{kv.Key}: horse {kv.Value.HorseHandle} {(kv.Value.HorseHandle != 0 ? Peds.Position(kv.Value.HorseHandle).DistanceTo(at).ToString("0.0") + " m" : "")}, "
                         + $"on it {kv.Value.HorseHandle != 0 && PED.GET_MOUNT(kv.Value.Handle) == kv.Value.HorseHandle}, carries {Riding.CanCarry(stateOf(kv.Key))}, "
-                        + $"vehicle {Peds.VehicleOf(kv.Value.Handle)}, them {kv.Value.Position.DistanceTo(at):0.0} m")))
+                        + $"vehicle {Peds.VehicleOf(kv.Value.Handle)}{VehicleNote(Peds.VehicleOf(kv.Value.Handle), at)}, them {kv.Value.Position.DistanceTo(at):0.0} m")))
                         + $" (us: down or busy {down}, mission scene {MissionProbe.InMissionScene}, carrying {PED.IS_PED_CARRYING_SOMETHING(me)})");
                 }
                 return;
@@ -173,6 +173,9 @@ namespace RDR2Coop.Mod
             int mine = PLAYER._GET_SADDLE_HORSE_FOR_PLAYER(PLAYER.PLAYER_ID());
             _takeMountKey = !(Peds.Exists(mine) && Peds.Position(mine).DistanceTo(at) < best);
         }
+
+        static string VehicleNote(int veh, RDR2.Math.Vector3 at) => veh == 0 ? "" :
+            $" ({Peds.Position(veh).DistanceTo(at):0.0} m, {VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(veh)} passenger seats, driver {VEHICLE.GET_PED_IN_VEHICLE_SEAT(veh, -1)}, seat 0 {VEHICLE.GET_PED_IN_VEHICLE_SEAT(veh, 0)})";
 
         // Into the first free passenger seat of a partner's wagon, at once (a moving wagon has no door to climb in by).
         // Our state then names the seat as for any vehicle, and their game seats our stand-in in their real wagon.
