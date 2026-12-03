@@ -30,7 +30,7 @@ namespace RDR2Coop.Mod
     sealed class MissionParty
     {
         const float FarDistance = GuestTogether.FarM;   // past this we're out of the host's world anyway
-        const int MaxRewardCents = 50000;   // one payment: no story mission pays more than $500 at once
+        const int MaxRewardCents = 2500000;   // one payment: late-game story heists pay thousands (was $500; from Erekle2909's fork)
         const int RepeatMs = 10000;         // a guest's choice goes again this often (UDP loses some)
         const int AnnounceMs = 30000;       // and the host's Invite/End (an older guest logs each one)
 
@@ -44,6 +44,13 @@ namespace RDR2Coop.Mod
         List<byte> _guests = new List<byte>();
         long _lastAnnounce = -AnnounceMs;
         int _lastCash = -1;
+        // A share of mission money goes out twice, RewardResendMs apart (UDP loses some); a guest takes the same amount
+        // again within RewardDedupMs as the repeat it is. From Erekle2909's fork.
+        const int RewardResendMs = 250, RewardDedupMs = 1500;
+        int _rewardResend;
+        long _rewardResendAt;
+        int _lastReward;
+        long _lastRewardMs = -RewardDedupMs;
         readonly Random _rng = new Random();
 
         // guest
@@ -53,6 +60,7 @@ namespace RDR2Coop.Mod
         readonly ComeAlong _countdown = new ComeAlong();
         bool _goNow, _rejoinNow, _hostWasInMission, _goneSaid;
         long _lastSay, _lastChoiceSent = -RepeatMs, _nowMs;
+        byte _myId;            // our player id: our own spot beside the host
         bool _hidden;          // our screen is faded and we are frozen for the host's cutscene
 
         // Our black screen (drawn by the mod: the game's fade covered any text, bug #23), faded in step with the host's.
@@ -200,6 +208,8 @@ namespace RDR2Coop.Mod
                     Say($"Co-op: {link.NameOf(from)} stays where they are for now");
                     break;
                 case PartyKind.Reward when !link.IAmHost && from == link.HostId && _together.With && m.Amount > 0:
+                    if (m.Amount == _lastReward && _nowMs - _lastRewardMs < RewardDedupMs) break;   // the host's repeat of it
+                    _lastReward = m.Amount; _lastRewardMs = _nowMs;
                     int amount = Math.Min(m.Amount, MaxRewardCents);
                     if ((long)MONEY._MONEY_GET_CASH_BALANCE() + amount > int.MaxValue / 2) break;   // never near an overflow
                     MONEY._MONEY_INCREMENT_CASH_BALANCE(amount, MISC.GET_HASH_KEY("ADD_REASON_DEFAULT"));
@@ -233,6 +243,7 @@ namespace RDR2Coop.Mod
             UpWithHost = false;
             _down = down;
             _nowMs = now;
+            _myId = link.MyId;
             if (HostWorld.Swapping) { _alpha = 0; return; }   // the host's story is being swapped in: the screen and the player are the restore's
             if (link.IAmHost)
             {
@@ -280,9 +291,15 @@ namespace RDR2Coop.Mod
             // (shortcut: cash spent in the same tick as a Give stays counted as mod money, so that much mission money isn't shared).
             int cash = MONEY._MONEY_GET_CASH_BALANCE(), rise = cash - _lastCash, share = rise - Money.Given;
             Money.Given = Math.Max(0, Money.Given - Math.Max(0, rise));
+            if (_rewardResend > 0 && now >= _rewardResendAt)
+            {
+                link.SendParty(new PartyMsg { Kind = PartyKind.Reward, PartyId = _partyId, Amount = _rewardResend });
+                _rewardResend = 0;
+            }
             if (_lastCash >= 0 && share > 0 && _guests.Count > 0 && !Activities.Busy && MissionProbe.StoryMission)   // card winnings (the game's tables or the mod's) aren't mission money
             {
                 link.SendParty(new PartyMsg { Kind = PartyKind.Reward, PartyId = _partyId, Amount = share });
+                _rewardResend = share; _rewardResendAt = now + RewardResendMs;
                 CoopScript.Log($"together: shared ${share / 100.0:0.00}");
             }
             _lastCash = cash;
@@ -420,7 +437,7 @@ namespace RDR2Coop.Mod
         void BeginArrive(PlayerState host, string say)
         {
             _arrive = Arrive.Waiting;
-            _arriveAt = Beside(host);
+            _arriveAt = Beside(host, _myId);
             _arriveSay = say;
         }
 
@@ -434,6 +451,7 @@ namespace RDR2Coop.Mod
             if (_arrive == Arrive.Waiting)
             {
                 if (_alpha < 255f) return;   // not till the screen is black
+                EnsureWorldZone(_arriveAt);
                 ENTITY.SET_ENTITY_COORDS(mover, _arriveAt, false, false, false, false);
                 ENTITY.FREEZE_ENTITY_POSITION(mover, true);   // our horse too, till the ground loads
                 _arrive = Arrive.Placed; _arriveMs = now;
@@ -441,6 +459,7 @@ namespace RDR2Coop.Mod
                 return;
             }
             if (!ENTITY.HAS_COLLISION_LOADED_AROUND_ENTITY(mover) && now - _arriveMs < ArriveMaxMs) return;
+            SnapToGround(mover, _arriveAt);
             if (mover != me.Handle) ENTITY.FREEZE_ENTITY_POSITION(mover, false);
             _arrive = Arrive.None;
             Show();
@@ -520,26 +539,54 @@ namespace RDR2Coop.Mod
             _guests.Clear();
             _solo.Clear();
             _hosting = false;
+            _rewardResend = 0;
         }
 
-        // Next to the host (a couple of metres behind them), on the ground,
-        // horse and all if we ride.
-        static Vector3 Beside(PlayerState host)
+        // Next to the host (a couple of metres behind them), on the ground, horse and all if we ride. Each guest has its
+        // own spot by player id (Net/StoryMoves.cs): three guests landed on one point before.
+        static Vector3 Beside(PlayerState host, byte myId)
         {
-            double r = host.Heading * Math.PI / 180.0;
-            return CoopScript.ToGame(host.Position) + new Vector3((float)Math.Sin(r) * 2.5f, (float)-Math.Cos(r) * 2.5f, 0f);
+            var (dx, dy) = StoryMoves.Beside(host.Heading, myId);
+            return CoopScript.ToGame(host.Position) + new Vector3(dx, dy, 0f);
         }
 
         // The same, at once (HostWorld after its restore, under its own black screen).
-        internal static void MoveTo(PlayerState host)
+        internal static void MoveTo(PlayerState host, byte myId)
         {
             var me = Game.Player.Character;
-            var at = Beside(host);
+            var at = Beside(host, myId);
+            EnsureWorldZone(at);
             STREAMING.REQUEST_COLLISION_AT_COORD(at);
             int mover = RideDouble.Mover(me);
             ENTITY.SET_ENTITY_COORDS(mover, at, false, false, false, false);
             for (int i = 0; i < 60 && !ENTITY.HAS_COLLISION_LOADED_AROUND_ENTITY(mover); i++) Script.Yield();
+            SnapToGround(mover, at);
             CoopScript.Log($"party: moved next to the host at {at}");
+        }
+
+        // Guarma is its own world zone: its horizon and sea on when we're put there, off again on the mainland (a guest
+        // moved to a host in Guarma fell into an empty ocean). From Erekle2909's fork.
+        static bool _inGuarma;
+
+        internal static void EnsureWorldZone(Vector3 target)
+        {
+            bool guarma = StoryMoves.IsGuarma(target.Y);
+            int water = guarma ? 1 : 0;
+            if (guarma == _inGuarma && WATER._GET_WORLD_WATER_TYPE() == water) return;
+            _inGuarma = guarma;
+            STREAMING._SET_GUARMA_WORLDHORIZON_ACTIVE(guarma);
+            WATER._SET_WORLD_WATER_TYPE(water);
+            CoopScript.Log($"party: world zone set to {(guarma ? "Guarma" : "the mainland")}");
+        }
+
+        // On the ground found at the spot: a move can leave us under it or high above it (from Erekle2909's fork).
+        static unsafe void SnapToGround(int mover, Vector3 target)
+        {
+            if (!Peds.Exists(mover)) return;
+            float gz = 0f;
+            if (MISC.GET_GROUND_Z_FOR_3D_COORD(target.X, target.Y, target.Z + 20f, &gz, false)
+                && StoryMoves.NeedsGroundSnap(Peds.Position(mover).Z, gz))
+                ENTITY.SET_ENTITY_COORDS(mover, new Vector3(target.X, target.Y, gz + 0.5f), false, false, false, false);
         }
 
         static void Say(string text) => Notify.Say(text);

@@ -64,6 +64,7 @@ namespace RDR2Coop.Mod
         public static bool MountedAim = true;    // partners' stand-ins aim from the saddle and from the seat behind a rider (src/Mod/AimShots.cs)
         public static bool RideAnimations = true;   // riding double: the game's own get-on and get-off behind the rider (src/Mod/RideDouble.cs)
         public static bool GuestShops = true;    // showing another game's area, our own shop clerks stay at their counters (src/Net/ShopClerks.cs)
+        public static bool FriendlyFire = false; // partners can shoot and hurt each other, both need it (src/Net/FriendlyFire.cs; off unless asked for)
 
         public static void Load(Ini ini)
         {
@@ -87,6 +88,7 @@ namespace RDR2Coop.Mod
                               : card.StartsWith("b", StringComparison.OrdinalIgnoreCase) ? MissionCards.Style.Box : MissionCards.Style.Game;
             MountedAim = On(ini, "MountedAim"); RideAnimations = On(ini, "RideAnimations"); GuestShops = On(ini, "GuestShops");
             DialogueSubtitles = On(ini, "DialogueSubtitles"); SharedGore = On(ini, "SharedGore");
+            FriendlyFire = ini.Get("Gameplay", "FriendlyFire", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // off unless asked for (from Erekle2909's fork)
             TeamVotes.SkipOn = On(ini, "SkipVote"); TeamVotes.ChoiceOn = On(ini, "ChoiceVote");
             Puppet.CarrySteer = ini.Get("Testing", "RideDoubleSteer", "rider").Trim().ToLowerInvariant();   // a stand-in's horse with our player behind: rider | horse | none
             Puppet.CarryGroup = ini.Get("Testing", "RideDoubleGroup", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);

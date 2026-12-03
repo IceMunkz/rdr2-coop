@@ -153,6 +153,9 @@ IN GAME
   offers a choice (how to answer someone, choke or spare), everyone votes with
   1-4 within 15 s; most votes wins and a tie goes the host's way. SkipVote=No
   or ChoiceVote=No in RDR2Coop.ini turns either off.
+  In the host's missions a guest can't take the reins of the mission's own
+  wagon or the host's (you're moved to a free passenger seat, with a note);
+  stranger missions that are part of the story count as story missions too.
   Guests see where the host's story missions start: yellow markers named
   "<host>'s mission". Get to a start marker first and the host can press Y to
   join you there.
@@ -198,6 +201,9 @@ IN GAME
   it a key.
   Give money to a partner hands them some of your cash ($10,000 at most); if
   their game doesn't take it within 10 seconds you get it back.
+  Friendly fire (new, not yet tried in game; off by default): co-op menu >
+  More > Friendly fire, or FriendlyFire=Yes under [Gameplay] in RDR2Coop.ini.
+  Partners can then shoot and hurt each other, but only when both have it on.
   Chat (T): everyone in the session sees your message for 10 seconds, in a
   panel on the left.
   Name tags (new, not yet tried in game): your partners' names float over them

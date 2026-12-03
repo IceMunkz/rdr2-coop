@@ -197,15 +197,26 @@ namespace RDR2Coop.Net
         static string Names(IList<string> names) =>
             names.Count == 0 ? "" : names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[names.Count - 1];
 
-        /// <summary>Why the link dropped, in words a player can act on.</summary>
-        public static string Disconnect(string reason)
+        /// <summary>Why the link dropped, in words a player can act on. havePassword: ours isn't empty (an empty one
+        /// is the real problem behind "wrong password"). Which side is older and what happened to the host are said
+        /// too (wording after Erekle2909's fork's ConnectHelp). Each line stays under 160 characters (subtitles cut).</summary>
+        public static string Disconnect(string reason, bool havePassword = true)
         {
             string r = reason ?? "";
-            if (r.Contains("wrong password")) return "Co-op: the game refused you: wrong password. Check the join code (F10 twice > Join).";
-            if (r.Contains("version mismatch")) return "Co-op: the host has a different version of the mod. Both of you need the same one.";
-            if (r.Contains("server full")) return "Co-op: that game is full (4 players).";
-            if (r.Contains("not answering")) return "Co-op: lost the connection to the game. Trying again...";
-            if (r.Contains("forgot us")) return "Co-op: the game restarted. Joining it again...";
+            if (r.Contains("wrong password"))
+                return havePassword ? "Co-op: the game refused you: wrong password (capitals count). Check the join code (F10 twice > Join)."
+                                    : "Co-op: you have no room password. Ask the host for their join code, then F10 twice > Join.";
+            if (r.Contains("version mismatch"))
+            {
+                var v = System.Text.RegularExpressions.Regex.Match(r, @"server (\d+), you (\d+)");
+                if (v.Success && int.Parse(v.Groups[2].Value) < int.Parse(v.Groups[1].Value))
+                    return "Co-op: your co-op version is older than the host's. Update the mod (F10 menu > Update), then join again.";
+                if (v.Success) return "Co-op: the host's co-op version is older than yours. Ask them to update, then join again.";
+                return "Co-op: the host has a different version of the mod. Both of you need the same one.";
+            }
+            if (r.Contains("server full")) return "Co-op: that game is full (4 players). Join again once someone leaves.";
+            if (r.Contains("not answering")) return "Co-op: lost the host for 5 s (their game closed or crashed, or the connection dropped). Trying again...";
+            if (r.Contains("forgot us")) return "Co-op: the host's co-op server restarted (they loaded a save or reloaded mods). Joining it again...";
             return "Co-op: disconnected (" + r + ")";
         }
 

@@ -26,10 +26,9 @@ namespace RDR2Coop.Mod
             "sadie5", "dreamanim",
         };
 
-        // Story-progression and optional honor missions run as rcm_* scripts (stranger missions, outside the story mission
-        // table, Global_1835011): only the guests' objectives (MissionObjectives) and mission card (MissionCards) look for
-        // them; for everything else (StoryMission, the party, cutscenes) they stay free roam as before. The list is from
-        // Erekle2909's fork, which tools/make-objective-table.py also reads.
+        // Story and honour missions the game runs as rcm_* scripts, outside the story mission table (Global_1835011): a
+        // story mission to us too (guests come along, transitions, companions); the guests' objectives and mission card
+        // find them with RunningRcm. The join's own-mission ending (HostWorld) still goes by Names only. From Erekle2909's fork.
         internal static readonly string[] StoryRcmNames =
         {
             "rcm_abigail11", "rcm_abigail31",
@@ -76,6 +75,13 @@ namespace RDR2Coop.Mod
         bool _checkedGlobal;
 
         public string Running { get; private set; }   // null when no story mission runs
+        /// <summary>While no mission runs: the mission whose intro script ("mudtown3_intro") runs: it plays the mission's
+        /// opening cutscene (MUD3_INT) before the mission script starts (from Erekle2909's fork). Null otherwise.</summary>
+        public string Intro { get; private set; }
+        readonly List<(string name, uint hash)> _intros = new List<(string, uint)>();
+
+        /// <summary>The script that plays a story mission's opening cutscene (guama3's is spelled guarma3_intro).</summary>
+        internal static string IntroScript(string mission) => mission == "guama3" ? "guarma3_intro" : mission + "_intro";
 
         // Global indices from the 1491.50 scripts (Global_N.f_k = N + k;
         // Global_N[i /*size*/].f_k = N + 1 + size * i + k). Only used once the
@@ -105,6 +111,8 @@ namespace RDR2Coop.Mod
         public MissionProbe()
         {
             foreach (var n in Names) _missions.Add((n, MISC.GET_HASH_KEY(n)));
+            foreach (var n in StoryRcmNames) _missions.Add((n, MISC.GET_HASH_KEY(n)));
+            foreach (var n in Names) _intros.Add((n, MISC.GET_HASH_KEY(IntroScript(n))));
         }
 
         // Returns true when the running mission changed.
@@ -137,6 +145,12 @@ namespace RDR2Coop.Mod
             foreach (var m in _missions)
                 if (SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(m.hash) > 0) { running = m.name; break; }
             _storyMission = running != null;
+            string intro = null;
+            if (running == null)
+                foreach (var m in _intros)
+                    if (SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(m.hash) > 0) { intro = m.name; break; }
+            if (intro != Intro && intro != null) CoopScript.Log($"story mission intro running: {IntroScript(intro)}");
+            Intro = intro;
             if (running == Running) return false;
             CoopScript.Log(running != null ? $"story mission running: {running}" : $"story mission ended: {Running}");
             Running = running;

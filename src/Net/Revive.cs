@@ -38,6 +38,11 @@ namespace RDR2Coop.Net
         /// the session and we haven't let this death through on purpose. A down, far or busy partner still counts.</summary>
         public static bool HoldDeath(int partners, bool letThrough) => partners > 0 && !letThrough;
 
+        /// <summary>The host in its own story mission: a partner counts (holds our death, keeps us down waiting) only when
+        /// with us in it and within Authority.LeaveRadius; one far off or on their own held the mission's retry for the
+        /// whole bleed-out (from Erekle2909's fork). distance: negative when unknown.</summary>
+        public static bool CountsInMission(bool withUs, float distance) => withUs && distance >= 0 && distance <= Authority.LeaveRadius;
+
         /// <summary>Partners who could revive us, nearest first (unknown distances last).</summary>
         public static List<Partner> Helpers(IEnumerable<Partner> partners) =>
             partners.Where(p => !p.Down).OrderBy(p => p.Distance < 0 ? float.MaxValue : p.Distance).ToList();

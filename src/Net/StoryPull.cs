@@ -42,6 +42,12 @@ namespace RDR2Coop.Net
             swapping || placing || (waiting && waitingSinceMs >= 0 && now - waitingSinceMs < HoldPartyMs);
 
         public static bool NeedsPlacing(float distanceToHost) => distanceToHost > NextToM;
+
+        /// <summary>A guest already in the host's story takes it again (the camp moved, back after a blip) only once
+        /// the host isn't in a mission, a cutscene or a fade: a chapter's end moves the camp mid-mission, and the restore
+        /// blacked the guest out and restarted its scripts under the host's cutscene (from Erekle2909's fork).</summary>
+        public static bool HostOccupied(StateFlags hostFlags) =>
+            (hostFlags & (StateFlags.InMission | StateFlags.InCutscene | StateFlags.ScreenFaded)) != 0;
     }
 
     /// <summary>The host's side: its story goes out only once its game has been settled (not busy: restarting a

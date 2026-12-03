@@ -71,6 +71,7 @@ namespace RDR2Coop.Mod
         ulong[] _sent, _scratch;
         uint _seq, _transfer;
         long _lastDiffMs, _lastSumsMs, _lastPieceMs;
+        int _pieceTurn;   // whose full-world pieces go first next round (WorldShare.NextPieces)
         // Our game mid checkpoint restart, loading, faded out or dead: its story globals are half restored. They were
         // streamed as they were and written into the guests' live globals (the user's guest dropped 20 s after the
         // host's mission restart, 2 Dec). Held until settled; the next diff carries everything.
@@ -135,14 +136,10 @@ namespace RDR2Coop.Mod
                 if (_settle.IsOpen) _restartSeen = false;
             }
             if (_guests.Count == 0 && _outgoing.Count == 0) { _sent = null; return; }
-            if (now - _lastPieceMs >= 100)   // full transfers, paced
+            if (now - _lastPieceMs >= 100 && _outgoing.Count > 0)   // full transfers, paced: one budget shared in turn by every guest
             {
                 _lastPieceMs = now;
-                foreach (var kv in _outgoing.ToList())
-                {
-                    for (int i = 0; i < WorldShare.PiecesPerTick && kv.Value.Count > 0; i++) link.SendNotice(kv.Key, NoticeKind.WorldShare, kv.Value.Dequeue());
-                    if (kv.Value.Count == 0) _outgoing.Remove(kv.Key);
-                }
+                foreach (var (to, piece) in WorldShare.NextPieces(_outgoing, ref _pieceTurn)) link.SendNotice(to, NoticeKind.WorldShare, piece);
             }
             if (_guests.Count == 0 || !Ready() || !_settle.IsOpen) return;   // _sent stays what the guests have: the next diff is from it
             if (now - _lastDiffMs >= WorldShare.SendEveryMs)
@@ -162,7 +159,8 @@ namespace RDR2Coop.Mod
             if (now - _lastSumsMs >= WorldShare.SumsEveryMs && _sent != null)
             {
                 _lastSumsMs = now;
-                foreach (byte g in _guests) foreach (var l in WorldShare.Sums(_seq, _sent)) link.SendNotice(g, NoticeKind.WorldShare, l);
+                var sums = WorldShare.Sums(_seq, _sent);   // once for every guest
+                foreach (byte g in _guests) foreach (var l in sums) link.SendNotice(g, NoticeKind.WorldShare, l);
             }
         }
 
@@ -185,7 +183,9 @@ namespace RDR2Coop.Mod
                     _transfers[from] = (_transfer, pieces);
                     _outgoing[from] = new Queue<string>(pieces);
                     _guests.Add(from);
-                    _sent = null;   // the next diff starts from the next read
+                    // Guests already with us go on getting diffs from what they have (nulling this lost them the changes
+                    // until the next sums; from Erekle2909's fork). The newcomer's copy is newer: the same changes again do nothing.
+                    if (_sent == null) _sent = live;
                     CoopScript.Log($"host world: sending our world to {link.NameOf(from)} ({pieces.Count} pieces)");
                     break;
                 case "miss":
@@ -246,6 +246,12 @@ namespace RDR2Coop.Mod
                 return;
             }
             if (_connectedMs < 0) _connectedMs = now;
+            if (_g == G.Joined && _reaskDeferred != null && !HostOccupied())
+            {
+                string why = _reaskDeferred; _reaskDeferred = null;
+                Reask(link, why + " (the host's mission or cutscene is over now)", _reaskDeferredLive);
+                return;
+            }
             if (_g == G.Joined && _placePending) PlaceTick(link);
             if (_g == G.Off && !InHostStory && now - _connectedMs > JoinAfterMs && CanJoin())
             {
@@ -274,6 +280,7 @@ namespace RDR2Coop.Mod
 
         void StartAsking(byte host, bool live = false)
         {
+            _reaskDeferred = null;
             _host = host; _asm.Reset(); _pending = null; _lastAskMs = 0; _lastDiffSeq = 0; _lastSumsSeq = uint.MaxValue;
             _reasking = InHostStory; _reaskLive = live && _reasking; _g = G.Asking;
         }
@@ -304,7 +311,7 @@ namespace RDR2Coop.Mod
             if (!StoryPull.NeedsPlacing(d)) return;
             CAM.DO_SCREEN_FADE_OUT(300);
             for (int i = 0; i < 20 && !CAM.IS_SCREEN_FADED_OUT(); i++) Script.Yield();
-            MissionParty.MoveTo(host);
+            MissionParty.MoveTo(host, link.MyId);
             CAM.DO_SCREEN_FADE_IN(800);
             CoopScript.Log($"host world: put next to {link.NameOf(_host)} ({d:0} m away)");
         }
@@ -356,12 +363,28 @@ namespace RDR2Coop.Mod
         }
 
         // live: the world may be written live if the camp is the same (a blip); a camp move always restores.
+        // Not while the host is in a mission, a cutscene or a fade (a chapter's end moves the camp mid-mission: the restore
+        // here blacked us out and restarted our scripts under the host's cutscene). Once they're out of it. From Erekle2909's fork.
         void Reask(ServerLink link, string why, bool live = false)
         {
             if (_g != G.Joined) return;
+            if (HostOccupied())
+            {
+                bool first = _reaskDeferred == null;
+                if (first) CoopScript.Log($"host world: {why}: waiting till the host's mission or cutscene is over");
+                _reaskDeferredLive = live && (first || _reaskDeferredLive);   // a camp move meanwhile needs the full restore
+                _reaskDeferred = why;
+                return;
+            }
+            _reaskDeferred = null;
             CoopScript.Log($"host world: {why}: taking their world again");
             StartAsking(_host, live);
         }
+
+        string _reaskDeferred;     // why we'll take the host's world again once they're out of their mission or cutscene
+        bool _reaskDeferredLive;
+
+        bool HostOccupied() => _stateOf(_host) is PlayerState hs && StoryPull.HostOccupied(hs.Flags);
 
         public void OnNotice(byte from, string text, ServerLink link, long now)
         {
@@ -506,7 +529,7 @@ namespace RDR2Coop.Mod
         void BeginLeave(string why)
         {
             if (why != null) CoopScript.Log($"host world: {why}: taking our own story back");
-            _world = null; _reasking = false; _reaskLive = false; _placePending = false; _asm.Reset();
+            _world = null; _reasking = false; _reaskLive = false; _placePending = false; _reaskDeferred = null; _asm.Reset();
             try
             {
                 var bytes = File.ReadAllBytes(OwnFile);
@@ -542,8 +565,15 @@ namespace RDR2Coop.Mod
             {
                 try
                 {
-                    string profile = ProfileFolder();
-                    if (profile == null) { CoopScript.Log("host world: no save folder found: not joining (your saves couldn't be guarded)"); _pending = null; _g = G.Off; On = false; return; }
+                    string profile = ProfileFolder(out string missing);
+                    if (profile == null)
+                    {
+                        // Without the saves folder they can't be backed up, so the host's story stays out of this game (a
+                        // copy that keeps its saves elsewhere, 2 Dec logs: the guest was left waiting with no word why).
+                        CoopScript.Log("host world: no save folder found: not joining (your saves couldn't be guarded)");
+                        Notify.Say(SaveGuard.NoFolderNote(missing), SayLevel.Important);
+                        _pending = null; _g = G.Off; On = false; return;
+                    }
                     Directory.CreateDirectory(Root);
                     var own = new ulong[WorldLayout.Total];
                     ReadLive(own);
@@ -643,7 +673,7 @@ namespace RDR2Coop.Mod
                     if (!_pendingOwn)
                     {
                         // Next to the host before the fade lifts; with no position yet, as soon as there is one.
-                        if (_stateOf(_host) is PlayerState host) MissionParty.MoveTo(host); else _placePending = true;
+                        if (_stateOf(_host) is PlayerState host) MissionParty.MoveTo(host, link?.MyId ?? 0); else _placePending = true;
                     }
                     CAM.DO_SCREEN_FADE_IN(800);
                     Swapping = false;
@@ -797,22 +827,23 @@ namespace RDR2Coop.Mod
         }
 
         // The profile the running game writes to: newest save written since the game started, else the newest at all.
-        static string ProfileFolder()
+        static string ProfileFolder(out string missing)
         {
+            missing = SaveGuard.NoFolder;
             try
             {
                 string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-                string profiles = Path.Combine(docs, "Rockstar Games", "Red Dead Redemption 2", "Profiles");
                 // Why not, in the log (a tester's game found none, 30 Oct, and said nothing more).
                 if (string.IsNullOrEmpty(docs)) { CoopScript.Log("host world: Windows gave no Documents folder"); return null; }
+                string profiles = Path.Combine(docs, "Rockstar Games", "Red Dead Redemption 2", "Profiles");
                 if (!Directory.Exists(profiles)) { CoopScript.Log("host world: no Rockstar Games\\Red Dead Redemption 2\\Profiles in Documents"); return null; }
                 var all = Directory.GetDirectories(profiles);
                 var dirs = all.Where(d => Directory.GetFiles(d, "SRDR3*").Length > 0)
                               .Select(d => (d, t: Directory.GetFiles(d, "SRDR3*").Max(f => File.GetLastWriteTimeUtc(f)))).OrderByDescending(x => x.t).ToList();
-                if (dirs.Count == 0) { CoopScript.Log($"host world: {all.Length} profile folder(s), none with a save (SRDR3...) in it"); return null; }
+                if (dirs.Count == 0) { missing = SaveGuard.NoSaves; CoopScript.Log($"host world: {all.Length} profile folder(s), none with a save (SRDR3...) in it"); return null; }
                 DateTime started = System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime();
                 var since = dirs.Where(x => x.t >= started).ToList();
-                if (since.Count > 1) { CoopScript.Log("host world: more than one profile written since the game started: not sure which is yours"); return null; }
+                if (since.Count > 1) { missing = SaveGuard.ManyProfiles; CoopScript.Log("host world: more than one profile written since the game started: not sure which is yours"); return null; }
                 return (since.Count == 1 ? since[0] : dirs[0]).d;
             }
             catch (Exception e) { CoopScript.Log("host world: looking for the save folder failed: " + e.GetType().Name + ": " + e.Message); return null; }

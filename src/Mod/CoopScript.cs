@@ -138,6 +138,7 @@ namespace RDR2Coop.Mod
         int _sendEveryMs = 33, _smoothingMs = 70;
         readonly PlaybackClock _playback = new PlaybackClock();   // partners' movement plays back by it: slows with our own slow motion (Net/PuppetMotion.cs)
         long _motionLogMs;   // movement diagnostics: each partner's jitter and delay, once a minute
+        long _seatNoteMs = -100000;   // "the mission drives this one", said at most every 10 s
         uint _seq;
         long _lastSendMs, _lastTickMs;
 
@@ -239,6 +240,10 @@ namespace RDR2Coop.Mod
             Func<byte, int> standIn = id => _remotes.TryGetValue(id, out var sr) && sr.Puppet != null && sr.Puppet.Exists ? sr.Puppet.Handle : 0;   // a partner's stand-in here (0: none), for the duel to aim at
             Contests.Register("duel", () => new Duel(), done => Duels.Setup(done, _link, standIn), (c, now) => Duels.View(c, now, standIn));
             ServerBrowser.Extras.Add(new MenuExtra(() => _pings.MenuLabel(_link), () => _pings.Request(), help: () => "Marks the spot you're looking at, so your partners can see where you mean."));
+            ServerBrowser.Extras.Add(new MenuExtra(
+                () => Sync.FriendlyFire ? "Friendly fire: on" : "Friendly fire: off",
+                () => { Sync.FriendlyFire = !Sync.FriendlyFire; Notify.Say($"Co-op: friendly fire {(Sync.FriendlyFire ? "on (your partner needs it on too)" : "off")}", SayLevel.Normal); Log($"friendly fire: {(Sync.FriendlyFire ? "on" : "off")} (menu)"); },
+                MenuExtra.More, () => "Let partners shoot and hurt each other. Both players need it on; [Gameplay] FriendlyFire in RDR2Coop.ini sets it at start."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _gifts.MenuLabel(_link), () => _gifts.MenuAct(_link), help: () => "Give some of your money to a partner, up to $10,000 at a time."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _trading.MenuLabel(_link), () => _trading.MenuAct(_link), help: () => "Offer a partner money, a weapon, ammo or satchel items. They answer Y or N; nothing leaves you unless they say yes."));
             _trading.Game.Moved = (g, n) => _rewards.Ignore(g, n);   // what a trade brings the host isn't a story gain
@@ -393,7 +398,7 @@ namespace RDR2Coop.Mod
             _link.Disconnected += reason =>
             {
                 ClearSession();
-                Notify.Say(CoopText.Disconnect(reason), SayLevel.Important);
+                Notify.Say(CoopText.Disconnect(reason, !string.IsNullOrEmpty(_password)), SayLevel.Important);
                 _roster = new List<string>();
                 Log("disconnected: " + reason);
             };
@@ -819,7 +824,10 @@ namespace RDR2Coop.Mod
             // Every player in the session has to have it on (StateFlags.Bubbles), or the old shared area runs for everyone
             // (someone still joining, with no state yet, doesn't flip it off for a frame).
             bool everyone = _link.Roster.Where(p => p.Id != myId).All(p => !_remotes.TryGetValue(p.Id, out var br) || !br.HasLast || (br.Last.Flags & StateFlags.Bubbles) != 0);
-            bool bubble = Sync.Bubbles && everyone && !Bubbles.StrictFollow(_link.IAmHost, _party.WithHost, hostInMission, nearHost);
+            // The host's side of it (from Erekle2909's fork): our story mission with guests along runs our full world for
+            // them (no bubble halving of what we send, no clearing of what we keep out of it).
+            bool bubble = Sync.Bubbles && everyone && !Bubbles.StrictFollow(_link.IAmHost, _party.WithHost, hostInMission, nearHost)
+                          && !Bubbles.StrictFollowHost(_link.IAmHost, _party.IsHosting, MissionProbe.StoryMission);
             if (bubble != _bubbleMode)
             {
                 Log(bubble ? "bubbles: on (our own world runs, linked players' worlds show alongside)"
@@ -876,6 +884,22 @@ namespace RDR2Coop.Mod
                     }
                     else { s.VehicleOwner = owner; s.VehicleId = owner == myId ? _owned.IdForVehicle(veh) : _mirror.IdOfVehicle(veh); }
                     s.Seat = Peds.SeatOf(veh, me.Handle);
+                    // The host's story mission: not the reins of its wagon or the one the host drives (Net/StoryMoves.cs):
+                    // the first free passenger seat instead, or out if there's none.
+                    if (!_link.IAmHost && hostInMission && s.Seat == -1)
+                    {
+                        bool missionVeh = bubble ? _bubbleMirrors.Values.Any(m => m.IsBlippedVehicle(veh)) : _mirror.IsBlippedVehicle(veh);
+                        bool hostDriving = s.VehicleId != 0 && _remotes.TryGetValue(_link.HostId, out var hvr) && hvr.HasLast
+                                           && hvr.Last.VehicleId == s.VehicleId && hvr.Last.VehicleOwner == s.VehicleOwner && hvr.Last.Seat == -1;
+                        if (StoryMoves.KeepOutOfDriverSeat(false, true, s.Seat, missionVeh, hostDriving))
+                        {
+                            int seats = VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(veh), free = -1;
+                            for (int i = 0; i < seats; i++) if (VEHICLE.GET_PED_IN_VEHICLE_SEAT(veh, i) == 0) { free = i; break; }
+                            if (free >= 0) { PED.SET_PED_INTO_VEHICLE(me.Handle, veh, free); s.Seat = (sbyte)free; }
+                            else TASK.TASK_LEAVE_VEHICLE(me.Handle, veh, 0, 0);
+                            if (now - _seatNoteMs > 10000) { _seatNoteMs = now; Notify.Say($"Co-op: {_link.NameOf(_link.HostId)}'s mission drives this one - you ride along", SayLevel.Chatter); Log($"seat: kept out of the driver's seat of the host's mission vehicle (to seat {free})"); }
+                        }
+                    }
                     if (s.Seat == -1)
                     {
                         // We drive: the game that owns the vehicle steers its real one after ours
@@ -942,11 +966,21 @@ namespace RDR2Coop.Mod
                 if (scripted)
                 {
                     Blips.Remove(ref r.FarBlip);
+                    // Its horse isn't in the scene: hidden till it's over (it stood in the middle of the shot).
+                    if (Cutscenes.Active && Peds.Exists(r.Puppet.HorseHandle) && !Cutscenes.Scripted.Contains(r.Puppet.HorseHandle))
+                    {
+                        ENTITY.SET_ENTITY_VISIBLE(r.Puppet.HorseHandle, false);
+                        ENTITY.SET_ENTITY_COLLISION(r.Puppet.HorseHandle, false, false);
+                        r.CutsceneHid = true;
+                    }
                     puppets[kv.Key] = r.Puppet;
                     continue;
                 }
-                bool hideUnboundHost = Cutscenes.Active && !_link.IAmHost && kv.Key == _link.HostId && !Cutscenes.HostBound;
-                if (hideUnboundHost)
+                // The host's cutscene playing here: every partner's stand-in not cast in it is hidden (the other guests
+                // watch it too; their stand-ins stood about in the shot), the host's too when the scene didn't take it.
+                // From Erekle2909's fork (before: the unbound host only).
+                bool hideForCutscene = Cutscenes.Active && !_link.IAmHost;
+                if (hideForCutscene)
                 {
                     if (r.Puppet != null && r.Puppet.Exists)
                     {
@@ -1047,7 +1081,11 @@ namespace RDR2Coop.Mod
                 bool ourVehicle = VehicleWorld(r.Last, kv.Key) == myId;   // the vehicle is ours: they drive its copy (or our area's one)
                 bool train = ourVehicle && vehicle != 0 && TrainDrive.IsTrain(vehicle);
                 if (train && Sync.Trains && VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, -1) == r.Puppet.Handle) TrainDrive.FollowDriver(vehicle, st);
-                if (ourVehicle && vehicle != 0 && !train && (st.Flags & StateFlags.Driving) != 0
+                // Our story mission's own marked vehicle we sit in: the mission drives it, not a guest's copy (an older
+                // guest who took the reins anyway: from Erekle2909's fork).
+                bool missionDriverKept = _link.IAmHost && vehicle != 0 && MissionProbe.StoryMission && MAP._DOES_ENTITY_HAVE_BLIP(vehicle)
+                                         && PED.IS_PED_IN_VEHICLE(me.Handle, vehicle, false);
+                if (ourVehicle && vehicle != 0 && !train && !missionDriverKept && (st.Flags & StateFlags.Driving) != 0
                     && VEHICLE.GET_PED_IN_VEHICLE_SEAT(vehicle, -1) == r.Puppet.Handle)
                 {
                     var target = ToGame(st.MountPosition);
@@ -1058,7 +1096,9 @@ namespace RDR2Coop.Mod
                         VEHICLE.IS_DRAFT_VEHICLE(vehicle), r.Puppet.Handle, ref r.LastDriveMs, now);
                 }
                 Trace($"puppet {kv.Key}: catch hits");
-                r.Puppet.SetCatchHits(bubble ? _linked.Contains(kv.Key) : owner == myId && r.Last.Following == myId);
+                bool ff = FriendlyFireRules.Mutual(Sync.FriendlyFire, r.Last.Pose);   // both of us: our shots on it count (FriendlyFire.cs)
+                r.Puppet.SetCatchHits(ff || (bubble ? _linked.Contains(kv.Key) : owner == myId && r.Last.Following == myId));
+                r.Puppet.SetFriendlyFire(ff);
                 puppets[kv.Key] = r.Puppet;
             }
             // The browser has the keys. In a mini-game or activity (a card table, fishing, the bath...) no ride starts
@@ -1069,7 +1109,7 @@ namespace RDR2Coop.Mod
 
             Melee.Tick(Sync.Brawling && !bubble && owner != myId);
 
-            if (_link.IAmHost) _cutscenes.PrepareHostParts(_missionProbe.Running ?? MissionProbe.TestMission, _party.IsHosting, _link.Roster.Count, _owned);
+            if (_link.IAmHost) _cutscenes.PrepareHostParts(_missionProbe.Running ?? _missionProbe.Intro ?? MissionProbe.TestMission, _party.IsHosting, _link.Roster.Count, _owned);
             if (bubble)
             {
                 BubbleTick(me, myId, myPos, owner, puppets, others, now);
@@ -1086,22 +1126,26 @@ namespace RDR2Coop.Mod
                     positions.Add(_remotes[kv.Key].Last.Position);
                 }
                 Trace("tick: owned area");
-                _owned.Tick(_link, followers, puppets.Values, positions, now);
+                _owned.Tick(_link, followers, puppets.Values, positions, now, PoseOf);
                 _law.OwnerTick(_link, followers, now);
                 _doors.Tick(_link, owner, positions, now);
                 Trace("tick: take hits");
                 foreach (var kv in followers)
                 {
-                    int damage = kv.Value.TakeHits(me.Handle, out int bone);
+                    kv.Value.TakeHitsSplit(me.Handle, out int damage, out int ours, out int bone);
                     if (damage > 0) _link.SendHit(kv.Key, 0, (short)Math.Min(damage, short.MaxValue), bone, PED.IS_PED_RAGDOLL(kv.Value.Handle) ? Hit.RagdollFlag : 0u);
+                    if (ours > 0) SendFriendlyFireHit(kv.Key, ours, bone);
                 }
+                if (Sync.FriendlyFire) TakeFriendlyFire(puppets, followers);
             }
             else
             {
                 Trace("tick: mirror");
                 _mirror.Tick(_link, owner, puppets, now);
                 _doors.Tick(_link, owner, null, now);
+                if (Sync.FriendlyFire) TakeFriendlyFire(puppets, null);
             }
+            CheckFriendlyFireLanded(me, now);
             Trace("tick: explosions");
             _explosions.Tick(_link, me, owner, puppets, id => _remotes.TryGetValue(id, out var x) && x.HasLast ? x.Last : (PlayerState?)null, now);
             _campfires.Tick(_link, me, id => _remotes.TryGetValue(id, out var x) && x.HasLast ? x.Last : (PlayerState?)null, now);
@@ -1112,8 +1156,9 @@ namespace RDR2Coop.Mod
             Trace("tick: party");
             _party.Tick(_link, TableGames.Busy ? null : hostState, hr != null && hr.HasLast ? now - hr.HeardMs : 0, _missionProbe.Running, _down.IsDown, _browser.IsOpen || PickList.IsOpen, now);   // at a table: no fading or fetching us
             Trace("tick: cutscenes");
-            if (_link.IAmHost) _cutscenes.HostTick(_link, _owned, _missionProbe.Running ?? MissionProbe.TestMission, _party.IsHosting, now);
-            else _cutscenes.GuestTick(_party.WithHost && _party.Near, bubble ? BubbleMirror(_link.HostId) : _mirror, id => _remotes.TryGetValue(id, out var cr) && cr.Puppet != null && cr.Puppet.Exists ? cr.Puppet.Handle : 0, _link.HostId, now);
+            if (_link.IAmHost) _cutscenes.HostTick(_link, _owned, _missionProbe.Running ?? _missionProbe.Intro ?? MissionProbe.TestMission, _party.IsHosting, now);
+            else _cutscenes.GuestTick(_party.WithHost && _party.Near, bubble ? BubbleMirror(_link.HostId) : _mirror, id => _remotes.TryGetValue(id, out var cr) && cr.Puppet != null && cr.Puppet.Exists ? cr.Puppet.Handle : 0, _link.HostId, now,
+                                      hostState.HasValue && (hostState.Value.Flags & StateFlags.InCutscene) != 0);
             Trace("tick: dialogue");
             if (_link.IAmHost) _dialogues.HostTick(_link, _owned, _missionProbe.Running, now);
             else _dialogues.GuestTick(bubble ? BubbleMirror(_link.HostId) : _mirror, id => _remotes.TryGetValue(id, out var dr) && dr.Puppet != null && dr.Puppet.Exists ? dr.Puppet.Handle : 0, _link.HostId, now);
@@ -1140,8 +1185,9 @@ namespace RDR2Coop.Mod
             if (_link.IAmHost) _env.HostTick(_link, now);
             if (_link.IAmHost) _assist.HostTick(_link, id => _remotes.TryGetValue(id, out var x) && x.HasLast ? x.Last : (PlayerState?)null, now);
             else _assist.GuestTick(_link, _party.WithHost, hostState, now);
+            bool hostCombat = _link.IAmHost && MissionProbe.StoryMission && (PED.IS_PED_IN_COMBAT(me.Handle, 0) || _owned.CombatNear(me.Position, 60f, now));
             _companions.HostTick(_link, _party, id => _remotes.TryGetValue(id, out var x) && x.HasLast ? x.Last : (PlayerState?)null,
-                                 id => _remotes.TryGetValue(id, out var x) ? x.Puppet : null, now);   // no-op unless we're the host mid-mission
+                                 id => _remotes.TryGetValue(id, out var x) ? x.Puppet : null, hostCombat, now);   // no-op unless we're the host mid-mission, in a fight
 
             Trace("tick: down");
             // Down / revive.
@@ -1152,6 +1198,10 @@ namespace RDR2Coop.Mod
             var partners = _link.Roster.Where(p => p.Id != myId).Select(p => _remotes.TryGetValue(p.Id, out var dr) && dr.HasLast
                 ? new Partner { Id = p.Id, Name = p.Name, Down = ReviveRules.IsDown(dr.Last.Flags), Distance = Vec3.Distance(dr.Last.Position, myPos) }
                 : new Partner { Id = p.Id, Name = p.Name, Distance = -1f }).ToList();
+            // Our own story mission: only guests with us and within reach count (a guest far off or on their own can't
+            // come to revive us, and held our mission's retry for the whole bleed-out; from Erekle2909's fork).
+            if (_link.IAmHost && MissionProbe.StoryMission && _party.IsHosting)
+                partners = partners.Where(p => ReviveRules.CountsInMission(_party.Members.Contains(p.Id), p.Distance)).ToList();
             bool fight = bubble ? _owned.CombatNear(me.Position, 60f, now) || _bubbleMirrors.Values.Any(m => m.CombatNear(me.Position, 150f))
                        : owner != myId ? _mirror.CombatNear(me.Position, 150f) : _owned.CombatNear(me.Position, 60f, now);
             // In the host's mission party with the host down or dead in their mission: our death waits for their restart
@@ -1246,12 +1296,14 @@ namespace RDR2Coop.Mod
             foreach (var m in _bubbleMirrors.Values) OwnedWorld.Skip.UnionWith(m.MadeHandles());
             OwnedWorld.Skip.UnionWith(_doubles.Hidden);   // our people hidden as doubles: never sent either
             Trace("tick: owned (bubbles)");
-            _owned.Tick(_link, linkedPuppets, puppets.Values, positions, now);
+            _owned.Tick(_link, linkedPuppets, puppets.Values, positions, now, PoseOf);
             foreach (var kv in linkedPuppets)
             {
-                int damage = kv.Value.TakeHits(me.Handle, out int bone, OwnedWorld.Skip);   // our NPCs hurting their stand-in: theirs to feel (copies' hits are their own games')
+                kv.Value.TakeHitsSplit(me.Handle, out int damage, out int ours, out int bone, OwnedWorld.Skip);   // our NPCs hurting their stand-in: theirs to feel (copies' hits are their own games')
                 if (damage > 0) _link.SendHit(kv.Key, 0, (short)Math.Min(damage, short.MaxValue), bone, PED.IS_PED_RAGDOLL(kv.Value.Handle) ? Hit.RagdollFlag : 0u);
+                if (ours > 0) SendFriendlyFireHit(kv.Key, ours, bone);
             }
+            if (Sync.FriendlyFire) TakeFriendlyFire(puppets, linkedPuppets);
             if (lead == myId) { _law.OwnerTick(_link, linkedPuppets, now); _doors.Tick(_link, lead, positions, now); }
             else _doors.Tick(_link, lead, null, now);
             Trace("tick: mirrors (bubbles)");
@@ -1278,8 +1330,89 @@ namespace RDR2Coop.Mod
         // Whose world a player's vehicle id is in, in either mode (older versions send no owner: their area owner's).
         static byte VehicleWorld(PlayerState st, byte remoteId) => st.VehicleOwner != 0 ? st.VehicleOwner : st.Following != 0 ? st.Following : remoteId;
 
-        // A hit on one of our NPCs (when our game runs the area), or an NPC in
-        // someone else's game hitting our character (EntityId 0).
+        // Friendly fire (FriendlyFire.cs, from Erekle2909's fork): our shots on the stand-ins of partners whose area our
+        // game doesn't run (those it does run are read with their NPC hits). Their NPC damage isn't ours to send.
+        void TakeFriendlyFire(Dictionary<byte, Puppet> puppets, Dictionary<byte, Puppet> readAlready)
+        {
+            var me = Game.Player.Character;
+            if (me == null || !me.Exists()) return;
+            foreach (var kv in puppets)
+            {
+                if (readAlready != null && readAlready.ContainsKey(kv.Key)) continue;
+                kv.Value.TakeHitsSplit(me.Handle, out _, out int ours, out int bone);
+                if (ours > 0) SendFriendlyFireHit(kv.Key, ours, bone);
+            }
+        }
+
+        // Our shot on a partner's stand-in: theirs to feel, only when both of us have friendly fire on.
+        long _ffSentLogMs;
+        void SendFriendlyFireHit(byte targetId, int damage, int bone)
+        {
+            if (!_remotes.TryGetValue(targetId, out var tr) || !tr.HasLast || !FriendlyFireRules.Mutual(Sync.FriendlyFire, tr.Last.Pose)) return;
+            short capped = (short)Math.Min(damage, Hit.MaxDamage);
+            _link.SendHit(targetId, 0, capped, bone, Hit.FriendlyFireFlag);
+            long now = _clock.ElapsedMilliseconds;
+            if (now - _ffSentLogMs > 1000) { _ffSentLogMs = now; Log($"friendly fire: hit {_link.NameOf(targetId)} for {capped} (bone {bone})"); }
+        }
+
+        // A partner's shot on us: a bullet is fired at the hit bone for the game's own impact and flinch. Half a second
+        // later we look whether it landed; if it missed (cover, a bone that moved), the damage goes in directly.
+        struct FfCheck { public int Health, Damage, Bone, Inflictor; public long AtMs; public bool Applied; }
+        FfCheck _ffCheck;
+
+        void CheckFriendlyFireLanded(Ped me, long now)
+        {
+            if (_ffCheck.AtMs == 0 || now - _ffCheck.AtMs < 500) return;
+            var c = _ffCheck;
+            _ffCheck = default(FfCheck);
+            if (me == null || !me.Exists() || me.IsDead || _down.IsDown) return;
+            int health = ENTITY.GET_ENTITY_HEALTH(me.Handle);
+            if (!c.Applied && health >= c.Health)
+            {
+                PED.APPLY_DAMAGE_TO_PED(me.Handle, c.Damage, 0, c.Bone, Peds.Exists(c.Inflictor) ? c.Inflictor : 0);
+                Log($"friendly fire: the bullet missed, damage applied directly (health {c.Health} -> {ENTITY.GET_ENTITY_HEALTH(me.Handle)})");
+            }
+            else Log($"friendly fire: health {c.Health} -> {health}");
+        }
+
+        void OnPartnerShot(byte from, Hit hit, Ped me, long nowMs)
+        {
+            bool hasShooter = _remotes.TryGetValue(from, out var sr) && sr.HasLast;
+            bool mutual = hasShooter && FriendlyFireRules.Mutual(Sync.FriendlyFire, sr.Last.Pose);
+            bool busy = TableGames.Busy || Activities.Busy || MissionProbe.InMissionScene || Cutscenes.Playing;
+            if (!hasShooter || !FriendlyFireRules.CanAccept(mutual, _down.IsDown || me.IsDead, busy, sr.Last.Position, ToNet(me.Position)))
+            {
+                if (!mutual) Log($"friendly fire: ignored a hit from {_link.NameOf(from)} (needs FriendlyFire on both sides)");
+                return;
+            }
+            int dmg = FriendlyFireRules.EffectiveDamage(hit.Damage, hit.Bone);
+            if (dmg <= 0) return;
+            Log($"friendly fire: {_link.NameOf(from)} hit us for {dmg} (bone {hit.Bone})");
+            bool standIn = sr.Puppet != null && sr.Puppet.Exists;
+            int inflictor = standIn ? sr.Puppet.Handle : 0;
+            if (standIn) sr.Puppet.FlashThreat(me.Position);
+            if (_down.WouldFinish(dmg)) { _down.GoDown($"shot by {_link.NameOf(from)}"); return; }
+            _ffCheck = new FfCheck { Health = ENTITY.GET_ENTITY_HEALTH(me.Handle), Damage = dmg, Bone = hit.Bone, Inflictor = inflictor, AtMs = nowMs };
+            uint weapon = sr.Last.Weapon;   // what they hold, off their state: the bullet's sound, impact and blood
+            if (standIn && weapon != 0 && WEAPON.IS_WEAPON_VALID(weapon) && (WEAPON.IS_WEAPON_A_GUN(weapon) || WEAPON.IS_WEAPON_BOW(weapon)))
+            {
+                // A bullet through the hit bone (default ID_SKEL_SPINE3 = 14413) from the shooter's side, so the game plays
+                // the real impact, flinch, blood and the hit's direction.
+                int targetBone = hit.Bone != 0 ? hit.Bone : 14413;
+                var hitPt = PED.GET_PED_BONE_COORDS(me.Handle, targetBone, 0f, 0f, 0f);
+                var dir = sr.Puppet.Position - me.Position;
+                dir.Z = 0f;
+                float len = dir.Length();
+                var unit = len > 0.1f ? dir * (1f / len) : new Vector3(1f, 0f, 0f);
+                var fromPos = hitPt + unit * Math.Min(Math.Max(len, 0.8f), 2.5f);
+                var toPos = hitPt - unit * 0.6f;
+                MISC.SHOOT_SINGLE_BULLET_BETWEEN_COORDS(fromPos, toPos, dmg, true, weapon, inflictor, true, false, -1f, false);
+            }
+            else { PED.APPLY_DAMAGE_TO_PED(me.Handle, dmg, 0, hit.Bone, inflictor); _ffCheck.Applied = true; }
+        }
+
+        // A hit on one of our NPCs (when our game runs the area), an NPC in someone else's game hitting our character
+        // (EntityId 0), or a partner's own shot on us (EntityId 0 with Hit.FriendlyFireFlag).
         long _hitLogMs, _hitReactMs = -2000;
         void OnHit(byte from, Hit hit)
         {
@@ -1303,8 +1436,14 @@ namespace RDR2Coop.Mod
                     // Burning here: our fire burns it (a partner's fire bottle is made here too), so their copy's burns would count twice.
                     if (Sync.Explosions && Peds.Exists(victim) && FIRE.IS_ENTITY_ON_FIRE(victim)) return;
                     _law.BeforeGuestHit(from, victim, _clock.ElapsedMilliseconds);   // the crime is theirs, not ours
-                    _owned.ApplyHit(hit, r.Puppet);
+                    _owned.ApplyHit(hit, r.Puppet, _remotes.Values.Where(x => x.Puppet != null).Select(x => x.Puppet));
                 }
+                return;
+            }
+            if (FriendlyFireRules.IsPartnerShot(hit))
+            {
+                var shot = Game.Player.Character;
+                if (shot != null && shot.Exists() && !shot.IsDead) OnPartnerShot(from, hit, shot, nowMs);
                 return;
             }
             // Only the game that runs our area has NPCs that can reach us.
@@ -1354,6 +1493,7 @@ namespace RDR2Coop.Mod
             s.Weapon = WeaponInHand(me.Handle);
             s.Health = _partyList.Health(me.Handle, now);
             s.Pose |= Stance.Read(me.Handle, now);
+            if (Sync.FriendlyFire) s.Pose |= PoseFlags.FriendlyFire;   // partners only hurt us, and we them, when both have it (FriendlyFire.cs)
             AimSender.Capture(ref s);
             if (Visuals.Wear) Wear.Ours(me.Handle, now, ref s);
             if (Visuals.Emotes) s.Scenario = Emotes.Ours(me.Handle, now);
@@ -1458,6 +1598,7 @@ namespace RDR2Coop.Mod
             {
                 // Testing aid: a coach (or cart) with its horses, 8 m ahead.
                 var me = Game.Player.Character;
+                if (me == null || !me.Exists()) return;
                 var at = me.Position + me.ForwardVector * 8f;
                 foreach (var name in new[] { "stagecoach001x", "cart01", "wagon02x" })
                 {
@@ -1476,6 +1617,7 @@ namespace RDR2Coop.Mod
             {
                 // Testing aid: a passenger train at our feet (stand on the rails), rolling at 8 m/s.
                 var me = Game.Player.Character;
+                if (me == null || !me.Exists()) return;
                 int train = TrainConfigs.Create(TrainConfigs.Default, me.Position, true, true);
                 if (train == 0) { Say("Co-op: no train - see RDR2Coop.log"); return; }
                 VEHICLE.SET_TRAIN_SPEED(train, 8f);
@@ -1488,6 +1630,7 @@ namespace RDR2Coop.Mod
             {
                 // To the nearest other player we can see.
                 var me = Game.Player.Character;
+                if (me == null || !me.Exists()) return;
                 var target = _remotes.Values.Where(r => r.Puppet != null && r.Puppet.Exists)
                     .OrderBy(r => r.Puppet.Position.DistanceTo(me.Position)).FirstOrDefault();
                 if (target == null) { Say("Co-op: nobody close enough to teleport to"); return; }
@@ -1590,6 +1733,9 @@ namespace RDR2Coop.Mod
 
         internal static Vec3 ToNet(Vector3 v) => new Vec3(v.X, v.Y, v.Z);
         internal static Vector3 ToGame(Vec3 v) => new Vector3(v.X, v.Y, v.Z);
+
+        // A partner's last pose (crouched, aiming...): our mission's stealth spots a crouching guest only close by.
+        PoseFlags PoseOf(byte id) => _remotes.TryGetValue(id, out var r) && r.HasLast ? r.Last.Pose : PoseFlags.None;
 
         internal static void Say(string text) => Notify.Say(text);   // one queue for every line (Mod/Notify.cs)
 

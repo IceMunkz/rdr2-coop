@@ -244,11 +244,17 @@ namespace RDR2Coop.Net
         readonly Dictionary<byte, Pending> _bySender = new Dictionary<byte, Pending>();
         readonly Dictionary<byte, uint> _lastDone = new Dictionary<byte, uint>();
 
+        const uint SeqResetGap = 100;   // sender restarted (e.g. crash/rejoin with same id): seq jumped back well past normal reordering
+
         public bool Add(byte from, WorldSnapshot part, out WorldSnapshot whole)
         {
             whole = default(WorldSnapshot);
             if (part.PartCount == 0 || part.Part >= part.PartCount) return false;
-            if (_lastDone.TryGetValue(from, out var done) && part.Seq <= done) return false;
+            if (_lastDone.TryGetValue(from, out var done) && part.Seq <= done)
+            {
+                if (done - part.Seq > SeqResetGap) { _lastDone.Remove(from); _bySender.Remove(from); }
+                else return false;
+            }
             if (!_bySender.TryGetValue(from, out var p) || part.Seq > p.Seq)
                 _bySender[from] = p = new Pending { Seq = part.Seq, Parts = new WorldSnapshot[part.PartCount] };
             else if (part.Seq < p.Seq || p.Parts.Length != part.PartCount) return false;
@@ -277,6 +283,12 @@ namespace RDR2Coop.Net
         {
             _bySender.Remove(from);
             _lastDone.Remove(from);
+        }
+
+        public void Clear()
+        {
+            _bySender.Clear();
+            _lastDone.Clear();
         }
     }
 
@@ -357,6 +369,7 @@ namespace RDR2Coop.Net
         public const int MaxDamage = 1000;          // no gun does more
         public const uint RagdollFlag = 1u;         // EntityId 0 (hit on a player): their stand-in was knocked into ragdoll
         public const short Wound = -1;              // no damage: the owner's wound to paint on the receiver's copy (src/Net/Gore.cs; older builds drop it)
+        public const uint FriendlyFireFlag = 2u;    // EntityId 0: the sender's own shot, not an NPC's (FriendlyFire.cs)
         /// <summary>A hit's damage worth applying: a gun's, or the kill marker. Anything else is a bad packet.</summary>
         public static bool Sane(short damage) => damage >= 1 && (damage <= MaxDamage || damage == Kill);
     }
