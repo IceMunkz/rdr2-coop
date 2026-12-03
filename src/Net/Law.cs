@@ -23,6 +23,24 @@ namespace RDR2Coop.Net
             0xCCE1CCBD /* CRIME_ASSAULT_LIVESTOCK */, 0x9569C546 /* CRIME_MURDER_LIVESTOCK */,
         };
 
+        // A follower's game also keeps these off them in another game's area (src/Mod/Law.cs, FollowerTick): what
+        // they do to copies there (a punch thrown, a gun pointed, a copy's horse taken) is the owner's game to judge.
+        public static readonly uint[] FollowerExtra =
+        {
+            Joaat("CRIME_THREATEN"), Joaat("CRIME_TRESPASSING"), Joaat("CRIME_STOLEN_HORSE"), Joaat("CRIME_HORSE_THEFT"),
+            Joaat("CRIME_VEHICLE_THEFT"), Joaat("CRIME_LOOTING"), Joaat("CRIME_VANDALISM"), Joaat("CRIME_HOGTIE"),
+            Joaat("CRIME_KIDNAPPING"), Joaat("CRIME_INTIMIDATION"),
+        };
+
+        // Jenkins one-at-a-time on the lowercased name, as the game's GET_HASH_KEY.
+        public static uint Joaat(string s)
+        {
+            uint h = 0;
+            foreach (char ch in s.ToLowerInvariant()) { h += ch; h += h << 10; h ^= h >> 6; }
+            h += h << 3; h ^= h >> 11; h += h << 15;
+            return h;
+        }
+
         // Lawmen, as Rockstar's own scripts tell them: their default relationship group.
         public const uint RelCop = 0x2A318608, RelGuamaLaw = 0x065A12C3;
 

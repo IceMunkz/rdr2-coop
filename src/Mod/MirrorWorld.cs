@@ -391,6 +391,9 @@ namespace RDR2Coop.Mod
                     PED.SET_PED_CONFIG_FLAG(ped, 265, false);   // PCF_DrownsInWater
                     PED.SET_PED_CONFIG_FLAG(ped, 266, false);   // PCF_DiesInstantlyWhenSwimming
                 }
+                // A copy carries only what the owner says its NPC holds (the weapon lines below), never its model's own
+                // loadout: a brawling copy with a revolver of its own drew it on a guest in a saloon fist fight (3 Dec).
+                if (!bound && PED.IS_PED_HUMAN(ped)) WEAPON.REMOVE_ALL_PED_WEAPONS(ped, true, true);   // animals keep their bite
             }
             if (Cutscenes.Scripted.Contains(m.Ped)) return;   // playing the host's cutscene here
 
@@ -999,6 +1002,7 @@ namespace RDR2Coop.Mod
                         // Brawling with a player in the owner's game: brawl with the same player here. Its
                         // fists can't actually hurt anyone (Melee.cs zeroes what reaches us; puppets' traps
                         // skip copies): the damage comes from the owner's game, like with bullets.
+                        if (changed && PED.IS_PED_HUMAN(m.Ped)) FistsOnly(m, e.Weapon);
                         int enemy = FightTarget(e, puppets);
                         if (enemy == 0) return false;   // nobody here to fight: follow instead
                         if (Peds.Position(m.Ped).DistanceTo(Peds.Position(enemy)) > 25f) return false;   // too far: follow first
@@ -1111,6 +1115,22 @@ namespace RDR2Coop.Mod
             _clerkFor[e.Id] = clerk;
             CoopScript.Log($"shop: the owner's {e.Model:X8} ({e.Id}) is our clerk {ENTITY.GET_ENTITY_MODEL(clerk):X8} here: no copy on top of it");
             return clerk;
+        }
+
+        // A brawl stays a brawl here: the copy holds only the melee weapon (or bare fists) the owner's NPC fights with,
+        // and the combat task can't pick a gun (a scripted saloon fight turned into a gunfight on a guest's screen).
+        static uint _unarmed;
+        static void FistsOnly(Mirror m, uint weapon)
+        {
+            if (_unarmed == 0) _unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
+            bool melee = weapon != 0 && weapon != _unarmed && WEAPON.IS_WEAPON_VALID(weapon)
+                         && (WEAPON.IS_WEAPON_MELEE_WEAPON(weapon) || WEAPON._IS_WEAPON_KNIFE(weapon));
+            WEAPON.REMOVE_ALL_PED_WEAPONS(m.Ped, true, true);
+            if (melee) WEAPON.GIVE_WEAPON_TO_PED(m.Ped, weapon, 1, true, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
+            WEAPON.SET_CURRENT_PED_WEAPON(m.Ped, melee ? weapon : _unarmed, true, 0, false, false);
+            m.Weapon = melee ? weapon : _unarmed;
+            PED.SET_PED_COMBAT_ATTRIBUTES(m.Ped, 5, true);    // CA_CAN_FIGHT_ARMED_PEDS_WHEN_NOT_ARMED: fists against a gun too
+            PED.SET_PED_COMBAT_ATTRIBUTES(m.Ped, 46, true);   // CA_ALWAYS_FIGHT: no running from a player who draws
         }
 
         // Who a brawling copy goes for: us, or the stand-in of the player it fights.
@@ -1311,6 +1331,11 @@ namespace RDR2Coop.Mod
             int ped = Adoption.Pick(cands, e.Model, e.Position);
             if (ped == 0) return 0;
             ENTITY.SET_ENTITY_AS_MISSION_ENTITY(ped, true, true);   // ours to steer and remove now
+            // Obedient like a spawned copy (Peds.Spawn): without this an adopted townsman kept his own mind, and in the
+            // hostile group (which hates us) he fought us on his own, with his own gun and real bullets (3 Dec report).
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, true);
+            PED.SET_PED_KEEP_TASK(ped, true);
+            TASK.CLEAR_PED_TASKS(ped, false, false);
             Peds.Ours.Add(ped);   // never hidden or cleared as a stray while it's a mirror
             CoopScript.Log($"adopted our own {e.Model:X8} as the copy of {e.Id}: no delete + spawn");
             return ped;

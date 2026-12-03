@@ -8,6 +8,9 @@
 // player's crimes), so the wanted level and bounty are theirs, in that region; the
 // lawmen here who saw it go after their stand-in, so their copies shoot at them.
 // Story missions run their own law: nothing happens in them.
+// A follower's own game never books crimes while it shows another game's area (3 Dec report: a guest punching the
+// copies in a saloon brawl got their own game's sheriff, who shot them; the host never saw him). The people there are
+// copies: the owner's game judges what we do to the real ones and tells us (OnNotice), which is let through.
 using System.Collections.Generic;
 using System.Linq;
 using RDR2;
@@ -38,6 +41,11 @@ namespace RDR2Coop.Mod
         long _lastGuestHitMs = -60000, _lastOwnMs = -60000, _lastCheckMs, _lastRefusedMs = -60000, _lastHeldLogMs = -60000;
         bool _holding;
         int _heldSeen;
+        // Follower side: crimes our game would book against us for what we do to copies.
+        const int ReportGraceMs = 3000;   // an owner's crime we report ourselves goes through (OnNotice)
+        long _reportedMs = -60000, _followerLogMs = -60000;
+        bool _followerHolding;
+        int _followerSeen = -1;
 
         // Owner side, just before a partner's hit is applied: who it was and whether the NPC already fought us.
         public void BeforeGuestHit(byte by, int ped, long now)
@@ -51,6 +59,33 @@ namespace RDR2Coop.Mod
                 By = by, LastHitMs = now, Human = PED.IS_PED_HUMAN(ped), Lawman = IsLawman(ped),
                 Provoked = !OwnedWorld.IsHostile(ped, PLAYER.PLAYER_PED_ID(), _followers.Values),
             };
+        }
+
+        // Follower side, every frame: while we show another game's area (not bubbles, where our own world is real
+        // around us), our game charges us with nothing; the owner's game charges us for the real crimes.
+        public void FollowerTick(bool showingOther, long now)
+        {
+            bool hold = Sync.Law && showingOther && now - _reportedMs >= ReportGraceMs;
+            int player = PLAYER.PLAYER_ID();
+            if (hold)
+            {
+                foreach (uint crime in LawRules.FromHits) LAW.SUPPRESS_CRIME_THIS_FRAME(player, crime, 0, 0, -1);
+                foreach (uint crime in LawRules.FollowerExtra) LAW.SUPPRESS_CRIME_THIS_FRAME(player, crime, 0, 0, -1);
+            }
+            if (hold != _followerHolding)
+            {
+                _followerHolding = hold;
+                if (showingOther || !hold) CoopScript.Log(hold ? "law: showing another game's area: our game books no crimes against us there (its owner does)"
+                                                              : "law: our own game's law is back");
+            }
+            if (!hold || now - _followerLogMs < 10000) return;
+            _followerLogMs = now;
+            int held = 0;
+            foreach (uint crime in LawRules.FromHits) held += LAW.NUM_CRIMES_SUPPRESSED(player, crime);
+            foreach (uint crime in LawRules.FollowerExtra) held += LAW.NUM_CRIMES_SUPPRESSED(player, crime);
+            if (_followerSeen >= 0 && held > _followerSeen)
+                CoopScript.Log($"law: kept {held - _followerSeen} crime(s) against copies off us (no lawmen of our own in another game's area)");
+            _followerSeen = held;
         }
 
         // Owner side, every frame while our game runs the area.
@@ -169,6 +204,7 @@ namespace RDR2Coop.Mod
                 return;
             }
             int bounty = LAW.GET_BOUNTY(PLAYER.PLAYER_ID());
+            _reportedMs = now;   // FollowerTick lets this one through
             LAW._REPORT_CRIME(PLAYER.PLAYER_ID(), crime, 0, 0, true);   // as Rockstar's scripts do: the game's own bounty, where we are
             CoopScript.Log($"law: {who}'s world saw us {LawRules.Name(crime)}: reported to our game (bounty before {bounty})");
             Say($"Co-op: you were seen {LawRules.Name(crime)} in {who}'s world: the bounty is yours");

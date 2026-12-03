@@ -21,7 +21,8 @@ namespace RDR2Coop.Mod
         readonly AggroSplit _split = new AggroSplit();
         readonly Dictionary<int, int> _baseAccuracy = new Dictionary<int, int>();   // enemies we made straighter: their own accuracy
         int _scaledFor = -1;   // partners the AI damage scale is set for (-1: the game's own)
-        long _lastPlanMs, _lastLogMs;
+        long _lastPlanMs, _lastLogMs, _lastBrawlLogMs = -60000;
+        static uint _unarmed;
 
         /// <summary>Every tick while our game runs the area. followers: the partners in it (their stand-ins).</summary>
         public void Tick(IDictionary<byte, Puppet> followers, byte myId, bool meDown, Func<byte, PlayerState?> stateOf, Func<byte, string> nameOf, long now)
@@ -51,7 +52,7 @@ namespace RDR2Coop.Mod
             }
 
             var enemies = new List<AggroEnemy>();
-            int scanned = 0, fighting = 0, sharedCount = 0;
+            int scanned = 0, fighting = 0, sharedCount = 0, brawlers = 0;
             foreach (int h in EntityScan.Peds(new[] { me.Position }, Range))
             {
                 scanned++;
@@ -76,6 +77,9 @@ namespace RDR2Coop.Mod
                 // player's own, LawSync) nor someone fighting one player over a quarrel of his.
                 bool shared = !LawSync.IsLawman(h) && (MissionProbe.StoryMission || MissionRoles.Side(h) == MissionRole.Enemy
                                                    || PED.GET_RELATIONSHIP_BETWEEN_PEDS(h, meH) == 5);
+                // A fist fight stays with whoever it's with: a scripted brawl (the Valentine saloon) given a combat task
+                // on a guest's stand-in could pull a gun, and a fist fight has no fire to share anyway.
+                if (shared && Brawling(h)) { shared = false; brawlers++; }
                 if (shared) sharedCount++;
                 enemies.Add(new AggroEnemy { Key = h, Position = CoopScript.ToNet(Peds.Position(h)), Target = who, Shared = shared });
                 if (Sync.PosseDifficulty && !_baseAccuracy.ContainsKey(h) && _baseAccuracy.Count < 128)
@@ -85,6 +89,7 @@ namespace RDR2Coop.Mod
                     PED.SET_PED_ACCURACY(h, PosseScale.Accuracy(own, partners));
                 }
             }
+            if (brawlers > 0 && now - _lastBrawlLogMs > 30000) { _lastBrawlLogMs = now; CoopScript.Log($"shared fire: {brawlers} fist fighter(s) stay on their target"); }
             foreach (var h in _baseAccuracy.Keys.Where(x => !Peds.Exists(x) || ENTITY.IS_ENTITY_DEAD(x)).ToList()) _baseAccuracy.Remove(h);
 
             if (!Sync.SplitAggro || enemies.Count == 0) return;
@@ -143,6 +148,15 @@ namespace RDR2Coop.Mod
             _split.Clear();
             if (_scaledFor >= 0) { PED.RESET_AI_WEAPON_DAMAGE_MODIFIER(); _scaledFor = -1; }
             RestoreAccuracy();
+        }
+
+        // In a fist fight (or one with a melee weapon), or holding no gun at all.
+        static bool Brawling(int h)
+        {
+            if (_unarmed == 0) _unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
+            if (PED.IS_PED_IN_MELEE_COMBAT(h)) return true;
+            uint w = Peds.CurrentWeapon(h);
+            return w == 0 || w == _unarmed || WEAPON.IS_WEAPON_MELEE_WEAPON(w) || WEAPON._IS_WEAPON_KNIFE(w);
         }
     }
 }

@@ -5732,6 +5732,9 @@ static class NetTests
                            "ASSAULT_ANIMAL", "MURDER_ANIMAL", "ASSAULT_LIVESTOCK", "MURDER_LIVESTOCK" };
         Check(LawRules.FromHits.SequenceEqual(held.Select(n => Joaat("CRIME_" + n))), "held-back crimes");
         Check(LawRules.RelCop == Joaat("rel_cop") && LawRules.RelGuamaLaw == Joaat("rel_guama_law"), "lawmen's groups");
+        Check(LawRules.Joaat("CRIME_MURDER") == LawRules.Murder && LawRules.Joaat("crime_murder") == LawRules.Murder, "the game's hash, any case");
+        Check(LawRules.FollowerExtra.Contains(Joaat("CRIME_THREATEN")) && !LawRules.FollowerExtra.Intersect(LawRules.FromHits).Any()
+              && LawRules.FollowerExtra.Distinct().Count() == LawRules.FollowerExtra.Length, "a follower's extra crimes: no repeats");
     }
 
     static void LawCharges()
