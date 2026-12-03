@@ -117,6 +117,7 @@ namespace RDR2Coop.Mod
         readonly HorseStow _horseStow = new HorseStow();
         readonly TackleSync _tackle = new TackleSync();
         readonly GroupPause _groupPause = new GroupPause();   // one player pauses: every game holds still
+        readonly TeamVotes _votes = new TeamVotes();          // the party votes on cutscene skips and mission choices
         long _lastMountCheck, _lastMountSent;
         uint _mountSig;
         int _lastMount;
@@ -394,6 +395,7 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.Cutscene) { _cutscenes.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.GroupPause) { _groupPause.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Transition) { _party.OnTransition(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
+                if (n.Kind == NoticeKind.TeamVote) { _votes.OnNotice(from, n.Text, _link, _cutscenes, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Ping) { _pings.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Money) { _gifts.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Emote) { _emotes.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
@@ -513,6 +515,7 @@ namespace RDR2Coop.Mod
             ClearBubbleMirrors();
             _owned.Clear();   // migration loans: the mirrors' Clear already handed the peds back
             _groupPause.Clear();   // nobody to wait for: our game runs
+            _votes.Clear();
             _owner = 0;
         }
 
@@ -1001,6 +1004,8 @@ namespace RDR2Coop.Mod
             Trace("tick: cutscenes");
             if (_link.IAmHost) _cutscenes.HostTick(_link, _owned, _missionProbe.Running ?? MissionProbe.TestMission, _party.IsHosting, now);
             else _cutscenes.GuestTick(_party.IsMember && _party.Near, bubble ? BubbleMirror(_link.HostId) : _mirror, id => _remotes.TryGetValue(id, out var cr) && cr.Puppet != null && cr.Puppet.Exists ? cr.Puppet.Handle : 0, _link.HostId, now);
+            Trace("tick: team votes");   // after the party's black screen: the vote panel draws over it
+            _votes.Tick(_link, _party.IsHosting, _party.Members, _party.IsMember, !_link.IAmHost && _cutscenes.HostLive(now), _missionProbe.Running, now);
             Trace("tick: enRage link");
             _enrage.Tick(_link, _down.IsDown, now);
             if (bubble) { if (_linked.Contains(_link.HostId) && !TableGames.Busy) _enrage.DrawNames(_link.HostId, BubbleMirror(_link.HostId).HandleOf); }
@@ -1281,6 +1286,7 @@ namespace RDR2Coop.Mod
             if (_browser.OnKey(e.KeyCode)) return;
             if (_logs != null && _logs.OnKey(e.KeyCode)) return;   // the beta-logs question comes before every other Y/N
             if (_hostWorld != null && _hostWorld.OnKey(e.KeyCode)) return;   // bring back the last session's checkpoint?
+            if (_votes.OnKey(e.KeyCode, _link, _clock.ElapsedMilliseconds)) return;   // Y/N or 1-4 while a team vote is up
             if (TableGames.Busy && (e.KeyCode == Keys.Y || e.KeyCode == Keys.N)) return;   // the questions they answer wait too
             if (Activities.Busy && (e.KeyCode == _teleportKey || e.KeyCode == _travelKey || e.KeyCode == _ride.Key)) { Say("Co-op: finish what you're doing first"); return; }
             if (_partyKey != Keys.None && e.KeyCode == _partyKey) { _party.Toggle(_link); return; }
