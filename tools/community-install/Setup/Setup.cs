@@ -88,6 +88,7 @@ static class Setup
             string v = Path.Combine(Here, "VERSION.txt");
             White("RDR2 Co-op Community Fixes " + (File.Exists(v) ? File.ReadAllText(v).Trim() : "") + " (unofficial) - setup");
             Say("Story mode only. Never use mods in Red Dead Online (ScriptHookRDR2 closes the game if you try).");
+            Say("Run this again any time to update, change your settings, or uninstall (U): uninstalling makes the game safe for Red Dead Online again.");
             if (!OptUninstall && !File.Exists(Path.Combine(Files, "RDR2Coop.asi")))
                 throw new Exception("the 'files' folder isn't next to this program. Unpack the whole zip first (right-click it > Extract All), " +
                                     "then run RDR2-Coop-Setup.exe from the unpacked folder.");
@@ -113,13 +114,20 @@ static class Setup
 
             if (OptUninstall) { Uninstall(game); return 0; }
             bool change = !configured || OptHost || OptJoin != null;
-            if (configured && !change && !OptKeep)
+            // Installed already (set up or not): this same program updates, changes the settings, or uninstalls.
+            if (installed && !OptKeep && !OptHost && OptJoin == null)
             {
                 Step("Already installed");
-                Say("  RDR2 Co-op is already installed here, set up to " + (hosts ? "HOST " + (HostsByIp(cur) ? "on your own IP" : "over Tailscale") : "JOIN " + Get(cur, "Server")) + ".");
-                char c = Choice("  Press Enter to update it and keep your settings, C to change them (host/join, Tailscale/your IP), or U to uninstall", "CU");
+                if (configured)
+                    Say("  RDR2 Co-op is already installed here, set up to " + (hosts ? "HOST " + (HostsByIp(cur) ? "on your own IP" : "over Tailscale") : "JOIN " + Get(cur, "Server")) + ".");
+                else Say("  RDR2 Co-op is already installed here, but not set up to host or join yet.");
+                Say("  U uninstalls it: every file co-op added to the game goes (ScriptHookRDR2 too), your saves can go back");
+                Say("  to how they were before co-op, and the game folder is checked so Red Dead Online is safe to play again.");
+                char c = Choice(configured
+                    ? "  Press Enter to update it and keep your settings, C to change them (host/join, Tailscale/your IP), or U to uninstall"
+                    : "  Press Enter to set it up, or U to uninstall", configured ? "CU" : "U");
                 if (c == 'U') { Uninstall(game); return 0; }
-                change = c == 'C';
+                if (configured) change = c == 'C';
             }
 
             // The one question, up front, so the rest can run by itself.
@@ -840,19 +848,51 @@ static class Setup
             if (File.Exists(Path.Combine(scripts, f))) File.Delete(Path.Combine(scripts, f));
         string ini = Path.Combine(scripts, "RDR2Coop.ini");
         if (File.Exists(ini) && YesNo("  Also remove your co-op settings (scripts\\RDR2Coop.ini)?", false)) { File.Delete(ini); Say("  removed scripts\\RDR2Coop.ini"); }
-        if (File.Exists(Path.Combine(game, "ScriptHookRDR2.dll")) && YesNo("  Also remove ScriptHookRDR2? Other mods may need it.", false))
-            foreach (var f in new[] { "dinput8.dll", "ScriptHookRDR2.dll" })
-            {
-                string t = Path.Combine(game, f);
-                if (File.Exists(t + ".before-coop")) { MoveOver(t + ".before-coop", t); Say("  " + f + " put back as it was before co-op"); }
-                else if (File.Exists(t)) { File.Delete(t); Say("  removed " + f); }
-            }
+        // ScriptHookRDR2 goes too unless the player keeps it for other story-mode mods: Red Dead Online must never see it.
+        if (File.Exists(Path.Combine(game, "ScriptHookRDR2.dll")) || File.Exists(Path.Combine(game, "dinput8.dll")))
+        {
+            Say("  ScriptHookRDR2 (dinput8.dll and ScriptHookRDR2.dll) loads mods into the game. Removing it makes the game");
+            Say("  safe for Red Dead Online again; keep it only if you use other story-mode mods.");
+            if (YesNo("  Remove ScriptHookRDR2?", true))
+                foreach (var f in new[] { "dinput8.dll", "ScriptHookRDR2.dll" })
+                {
+                    string t = Path.Combine(game, f);
+                    if (File.Exists(t)) { File.Delete(t); Say("  removed " + f); }
+                    // Another mod's copy from before co-op stays aside (.before-coop): putting it back would load mods again.
+                    if (File.Exists(t + ".before-coop")) Say("  " + f + ".before-coop (another mod's copy from before co-op) is left as it is, switched off");
+                }
+        }
         string shdn = Path.Combine(game, "ScriptHookRDRDotNet.asi");
-        if (File.Exists(shdn + ".off") && !File.Exists(shdn)) { File.Move(shdn + ".off", shdn); Say("  ScriptHookRDRDotNet.asi switched back on"); }
+        if (File.Exists(shdn + ".off") && !File.Exists(shdn)) Say("  ScriptHookRDRDotNet.asi (another mod loader) stays switched off (ScriptHookRDRDotNet.asi.off)");
         if (!OptNoFirewall && Netsh("advfirewall firewall delete rule name=\"" + FirewallRule + "\"")) Say("  removed the firewall rule");
         if (!OptNoRegister) UnregisterUninstaller();
+        CheckOnlineSafe(game);
         Ok("  Done. Your save backups are kept (Documents\\Rockstar Games\\Red Dead Redemption 2\\Profiles-*): delete them yourself");
         Ok("  once you're happy. Tailscale stays installed (remove it in Windows Settings > Apps if you like).");
+    }
+
+    // After uninstalling: anything left in the game folder that loads code into the game (ours or another mod's).
+    // Red Dead Online is only safe with none of it; the list says what to remove.
+    static void CheckOnlineSafe(string game)
+    {
+        Step("Red Dead Online check");
+        var left = new List<string>();
+        foreach (var name in new[] { "dinput8.dll", "ScriptHookRDR2.dll", "version.dll", "winmm.dll", "RDR2Coop.asi", "ScriptHookRDRDotNet.asi" })
+            if (File.Exists(Path.Combine(game, name))) left.Add(name);
+        foreach (var f in Directory.GetFiles(game, "*.asi")) if (!left.Contains(Path.GetFileName(f))) left.Add(Path.GetFileName(f));
+        foreach (var dir in new[] { "lml", "RDR2Coop" })
+            if (Directory.Exists(Path.Combine(game, dir)) && Directory.EnumerateFiles(Path.Combine(game, dir), "*.dll", SearchOption.AllDirectories).Any())
+                left.Add(dir + "\\ (has .dll files)");
+        string scripts = Path.Combine(game, "scripts");
+        if (Directory.Exists(scripts) && Directory.EnumerateFiles(scripts, "*.dll", SearchOption.AllDirectories).Any()) left.Add("scripts\\ (has .dll files)");
+        if (left.Count == 0)
+        {
+            Ok("  No mod loaders or mod files are left in the game folder: Red Dead Online is safe to play again.");
+            return;
+        }
+        Yellow("  These still load mods into the game (another mod's, or ones you chose to keep):");
+        foreach (var l in left) Yellow("    " + Path.Combine(game, l));
+        Yellow("  Move them out of the game folder before you play Red Dead Online: mods aren't allowed there.");
     }
 
     // ------------------------------------------------------------ putting saves back

@@ -5,6 +5,7 @@
 //  3. unpacks it to a new temporary folder and runs the RDR2-Coop-Setup.exe in it, in this window, passing on any
 //     options (see tools/community-install/Setup/Setup.cs: everything else happens there);
 //  4. deletes the temporary folder once setup has finished. (Setup keeps its own uninstaller copy elsewhere.)
+// Run again on a game that has co-op, it uninstalls too (U), which leaves the game folder safe for Red Dead Online.
 // GPL-3.0, like the rest of the mod.
 using System;
 using System.ComponentModel;
@@ -23,6 +24,11 @@ static class Installer
         bool noElevate = args.Any(a => a.Equals("--no-elevate", StringComparison.OrdinalIgnoreCase));
         bool noPause = args.Any(a => a.Equals("--no-pause", StringComparison.OrdinalIgnoreCase)) || Console.IsInputRedirected;
         string self = Process.GetCurrentProcess().MainModule.FileName;
+        // Renamed to anything with "Uninstall" in it (RDR2-Coop-Uninstall.exe), it uninstalls; otherwise setup asks
+        // (an installed game gets Enter: update, C: change, U: uninstall).
+        if (Path.GetFileNameWithoutExtension(self).IndexOf("Uninstall", StringComparison.OrdinalIgnoreCase) >= 0
+            && !args.Any(a => a.Equals("--uninstall", StringComparison.OrdinalIgnoreCase)))
+            args = args.Concat(new[] { "--uninstall" }).ToArray();
         if (!noElevate && !IsAdmin())
         {
             try

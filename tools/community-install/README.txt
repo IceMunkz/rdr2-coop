@@ -80,7 +80,7 @@ between customers (CGNAT) and only Tailscale will work.
 UNINSTALL (and getting your own saves back)
 -------------------------------------------
 Windows Settings > Apps > Installed apps > "RDR2 Co-op Community Fixes
-(unofficial)" > Uninstall. (Or run RDR2-Coop-Setup.exe and type U.) It:
+(unofficial)" > Uninstall. (Or run RDR2-Coop-Setup.exe or the Installer.exe again and type U.) It:
 1. Finishes a co-op session that never ended. If the game crashed while you
    were a guest, the host's world can still be in your save slots. Your own
    saves are put back, and the host's are moved aside, not deleted.
@@ -91,8 +91,13 @@ Windows Settings > Apps > Installed apps > "RDR2 Co-op Community Fixes
    Before putting any back, your saves as they are now are backed up too
    (Profiles-before-restore-<date>), so nothing is lost either way. Only
    save files are replaced; the game's other files are left alone.
-3. Removes the mod and the firewall rule, and asks before removing your
-   settings or ScriptHookRDR2.
+3. Removes the mod and the firewall rule, and ScriptHookRDR2 too (say N to
+   keep it for other story-mode mods). It asks before removing your settings.
+4. Checks the game folder for anything still loading mods (ScriptHookRDR2,
+   .asi files, dinput8.dll, scripts\*.dll, lml) and lists it. When nothing is
+   left it says so: Red Dead Online is safe to play again.
+The single-file installer (RDR2-Coop-...-Installer.exe) does the same: run it
+on a game that has co-op and type U.
 The backups stay in Documents\Rockstar Games\Red Dead Redemption 2 as
 Profiles-before-coop-<date> (made at the first install), Profiles-backup-<date>
 (each later run) and Profiles-before-restore-<date>: delete them yourself

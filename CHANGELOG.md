@@ -3,7 +3,20 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
-## Unreleased (next community build) - protocol 14
+## 0.9.0-beta.8.8-community.4 (community build, 3 Dec 2026) - protocol 14
+The co-op overhaul. Everything below is new and NOT yet tested in game: please
+send both players' logs (scripts\RDR2Coop.log) with any problem.
+- Setup and the single-file installer double as the uninstaller: run either on
+  a game that has co-op and it offers U (uninstall) as well as update and
+  change; an Installer.exe renamed to contain "Uninstall" uninstalls straight
+  away. Uninstalling now removes ScriptHookRDR2 (dinput8.dll and
+  ScriptHookRDR2.dll) unless you say N, no longer puts another mod's loader
+  back, and ends with a Red Dead Online check: it lists anything left in the
+  game folder that loads mods (.asi files, dinput8.dll, scripts\*.dll, lml),
+  or says the game is safe for Red Dead Online again. Going to Red Dead Online
+  with co-op installed is already stopped by ScriptHookRDR2, which closes the
+  game before it connects; the game's own Online menu entry can't be removed
+  without replacing Rockstar's menu files, which this build doesn't do.
 - No more "mission party" to manage: a guest is simply with the host. Close
   to the host, their cutscenes and loading screens take you along as before.
   In free roam you go where you like: the old 30-second "going to <host> -
