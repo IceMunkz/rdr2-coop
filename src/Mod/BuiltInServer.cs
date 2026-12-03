@@ -68,7 +68,8 @@ namespace RDR2Coop.Mod
             try
             {
                 if (upnp) OpenPort();
-                long nextRenew = Environment.TickCount + RenewMs;
+                var clock = System.Diagnostics.Stopwatch.StartNew();   // not TickCount: past 24.9 days of uptime it wraps and the lease was never renewed (from Erekle2909's fork)
+                long nextRenew = clock.ElapsedMilliseconds + RenewMs;
                 string lastError = "", lastRenewError = null, lastIp = _upnp?.PublicIp;
                 do
                 {
@@ -80,10 +81,10 @@ namespace RDR2Coop.Mod
                         else if (err == null && lastError != null) CoopScript.Log("listed online as '" + _roomName + "'");
                         lastError = err;
                     }
-                    if (_upnp != null && Environment.TickCount - nextRenew >= 0)   // keep the lease alive
+                    if (_upnp != null && clock.ElapsedMilliseconds >= nextRenew)   // keep the lease alive
                     {
                         string err = _upnp.Open(_port);
-                        nextRenew = Environment.TickCount + RenewMs;
+                        nextRenew = clock.ElapsedMilliseconds + RenewMs;
                         if (err != null && err != lastRenewError) Note("Co-op: the router stopped opening UDP " + _port + " (" + err + "): friends can't join until it's open again or forwarded by hand.");
                         lastRenewError = err;
                         _opened = err == null && !string.IsNullOrWhiteSpace(_upnp.PublicIp);

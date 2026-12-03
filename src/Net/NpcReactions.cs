@@ -16,6 +16,20 @@ namespace RDR2Coop.Net
         public const float SpotRange = 40f;     // stealth: further than this nobody spots a guest
         public const float AssistRange = 60f;   // fights: NPCs fighting this close to a guest's stand-in may take them on too
 
+        // Stealth and sneaking (from Erekle2909's fork): a crouching guest is spotted only close by and after a longer
+        // look, as the game treats a sneaking player; and while the host sneaks unspotted, guests don't raise the alarm
+        // at all (their stand-ins can't hide the way the host does, and blew stealth missions the host was sneaking through).
+        public const float CrouchSpotRange = 12f;
+        public const int SpotAfterMs = 1000, CrouchSpotAfterMs = 2500;
+
+        public static float SpotRangeFor(bool crouching) => crouching ? CrouchSpotRange : SpotRange;
+        public static int SpotAfterFor(bool crouching) => crouching ? CrouchSpotAfterMs : SpotAfterMs;
+
+        /// <summary>No guest is spotted this sweep: the host is sneaking (crouched), not in a fight, and no NPC of
+        /// ours fights them.</summary>
+        public static bool HostSneaking(bool hostCrouching, bool hostInCombat, bool anyoneFightingHost) =>
+            hostCrouching && !hostInCombat && !anyoneFightingHost;
+
         // Whether an NPC that has a guest in plain sight raises the alarm (goes for them) in a story mission.
         // The mission map knows best; otherwise only those who dislike or hate us do, and mission people with no
         // relationship yet (story enemies before the fight starts). Never friends, neutrals or town folk.

@@ -58,8 +58,12 @@ namespace RDR2Coop.Mod
         static string _label;
         long _createdMs, _loadLogMs;
         bool _hidMe;
+        int _hidMount;   // our horse, hidden while we watch (it stood in the middle of the shot)
         string _playing;
         readonly HashSet<string> _requested = new HashSet<string>();
+        // Every list this scene played here: a scene of three or more phases goes on to the next one each time, never
+        // back to one already played (before: only the first change went through). From Erekle2909's fork.
+        readonly HashSet<string> _playedLists = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         long _endedMs = -1;
         float _rate = 1f;
         readonly CutsceneRetry _retry = new CutsceneRetry();
@@ -270,10 +274,12 @@ namespace RDR2Coop.Mod
         }
 
         /// <summary>Guest side, every tick. member: we're in the host's mission party and close by (one who arrives or
-        /// joins while the host's cutscene runs starts it then, mid-way).</summary>
-        public void GuestTick(bool member, MirrorWorld mirror, Func<byte, int> standIn, byte host, long now)
+        /// joins while the host's cutscene runs starts it then, mid-way). hostInCutscene: the host's own state says it's
+        /// in a cutscene: a scene already playing here outlasts a few late notices (from Erekle2909's fork).</summary>
+        public void GuestTick(bool member, MirrorWorld mirror, Func<byte, int> standIn, byte host, long now, bool hostInCutscene = false)
         {
-            bool live = _last != null && !_last.End && now - _lastAtMs < CutsceneMsg.StaleMs;
+            bool live = _last != null && !_last.End && (now - _lastAtMs < CutsceneMsg.StaleMs
+                                                        || (hostInCutscene && _scene != 0 && now - _lastAtMs < CutsceneMsg.StaleMs * 4));
             // Not while our own story is being swapped for the host's: the restore restarts the game's scripts.
             bool want = On && member && live && !HostWorld.Swapping;
             if ((_scene != 0 || _hidMe) && (!want || _label != _last.Label)) Stop(want ? "the host moved on to another cutscene" : !live ? "the host's cutscene is over" : "we're not with the host");
@@ -303,7 +309,7 @@ namespace RDR2Coop.Mod
                     given.Add(b.Part);
                 }
                 ANIMSCENE.LOAD_ANIM_SCENE(_scene);
-                _createdMs = _loadLogMs = now; _started = false; _rate = 1f; _playing = _last.List; _requested.Clear(); _endedMs = -1;
+                _createdMs = _loadLogMs = now; _started = false; _rate = 1f; _playing = _last.List; _requested.Clear(); _playedLists.Clear(); _playedLists.Add(_last.List); _endedMs = -1;
                 _catchUp.Reset(); _catchingUp = false;
                 string note = plan.IncompleteCast ? "; incomplete non-host cast: scene creates native actors" : "";
                 int tries = _retry.Fails(_label);
@@ -343,6 +349,13 @@ namespace RDR2Coop.Mod
                 ENTITY.SET_ENTITY_VISIBLE(me, false);   // the host's stand-in plays the host's part; we watch
                 ENTITY.SET_ENTITY_COLLISION(me, false, false);
                 _hidMe = true;
+                int mount = PED.IS_PED_ON_MOUNT(me) ? PED.GET_MOUNT(me) : (Game.Player.ActiveHorse?.Handle ?? 0);
+                if (Peds.Exists(mount) && !Scripted.Contains(mount))
+                {
+                    ENTITY.SET_ENTITY_VISIBLE(mount, false);
+                    ENTITY.SET_ENTITY_COLLISION(mount, false, false);
+                    _hidMount = mount;
+                }
                 ANIMSCENE.START_ANIM_SCENE(_scene);
                 _started = true;
                 float fast = _catchUp.Step(hostTime, 0f, age, now);   // decided now, so the black screen never lifts for a frame
@@ -355,16 +368,17 @@ namespace RDR2Coop.Mod
             // rewrites its list slot as bookkeeping: MUD3_INT is made with its 77 s "2-IfMUD2NotComplete" and the slot
             // says "NormalStart", 5.7 s, from 1 s on); only when ours ends first do we go on to the host's current one.
             foreach (var n in _last.Next.Concat(new[] { _last.List }))
-                if (n != _playing && _requested.Add(n)) ANIMSCENE.REQUEST_ANIM_SCENE_PLAY_LIST(_scene, n);
+                if (!_playedLists.Contains(n) && _requested.Add(n)) ANIMSCENE.REQUEST_ANIM_SCENE_PLAY_LIST(_scene, n);
             if (ANIMSCENE.IS_ANIM_SCENE_FINISHED(_scene, false) || ANIMSCENE.HAS_ANIM_SCENE_EXITED(_scene, false))
             {
-                string next = _last.Next.Concat(new[] { _last.List }).FirstOrDefault(n => n != _playing && ANIMSCENE._IS_ANIM_SCENE_PLAYBACK_LIST_PHASE_LOADED(_scene, n));
-                if (next != null && _endedMs < 0)
+                string next = _last.Next.Concat(new[] { _last.List }).FirstOrDefault(n => !_playedLists.Contains(n) && ANIMSCENE._IS_ANIM_SCENE_PLAYBACK_LIST_PHASE_LOADED(_scene, n));
+                if (next != null)
                 {
                     ANIMSCENE.SET_ANIM_SCENE_PLAY_LIST(_scene, next, true);
                     CoopScript.Log($"cutscene: {_label} '{_playing}' over here, on to '{next}' (the host at {hostTime:0.0} s)");
                     _playing = next;
-                    _endedMs = now;   // once: if it's still over after this, the black screen
+                    _playedLists.Add(next);   // each list once: with none left to go to, the scene ends below
+                    _endedMs = -1;
                     return;
                 }
                 if (_endedMs < 0) _endedMs = now;   // the host's next list may still be on its way
@@ -410,6 +424,16 @@ namespace RDR2Coop.Mod
                     TASK.CLEAR_PED_TASKS(h, false, false);
             Scripted.Clear();
             SuppressedMirrorIds.Clear();
+            _playedLists.Clear();
+            if (_hidMount != 0)
+            {
+                if (Peds.Exists(_hidMount))
+                {
+                    ENTITY.SET_ENTITY_COLLISION(_hidMount, true, true);
+                    ENTITY.SET_ENTITY_VISIBLE(_hidMount, true);
+                }
+                _hidMount = 0;
+            }
             if (_hidMe)
             {
                 int me = PLAYER.PLAYER_PED_ID();
