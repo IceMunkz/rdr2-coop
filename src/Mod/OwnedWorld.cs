@@ -538,6 +538,30 @@ namespace RDR2Coop.Mod
             return _combat;
         }
 
+        // The same, without fist fights (the down state: a brawler goes on swinging at a downed player, which would keep
+        // them down until the 3 min bleed-out).
+        bool _armed;
+        long _armedAt = -1000;
+        static uint _unarmed;
+        public bool ArmedCombatNear(RDR2.Math.Vector3 at, float radius, long now)
+        {
+            if (now - _armedAt < 500) return _armed;
+            _armedAt = now;
+            if (_unarmed == 0) _unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
+            int me = PLAYER.PLAYER_PED_ID();
+            _armed = EntityScan.Peds(new[] { at }, radius).Any(h => Peds.Exists(h) && !PED.IS_PED_A_PLAYER(h) && !ENTITY.IS_ENTITY_DEAD(h)
+                && PED.IS_PED_IN_COMBAT(h, me) && !Brawler(h));
+            return _armed;
+        }
+
+        static bool Brawler(int h)
+        {
+            if (!PED.IS_PED_HUMAN(h)) return false;   // a wolf or a bear: a real fight
+            if (PED.IS_PED_IN_MELEE_COMBAT(h)) return true;
+            uint w = Peds.CurrentWeapon(h);
+            return w == 0 || w == _unarmed || WEAPON.IS_WEAPON_MELEE_WEAPON(w) || WEAPON._IS_WEAPON_KNIFE(w);
+        }
+
         // allPuppets: every partner's stand-in here, so an NPC fighting any of them counts as an enemy (an ally check that
         // looked at the shooter alone let guests' shots on enemies fighting another guest pass as hits on allies).
         public void ApplyHit(Hit hit, Puppet shooter, IEnumerable<Puppet> allPuppets = null)

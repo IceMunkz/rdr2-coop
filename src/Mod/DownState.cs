@@ -27,6 +27,10 @@ namespace RDR2Coop.Mod
         const int KillTryMs = 3000;       // letting a death through: health 0 again each tick until the game has us dead
 
         public bool IsDown { get; private set; }
+        /// <summary>Our own player is down (MirrorWorld: brawling copies leave us alone meanwhile; Erekle2909).</summary>
+        public static bool MeDown => _current != null && _current.IsDown;
+        static DownState _current;
+        public DownState() { _current = this; }
         public string ReviveKey = "F7";   // for the "they hold F7 next to you" line
         readonly DownClock _clock = new DownClock();
         long _calmSince = -1, _lastRagdoll, _deadSince = -1, _clearScreenUntil = -1, _letThroughAt = -1;
@@ -171,10 +175,13 @@ namespace RDR2Coop.Mod
                     return;
             }
 
-            if (now - _lastRagdoll > 1500)
+            // Kept limp: a ragdoll that ran out stood us up for a moment before the next one knocked us over again, a
+            // get-up-fall-over loop every few seconds (3 Dec test). While limp, the timer is reset each tick instead.
+            if (PED.IS_PED_RAGDOLL(me.Handle)) PED.RESET_PED_RAGDOLL_TIMER(me.Handle);
+            else if (now - _lastRagdoll > 500)
             {
                 _lastRagdoll = now;
-                PED.SET_PED_TO_RAGDOLL(me.Handle, 2000, 2000, 0, false, false, null);
+                PED.SET_PED_TO_RAGDOLL(me.Handle, 4000, 4000, 0, false, false, null);
             }
             // Something handed our controls back (the mission party after a cutscene): still down.
             if (PLAYER.IS_PLAYER_CONTROL_ON(Game.Player.Handle))

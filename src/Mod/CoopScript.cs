@@ -1292,8 +1292,9 @@ namespace RDR2Coop.Mod
             // come to revive us, and held our mission's retry for the whole bleed-out; from Erekle2909's fork).
             if (_link.IAmHost && MissionProbe.StoryMission && _party.IsHosting)
                 partners = partners.Where(p => ReviveRules.CountsInMission(_party.Members.Contains(p.Id), p.Distance)).ToList();
-            bool fight = bubble ? _owned.CombatNear(me.Position, 60f, now) || _bubbleMirrors.Values.Any(m => m.CombatNear(me.Position, 150f))
-                       : owner != myId ? _mirror.CombatNear(me.Position, 150f) : _owned.CombatNear(me.Position, 60f, now);
+            // Fist fights don't keep anyone down (Erekle2909): a brawler goes on swinging at a downed player.
+            bool fight = bubble ? _owned.ArmedCombatNear(me.Position, 60f, now) || _bubbleMirrors.Values.Any(m => m.CombatNear(me.Position, 150f))
+                       : owner != myId ? _mirror.CombatNear(me.Position, 150f) : _owned.ArmedCombatNear(me.Position, 60f, now);
             // In the host's mission party with the host down or dead in their mission: our death waits for their restart
             // (and the get-up timer with it); MissionParty says when we're back with them. Held still by a group pause:
             // the get-up timer waits too.

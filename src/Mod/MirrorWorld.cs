@@ -1146,7 +1146,11 @@ namespace RDR2Coop.Mod
         // Who a brawling copy goes for: us, or the stand-in of the player it fights.
         int FightTarget(EntityState e, IDictionary<byte, Puppet> puppets)
         {
-            if (e.Aim == _myId) { var me = Game.Player.Character; return me != null && me.Exists() ? me.Handle : 0; }
+            if (e.Aim == _myId)
+            {
+                if (DownState.MeDown) return 0;   // nobody kicks a man who's down: the copy stands by instead (the owner's hits still land)
+                var me = Game.Player.Character; return me != null && me.Exists() ? me.Handle : 0;
+            }
             return e.Aim != 0 && puppets.TryGetValue(e.Aim, out var p) && p.Exists ? p.Handle : 0;
         }
 
@@ -1609,9 +1613,12 @@ namespace RDR2Coop.Mod
 
         List<EntityState> _lastStates = new List<EntityState>();
 
-        // An enemy near `p` that fights (shoots or targets a player) right now.
+        // An enemy near `p` that fights (shoots or targets a player) right now: the down state's "fight's not over".
+        // A fist fight doesn't count: a brawler goes on swinging at whoever's down, so a downed guest never got up and
+        // nobody came (3 Dec test: ragdolled again and again until a revive).
         public bool CombatNear(Vector3 p, float radius) => _lastStates.Any(e =>
             !e.Dead && (e.Flags & EntityFlags.Hostile) != 0 && ((e.Flags & EntityFlags.Shooting) != 0 || e.Aim != 0)
+            && e.Action != EntityAction.Fighting
             && CoopScript.ToGame(e.Position).DistanceTo(p) < radius);
     }
 }
