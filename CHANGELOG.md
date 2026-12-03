@@ -131,28 +131,6 @@ the server's relay.py together with the mod.
   for the stand-in, clearing the history, the stand-in voicing the uncopied
   and the cutscene rule are from Erekle2909's fork (its mission dialogue).
   Older builds ignore the new speaker lines in the Dialogue notice.
-- Other mods: Lenny's Mod Loader, Head Bleed V2 and its Gore Framework. Not
-  yet tested in game. The log now says at every start which of these it found
-  ("known mods: Lenny's Mod Loader (vfs.asi, lml\ with 3 mod folder(s)), Head
-  Bleed V2 with its Gore Framework...") next to the list of other files, and
-  warns when Head Bleed's F11 menu meets co-op's F11 Nemeses key. Uninstalling
-  still leaves their files alone; it now names them (vfs.asi as Lenny's Mod
-  Loader, HeadBleedV2.asi as Head Bleed V2, LML's ModManager files, lml\ and
-  HeadBleedFiles\ as data only its loader reads), and when other .asi mods are
-  there it says they need ScriptHookRDR2 and keeps it unless you say Y.
-- Wounds on both screens ([Gameplay] SharedGore=Yes). A shot was a real bullet
-  only in the shooter's game, so the other game's body stayed clean (and Head
-  Bleed V2 only built its gore there). Now a guest's shot paints the game's
-  own blood packs on the host's real NPC, and the host's own shots go to the
-  guests as a wound on their copy (a Hit packet with no damage, which older
-  builds drop unread), kept for a copy that's made again and put on its
-  corpse twice (the death wipes the first coat). With Head Bleed V2 installed
-  a 0-damage round with no owner goes into the same bone, so Head Bleed builds
-  its gore there too; and a copy that dies here just after such a wound stays
-  down up to 10 s for the owner's word instead of standing up again at once.
-  From zzyrrup's fork (branch cursor/gore-both-screens: the pack names, which
-  packs for a head, a body or a corpse, the round for Head Bleed, the corpse
-  coated twice), fitted to this build's hits.
 Story co-op fixes from Erekle2909's fork (GPL-3.0), compared with what this
 build already had and ported where ours lacked them. Not yet tested in game.
 - Reconnects (relay.py and the built-in server): a player whose address

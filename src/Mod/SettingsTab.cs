@@ -41,7 +41,6 @@ namespace RDR2Coop.Mod
             T("Gameplay", "MountedAim", "Aiming from the saddle", "Partners aim from horseback and from the seat behind a rider on your screen.", true, false),
             T("Gameplay", "RideAnimations", "Get-on and get-off animations", "Riding double plays the game's own get-on and get-off behind the rider.", true, false),
             T("Gameplay", "GuestShops", "Shops in a partner's world", "Your own shopkeepers stay at their counters, so shops sell to you with your own money.", true, false),
-            T("Gameplay", "SharedGore", "Wounds on both screens", "Blood from shots shows on partners' screens too (and Head Bleed V2's gore when it's installed).", true, false),
             T("Gameplay", "GuestNemesisTraits", "enRage tags and traits", "With enRage on the host: guests see whose nemesis a person is, his rank and traits.", true, false),
             T("Gameplay", "FriendlyFire", "Friendly fire", "Partners can shoot and hurt each other. Only when both have it on.", false, false),
             T("Gameplay", "Explosions", "Shared explosions and fire", "Dynamite and fire reach everyone's game.", true, false),

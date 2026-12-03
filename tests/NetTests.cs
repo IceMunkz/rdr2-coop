@@ -192,8 +192,6 @@ static class NetTests
         Run("poker: the view drops hostile state and secrets, counts each hand once", PokerView);
         Run("poker: 2000 random hands of random offered moves end and add up", PokerFuzz);
         Run("other mods: the game's own files, ours and logs left out; scripts\\ and lml\\ listed", OtherModsList);
-        Run("known mods: LML, Head Bleed V2 and its Gore Framework, PDO found by their files", KnownModsCheck);
-        Run("shared gore: the wound hit is dropped by older builds, packs by place, who gets a wound, the death hold", GoreRules);
         Run("entity ids: a dropped handle reclaims its id from the graveyard, expiry and cap hold", EntityIdsGraveyard);
         Run("actions: Extra round trip, old format without it still reads", ActionExtra);
         Run("adoption: same model nearest within reach, never another model or too far", AdoptionPick);
@@ -1960,48 +1958,6 @@ static class NetTests
             Check(OtherMods.Describe(System.IO.Path.Combine(g, "nope")) == "other mods: game folder: none; scripts\\: none; lml\\: none", "missing folder");
         }
         finally { try { System.IO.Directory.Delete(g, true); } catch { } }
-    }
-
-    static void KnownModsCheck()
-    {
-        var none = OtherMods.Known(new[] { "RDR2.exe", "dinput8.dll", "ScriptHookRDR2.dll" }, null, null);
-        Check(!none.Any && none.Describe() == "known mods: none of the ones co-op has notes for", none.Describe());
-        var all = OtherMods.Known(new[] { "RDR2.exe", "VFS.asi", "lml", "HeadBleedV2.asi", "HeadBleedFiles", "PedDamageOverhaul.ini" },
-                                  new[] { "stream", "HeadBleedV2_GoreFramework", "Head_Bleed_w_Euphoria", "Better Horses" }, new[] { "HeadBleedV2_tuning.ini" });
-        Check(all.LmlLoader && all.LmlFolder && all.LmlMods == 3 && all.HeadBleed && all.GoreFramework && all.HeadBleedOld && all.PedDamageOverhaul, "everything found, lml\\stream not counted as a mod");
-        Check(all.Describe() == "known mods: Lenny's Mod Loader (vfs.asi, lml\\ with 3 mod folder(s)), Head Bleed V2 with its Gore Framework, Head Bleed 1.x (lml\\), Ped Damage Overhaul", all.Describe());
-        var gf = OtherMods.Known(new[] { "HeadBleedFiles" }, new string[0], new[] { "HeadBleedV2_gore_zones.ini" });
-        Check(gf.HeadBleed && gf.GoreFramework && !gf.HeadBleedOld && gf.Describe().Contains("no vfs.asi: its lml\\ mods aren't loaded"), "gore framework by its config; lml\\ without the loader said so");
-        Check(OtherMods.Known(new[] { "HeadBleed.asi" }, null, null).HeadBleed == false, "an older Head Bleed name isn't taken for V2");
-        string g = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "knownmods-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(g, "lml", "HeadBleedV2_GoreFramework"));
-            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(g, "HeadBleedFiles", "Config"));
-            System.IO.File.WriteAllText(System.IO.Path.Combine(g, "vfs.asi"), "");
-            var k = OtherMods.Known(g);
-            Check(k.LmlLoader && k.LmlMods == 1 && k.HeadBleed && k.GoreFramework, "from a real folder");
-            Check(!OtherMods.Known(System.IO.Path.Combine(g, "nope")).Any, "missing folder");
-        }
-        finally { try { System.IO.Directory.Delete(g, true); } catch { } }
-    }
-
-    static void GoreRules()
-    {
-        Check(!Hit.Sane(Hit.Wound), "older builds drop a wound (their first check)");
-        var h = new Hit { Seq = 3, EntityId = 12, Damage = Hit.Wound, Bone = Hit.HeadBone, Weapon = 0x169F59F7 };
-        var pkt = Protocol.HitPacket(h, 2);
-        var back = Protocol.Read(pkt, pkt.Length);
-        Check(back != null && back.Hit.Damage == Hit.Wound && back.Hit.EntityId == 12 && back.Hit.Bone == Hit.HeadBone && back.Hit.Weapon == 0x169F59F7, "a wound round trips");
-        Check(WoundRules.Pack(2, true, false) && WoundRules.Pack(3, true, false) && WoundRules.Pack(4, true, false) && !WoundRules.Pack(0, true, false), "a head shot paints the face");
-        Check(WoundRules.Pack(0, false, false) && WoundRules.Pack(1, false, false) && !WoundRules.Pack(2, false, false) && !WoundRules.Pack(5, false, false), "a body shot paints the chest");
-        Check(Enumerable.Range(0, WoundRules.Packs.Length).All(i => WoundRules.Pack(i, false, true)) && !WoundRules.Pack(-1, false, true) && !WoundRules.Pack(WoundRules.Packs.Length, true, true), "a corpse gets every pack");
-        Check(WoundRules.AimBone(false, 11816) == 11816 && WoundRules.AimBone(true, 0) == Hit.HeadBone && WoundRules.AimBone(false, 0) == WoundRules.ChestBone, "the round goes into the bone hit, or the head or chest");
-        Check(WoundRules.Send(true, true, true, false, false, long.MaxValue) && WoundRules.Send(true, true, true, false, false, WoundRules.GapMs), "our shot on a shared person is sent");
-        Check(!WoundRules.Send(false, true, true, false, false, 9999) && !WoundRules.Send(true, false, true, false, false, 9999) && !WoundRules.Send(true, true, false, false, false, 9999)
-              && !WoundRules.Send(true, true, true, true, false, 9999) && !WoundRules.Send(true, true, true, false, true, 9999) && !WoundRules.Send(true, true, true, false, false, WoundRules.GapMs - 1),
-              "not someone else's shot, an animal, one nobody has a copy of, an ally, a blow, or the same burst twice");
-        Check(WoundRules.HoldDeath(true, 0) && WoundRules.HoldDeath(true, WoundRules.RememberMs - 1) && !WoundRules.HoldDeath(true, WoundRules.RememberMs) && !WoundRules.HoldDeath(false, 0) && !WoundRules.HoldDeath(true, -1), "a copy that died just after a wound stays down a while");
     }
 
     static void Check(bool ok, string what) { if (!ok) throw new Exception(what); }
