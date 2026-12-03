@@ -69,6 +69,7 @@ static class NetTests
         Run("notices round trip, long text cut, oversize rejected", NoticeRoundTrip);
         Run("waypoints: text round trip, clear, bad numbers ignored; the host's followed only without your own", WaypointNotices);
         Run("explosion notices: round trip, foreign kinds and bad numbers refused, bursts capped", ExplosionNotices);
+        Run("wagons: only real wrecks explode on partners' screens, not undriveable whole ones", VehicleWreckRules);
         Run("campfire notices: set and clear round trip, bad input refused", CampfireNotices);
         Run("chat: text cleaned and wrapped, lines shown 10 s, floods capped", ChatRules);
         Run("entity look round trip", EntityLookRoundTrip);
@@ -3731,6 +3732,17 @@ static class NetTests
         Check(WaypointNotice.Follow(false, at, true, false) == null, "never over the player's own waypoint");
         Check(WaypointNotice.Follow(true, at, false, false) == null && WaypointNotice.Follow(false, at, false, true) == null
               && WaypointNotice.Follow(false, null, false, false) == null, "not the host, not in a story mission, not when there's none");
+    }
+
+    static void VehicleWreckRules()
+    {
+        Check(!VehicleWreck.IsWrecked(false, 100, false), "a roadside coach with a broken wheel (undriveable, full health) stays whole");
+        Check(!VehicleWreck.IsWrecked(false, 60, false), "a damaged undriveable wagon stays whole");
+        Check(!VehicleWreck.IsWrecked(false, 100, true), "a working wagon");
+        Check(VehicleWreck.IsWrecked(true, 100, true), "dead is wrecked");
+        Check(VehicleWreck.IsWrecked(false, 0, true), "no health left is wrecked (an oil wagon blown up by gunfire)");
+        Check(VehicleWreck.IsWrecked(false, 5, false), "undriveable with almost no health is wrecked");
+        Check(!VehicleWreck.IsWrecked(false, 5, true), "low health but still driveable rolls on");
     }
 
     static void ExplosionNotices()

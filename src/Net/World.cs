@@ -148,6 +148,19 @@ namespace RDR2Coop.Net
         Blipped = 16,     // marked on the owner's map (mission wagons, targets)
     }
 
+    public static class VehicleWreck
+    {
+        /// <summary>Health (percent) at or under which a wagon the game says can't be driven counts as wrecked.</summary>
+        public const int UndriveableWreckPct = 10;
+
+        /// <summary>Whether the owner's vehicle is a wreck, so copies of it explode. A wagon the game merely calls
+        /// undriveable is not: a roadside coach with a broken wheel, a parked camp wagon with no horses or a wagon a
+        /// mission holds still all are, at full health (mudtown3's coach3 blew up on guests, 2-3 Dec). Wrecked: dead,
+        /// no health left, or undriveable with almost none.</summary>
+        public static bool IsWrecked(bool dead, int healthPct, bool driveable) =>
+            dead || healthPct <= 0 || (!driveable && healthPct <= UndriveableWreckPct);
+    }
+
     public struct VehicleState
     {
         public ushort Id;           // shares the id space with EntityState
