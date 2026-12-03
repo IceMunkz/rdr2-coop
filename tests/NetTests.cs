@@ -109,6 +109,7 @@ static class NetTests
         Run("relay: 4-player stale-slot rebind, lost-host name check, and keepalive roster self-heal", RelayFourPlayerStaleRebind);
         Run("relay: a NAT rebind replaces the old seat (same id and role, no ghost); same-name players on one network still get in", RelayNatRebind);
         Run("hidden people: gone ones forgotten, far ones let go, near ones kept", HiddenPeopleFates);
+        Run("friendly fire: both need it, near and up only, damage capped, told apart from NPC hits, flag round trip", FriendlyFireRulesHold);
         Run("story fixes: saves-folder notes, seats, Guarma, spots beside the host, crouched stealth, mission revive count, reswap wait, world-share turns", StoryFixRules);
         Run("tables: our game goes out at the start, every 5 s, and as \"\" once at the end", TableNotices);
         Run("tables: the house's card players sit, play, settle and make room for a partner", TableHouseBots);
@@ -4796,6 +4797,30 @@ static class NetTests
         t += 1; r.Handle(Protocol.State(At(1, 5)), u1);
         var w2 = Join(r, u2, "User");
         Check(w2 != null && w2.MyId == 2 && r.PlayerCount == 2, "a different player with the same name gets in after the wait");
+    }
+
+    static void FriendlyFireRulesHold()
+    {
+        Check(FriendlyFireRules.Mutual(true, PoseFlags.FriendlyFire | PoseFlags.Aiming), "both on: it applies");
+        Check(!FriendlyFireRules.Mutual(false, PoseFlags.FriendlyFire) && !FriendlyFireRules.Mutual(true, PoseFlags.Aiming), "one side off (or an older build): never");
+        Check(!FriendlyFireRules.Mutual(true, PoseFlags.Cover | PoseFlags.CoverLeft), "cover isn't friendly fire (its own bits)");
+        var a = new Vec3(0, 0, 0);
+        Check(FriendlyFireRules.CanAccept(true, false, false, a, new Vec3(100, 0, 0)), "a partner's shot from 100 m lands");
+        Check(!FriendlyFireRules.CanAccept(true, false, false, a, new Vec3(FriendlyFireRules.MaxRange + 1, 0, 0)), "farther than any shot: dropped");
+        Check(!FriendlyFireRules.CanAccept(false, false, false, a, a) && !FriendlyFireRules.CanAccept(true, true, false, a, a) && !FriendlyFireRules.CanAccept(true, false, true, a, a),
+              "not both on, already down, or busy (a table, a cutscene): dropped");
+        Check(FriendlyFireRules.EffectiveDamage(40, 0) == 40 && FriendlyFireRules.EffectiveDamage(0, 0) == 0 && FriendlyFireRules.EffectiveDamage(-5, 0) == 0, "damage as it came");
+        Check(FriendlyFireRules.EffectiveDamage(40, Hit.HeadBone) == FriendlyFireRules.HeadshotMinDamage, "a head shot does at least the minimum");
+        Check(FriendlyFireRules.EffectiveDamage(5000, 0) == Hit.MaxDamage && Hit.Sane((short)FriendlyFireRules.EffectiveDamage(5000, Hit.HeadBone)), "never more than a gun can (a sane hit)");
+        Check(FriendlyFireRules.IsPartnerShot(new Hit { EntityId = 0, Weapon = Hit.FriendlyFireFlag }), "a partner's shot");
+        Check(!FriendlyFireRules.IsPartnerShot(new Hit { EntityId = 0, Weapon = 0 }) && !FriendlyFireRules.IsPartnerShot(new Hit { EntityId = 0, Weapon = Hit.RagdollFlag }), "an NPC's hit on us (ragdolled or not) isn't");
+        Check(!FriendlyFireRules.IsPartnerShot(new Hit { EntityId = 7, Weapon = 0x169F59F7 }), "a hit on an NPC isn't, whatever the weapon");
+        var bytes = Protocol.HitPacket(new Hit { Seq = 3, EntityId = 0, Damage = 55, Bone = Hit.HeadBone, Weapon = Hit.FriendlyFireFlag }, 2);
+        var p = Protocol.Read(bytes, bytes.Length);
+        Check(p != null && p.Type == PacketType.Hit && FriendlyFireRules.IsPartnerShot(p.Hit) && p.Hit.Damage == 55 && p.Hit.Bone == Hit.HeadBone, "the hit round trip keeps the mark");
+        var s = new PlayerState { Seq = 1, Pose = PoseFlags.FriendlyFire | PoseFlags.Cover };
+        bytes = Protocol.State(s);
+        Check(Protocol.Read(bytes, bytes.Length).State.Pose == (PoseFlags.FriendlyFire | PoseFlags.Cover), "the setting rides in the state");
     }
 
     static void HiddenPeopleFates()

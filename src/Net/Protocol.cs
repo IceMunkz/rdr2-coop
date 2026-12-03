@@ -45,6 +45,7 @@ namespace RDR2Coop.Net
         Evading = 256,     // diving out of the way of a horse, wagon or train
         Cover = 512,       // in cover, or going into it (#44; older versions ignore it)
         CoverLeft = 1024,  // with Cover: facing left along it
+        FriendlyFire = 2048, // [Gameplay] FriendlyFire on in this game: partners only hurt each other when both have it (older versions ignore it)
     }
 
     [Flags]

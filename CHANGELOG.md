@@ -3,6 +3,70 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## Unreleased (next community build) - protocol 14
+Story co-op fixes from Erekle2909's fork (GPL-3.0), compared with what this
+build already had and ported where ours lacked them. Not yet tested in game.
+- Reconnects (relay.py and the built-in server): a player whose address
+  changed (a NAT rebind) or whose game stalled gets their seat back after
+  2 s instead of waiting it out, keeping their id and host role, with no
+  ghost left in the roster; a keepalive answers with the roster, and
+  several games on one PC (loopback) aren't turned away by the join rate
+  limit. The world snapshot
+  assembler starts afresh after a big sequence jump and on each join. From
+  Erekle2909's fork. Not yet tested in game.
+- Connection messages say what happened in plain words: a wrong (or
+  missing) password, which side's version is older, a full server, a host
+  whose game stopped answering, a server that restarted. From Erekle2909's
+  fork (its ConnectHelp, without the hole punching parts). Not yet tested in
+  game.
+- When the saves folder can't be found (no folder, no saves, several
+  profiles) you're told the host's story stays off and co-op goes on.
+  From Erekle2909's fork. Not yet tested in game.
+- People the story hid on a guest's game are let go once the guest is
+  250 m away, and forgotten once gone, instead of staying hidden all
+  session. From Erekle2909's fork. Not yet tested in game.
+- Cutscenes: a scene with several phases plays each one once; our horse is
+  hidden while we watch; partners' stand-ins are hidden on a guest's game
+  during one; a guest's scene stays up while the host's game still says
+  cutscene. Mudtown 3's opening cutscene (played by its intro script before
+  the mission) is shared, with its real playback list (77 s, not the 5.7 s
+  one guests went black after), and a guest remakes its scene when the
+  host's list arrives late. From Erekle2909's fork. Not yet tested in game.
+- Story moves: guests are put beside the host (each at their own side, on
+  the ground), Guarma's world horizon and water are switched on when a move
+  goes there, and a guest in the host's mission is kept out of the driver's
+  seat of the mission's wagon or the host's (a free passenger seat, or out,
+  with a note). The host's mission vehicle isn't steered by a guest. From
+  Erekle2909's fork. Not yet tested in game.
+- Stealth: a crouching guest is spotted from 12 m and after 2.5 s (1 s
+  standing), and while the host is sneaking (crouched, no fight) the
+  guests' presence doesn't raise the alarm. From Erekle2909's fork. Not yet
+  tested in game.
+- Companions in the host's mission only join a fight (not riding, not
+  near vehicles, not already taken). From Erekle2909's fork. Not yet tested
+  in game.
+- Story sharing: pieces of the host's world go out round-robin, the guest's
+  re-ask waits while the host is in a mission, cutscene or black screen,
+  and mission rewards are resent once and deduplicated (capped at $25,000).
+  From Erekle2909's fork. Not yet tested in game.
+- Down and revive in missions: only partners with the host (within 300 m)
+  count in the host's mission, and a story mission's fail screen gets a
+  downed player up instead of leaving them down. From Erekle2909's fork.
+  Not yet tested in game.
+- Spawns: stand-ins and their horses load without blocking the game (a
+  fallback model when one can't load), and a stand-in with no free driver's
+  seat sits as a passenger. From Erekle2909's fork. Not yet tested in game.
+- Story missions the game runs as rcm_* scripts (40 stranger and honour
+  missions that are part of the story) count as story missions, and mission
+  roles read a slot's lower half (braithwaites2's wagon was missed). From
+  Erekle2909's fork. Not yet tested in game.
+- Friendly fire (optional, off by default): [Gameplay] FriendlyFire=Yes or
+  co-op menu > More > Friendly fire. Partners can shoot and hurt each other
+  when both have it on; a hit plays as a real bullet through the hit bone
+  (applied directly if it misses), with a red arc towards the shooter.
+  Older builds never get one. From Erekle2909's fork. Not yet tested in
+  game.
+
 ## 0.9.0-beta.8.8-community.4 (community build, 3 Dec 2026) - protocol 14
 The co-op overhaul. Everything below is new and NOT yet tested in game: please
 send both players' logs (scripts\RDR2Coop.log) with any problem.
