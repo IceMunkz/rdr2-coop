@@ -59,7 +59,7 @@ namespace RDR2Coop.Mod
             foreach (var (name, hash) in _introHashes)
             {
                 if (SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(hash) <= 0) continue;
-                SCRIPTS.TERMINATE_ALL_SCRIPTS_WITH_THIS_NAME(name);
+                PLAYER.FORCE_CLEANUP_FOR_ALL_THREADS_WITH_THIS_NAME(name, 1);   // the game's own way to end an intro (its scripts do this): it cleans up after itself
                 CoopScript.Log(_stoppedLogged.Add(name)
                     ? $"own missions: stopped {name} (its start trigger would begin our own mission next to the host's)"
                     : $"own missions: stopped {name} again");
