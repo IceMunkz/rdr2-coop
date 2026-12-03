@@ -249,7 +249,7 @@ namespace RDR2Coop.Mod
                 {
                     var hm = kv.Value;
                     link.SendHit(owner, kv.Key, (short)Math.Min(damage, Hit.MaxDamage), bone, Peds.CurrentWeapon(me));   // more is dropped as a bad packet
-                    if (now - _hitLogMs > 1000) { _hitLogMs = now; CoopScript.Log($"hit sent to {owner}'s game: copy {kv.Key}, damage {damage}"); }
+                    if (now - _hitLogMs > 1000) { _hitLogMs = now; CoopScript.Log($"hit sent to {owner}'s game: copy {kv.Key}, damage {damage} (owner said {hm.HealthPct}% of ~{hm.EstMax}, {hm.Pending} pending)"); }
                     _feel.Hits++;
                     hm.LastHitMs = now;
                     if (now - hm.PendingAt > KillGuess.PendingMs) hm.Pending = 0;
