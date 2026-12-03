@@ -109,7 +109,7 @@ static class NetTests
         Run("cutscene notice: round trip, the host as @, odd lines and names dropped, end, 1x rate and fast send", CutsceneNotice);
         Run("cutscene cast: complete cast bound, incomplete non-host cast falls back to native actors and suppresses copies", CutsceneCastPlan);
         Run("cutscene catch-up: a late start runs fast till level, 1x in step, only on fresh notices, gives up after 20 s", CutsceneCatchUpRules);
-        Run("cutscene retry: a failed one is tried again after 4 s, 3 tries a cutscene, a new one starts afresh; not started near its end", CutsceneRetryRules);
+        Run("cutscene retry: a failed one is tried again after 2 s, 3 tries a cutscene, a new one starts afresh; not started near its end", CutsceneRetryRules);
         Run("transition notice: every kind round trips (also through a packet as kind 42), odd text refused, lines name the host", TransitionNotice);
         Run("transitions: the host's start, checkpoints, a fail when dead, the restart, a plain end, a late or other mission is a start", TransitionTrackerRules);
         Run("party hold: a member's own death waits only while the host is down or dead in (or just after) a story mission", PartyHoldRules);
@@ -232,6 +232,9 @@ static class NetTests
         Run("together: the same host back after a drop keeps 'on my own' and the greeting; another host starts afresh", TogetherAfterDrop);
         Run("builds: told every 10 s, a differing build said once, a silent partner taken as older only while playing, short names", BuildCheckRules);
         Run("friendly fire: the host's setting counts for everyone, said when it changes", FriendlyFireFollowsHost);
+        Run("horse comes along: only our own, free, alive and far horse, put behind us", HorseAlongHolds);
+        Run("last game: kept apart from hosting, the host's name learned, the rejoin row only when it helps", LastGameRules);
+        Run("waits: black screens timed, blips ignored, a session summary", WaitLogRules);
         Run("mission card: notice round trip, cleaning, the host's stale line, the guest's title and objective once each, kind 50", MissionCardTests);
         // The same server tests against relay.py and the server built into the mod.
         foreach (bool builtIn in new[] { false, true })
@@ -4403,7 +4406,7 @@ static class NetTests
         var r = new CutsceneRetry();
         Check(r.MayTry("ODR1_INT", 0) && r.Fails("ODR1_INT") == 0, "first try");
         r.Failed("ODR1_INT", 1000);
-        Check(!r.MayTry("ODR1_INT", 1000 + CutsceneRetry.WaitMs - 1) && r.MayTry("ODR1_INT", 1000 + CutsceneRetry.WaitMs) && r.Fails("ODR1_INT") == 1, "again after 4 s");
+        Check(!r.MayTry("ODR1_INT", 1000 + CutsceneRetry.WaitMs - 1) && r.MayTry("ODR1_INT", 1000 + CutsceneRetry.WaitMs) && r.Fails("ODR1_INT") == 1, "again after 2 s");
         Check(r.MayTry("MUD3_INT", 1001), "another cutscene isn't held up");
         r.Failed("ODR1_INT", 6000); r.Failed("ODR1_INT", 11000);
         Check(r.GaveUp("ODR1_INT") && !r.MayTry("ODR1_INT", 100000), "three tries, then black till it ends");
@@ -6127,6 +6130,52 @@ static class NetTests
         var bytes = Protocol.NoticePacket(new NoticeMsg { Kind = NoticeKind.MissionCard, Text = c.Write() }, Protocol.Broadcast);
         var n = Protocol.Read(bytes, bytes.Length);
         Check(n != null && (byte)n.Notice.Kind == 50 && MissionCard.Read(n.Notice.Text)?.Objective == c.Objective, "notice kind 50 round trips");
+    }
+
+    static void HorseAlongHolds()
+    {
+        float far = HorseAlongRules.LeftBehindM + 1;
+        Check(HorseAlongRules.ShouldBring(true, false, true, false, false, false, far), "on foot, our horse far away: brought");
+        Check(!HorseAlongRules.ShouldBring(false, false, true, false, false, false, far), "switched off");
+        Check(!HorseAlongRules.ShouldBring(true, true, true, false, false, false, far), "riding: it came with us");
+        Check(!HorseAlongRules.ShouldBring(true, false, false, false, false, false, far) && !HorseAlongRules.ShouldBring(true, false, true, true, false, false, far), "gone or dead: left");
+        Check(!HorseAlongRules.ShouldBring(true, false, true, false, true, false, far) && !HorseAlongRules.ShouldBring(true, false, true, false, false, true, far), "someone on it, or tied to something: left");
+        Check(!HorseAlongRules.ShouldBring(true, false, true, false, false, false, HorseAlongRules.LeftBehindM), "near enough to whistle: left");
+        var (dx, dy) = HorseAlongRules.Spot(0f);
+        Check(dy < -3.5f && dx > 1f, $"facing north: behind (south) and to the right (east): {dx:0.0},{dy:0.0}");
+        (dx, dy) = HorseAlongRules.Spot(90f);   // facing west
+        Check(dx > 3.5f && dy > 1f, $"facing west: behind (east) and to the right (north): {dx:0.0},{dy:0.0}");
+    }
+
+    static void LastGameRules()
+    {
+        var g = LastGame.Load("", 0, "", "", false, "100.64.1.2", 27460, "pw");
+        Check(g.Known && g.Server == "100.64.1.2" && g.Port == 27460 && g.Password == "pw" && g.Host == "", "an ini from before: the guest's Server= is the last game");
+        Check(!LastGame.Load("", 0, "", "", true, "127.0.0.1", 27460, "pw").Known, "a host's ini: no last game");
+        Check(g.MenuLabel(false, "100.64.1.2", 27460, true) == null, "in it (or reconnecting to it): no row");
+        Check(g.MenuLabel(true, "127.0.0.1", 27460, true) == "Rejoin your last game", "hosting our own: the row");
+        Check(g.MenuLabel(false, "100.64.1.2", 27460, false) == "Rejoin your last game", "refused or closed: the row");
+        Check(g.SawHost("Ann") && !g.SawHost("Ann") && !g.SawHost("?") && g.MenuLabel(true, "", 0, true) == "Rejoin Ann's game", "the host's name, once");
+        Check(!g.Joined("127.0.0.1", 27460, "mine") && g.Server == "100.64.1.2" && g.Host == "Ann", "hosting our own doesn't replace it");
+        Check(!g.Joined("100.64.1.2", 27460, "pw2") && g.Host == "Ann" && g.Password == "pw2", "the same game again: the name stays, a new password kept");
+        Check(g.Joined("100.64.9.9", 27460, "x") && g.Host == "" && g.Server == "100.64.9.9", "another game: its host is learned afresh");
+        var saved = LastGame.Load("100.64.9.9", 27461, "x", "Bob\n=", true, "127.0.0.1", 27460, "mine");
+        Check(saved.Known && saved.Port == 27461 && saved.Host == "Bob", "saved values win, names cleaned");
+    }
+
+    static void WaitLogRules()
+    {
+        var w = new WaitLog();
+        Check(w.Sample(null, 0) == null && w.Sample("moving to the host", 1000) == null, "a wait starts: nothing yet");
+        string line = w.Sample(null, 4500);
+        Check(line == "wait: moving to the host took 3.5 s", "it ends: timed (" + line + ")");
+        w.Sample("black screen", 5000);
+        Check(w.Sample(null, 5000 + WaitLog.MinMs - 1) == null, "a blip isn't counted");
+        w.Sample("the host's cutscene or loading", 6000);
+        Check(w.Sample("moving to the host", 18000).Contains("cutscene or loading took 12.0 s"), "one wait straight into another: both timed");
+        string sum = w.Summary(19000);
+        Check(sum.Contains("moving to the host took 1.0 s") && sum.Contains("3 black screen(s)") && sum.Contains("16.5 s in all") && sum.Contains("longest 12.0 s (the host's cutscene or loading)"), "the summary, with one still running: " + sum);
+        Check(w.Summary(20000) == null, "counted afresh after it");
     }
 
     static void ReconnectLines()

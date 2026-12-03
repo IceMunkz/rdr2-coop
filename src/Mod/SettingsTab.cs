@@ -41,6 +41,7 @@ namespace RDR2Coop.Mod
             T("Gameplay", "MissionCard", "Host's mission name and objective", "When the host's mission starts and at each new objective: a line in the co-op message box.", true, false),
             T("Gameplay", "MountedAim", "Aiming from the saddle", "Partners aim from horseback and from the seat behind a rider on your screen.", true, false),
             T("Gameplay", "RideAnimations", "Get-on and get-off animations", "Riding double plays the game's own get-on and get-off behind the rider.", true, false),
+            T("Gameplay", "HorseComesAlong", "My horse comes along", "When co-op moves you on foot to the host, your own horse is brought from far away to just behind you.", true, false),
             T("Gameplay", "GuestShops", "Shops in a partner's world", "Your own shopkeepers stay at their counters, so shops sell to you with your own money.", true, false),
             T("Gameplay", "GuestNemesisTraits", "enRage tags and traits", "With enRage on the host: guests see whose nemesis a person is, his rank and traits.", true, false),
             T("Gameplay", "FriendlyFire", "Friendly fire", "Partners can shoot and hurt each other. The host's setting counts for everyone.", false, false),

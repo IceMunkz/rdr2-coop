@@ -110,7 +110,7 @@ namespace RDR2Coop.Net
     /// a few times while the host's still plays, instead of black for the rest of it (8.8: one 8 s try per cutscene).</summary>
     public sealed class CutsceneRetry
     {
-        public const int MaxTries = 3, WaitMs = 4000;
+        public const int MaxTries = 3, WaitMs = 2000;   // was 4 s: black that much longer between tries, for nothing
         /// <summary>A load this long is given up (the host's cutscene going on, or its end, normally decides first).</summary>
         public const int LoadMs = 45000;
         /// <summary>Less than this left of the host's: not started (it would barely show), black till it ends.</summary>

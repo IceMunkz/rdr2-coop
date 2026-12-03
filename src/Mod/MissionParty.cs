@@ -462,6 +462,7 @@ namespace RDR2Coop.Mod
             SnapToGround(mover, _arriveAt);
             if (mover != me.Handle) ENTITY.FREEZE_ENTITY_POSITION(mover, false);
             _arrive = Arrive.None;
+            HorseAlong.Follow("moved to the host");
             Show();
             if (_arriveSay != null) Say(_arriveSay);
         }
@@ -495,6 +496,10 @@ namespace RDR2Coop.Mod
 
         // Our own black screen with a line on top: the game's screen fade covers script text, so players saw plain
         // black and thought the game had hung. Faded in over CoverInMs as the host's screen fades, out over CoverOutMs.
+        /// <summary>What our black screen is up for now (null: it isn't), for the wait times in the log (src/Net/WaitLog.cs).</summary>
+        public string CoverReason => !_coverWanted || _alpha < 200f ? null
+                                   : _arrive != Arrive.None ? "moving to the host" : _hidden ? "the host's cutscene or loading" : "black screen";
+
         void DrawCover(long now, bool menuOpen)
         {
             long dt = _alphaMs == 0 ? 0 : Math.Min(100, now - _alphaMs);   // a long tick gap doesn't jump it
@@ -562,6 +567,7 @@ namespace RDR2Coop.Mod
             for (int i = 0; i < 60 && !ENTITY.HAS_COLLISION_LOADED_AROUND_ENTITY(mover); i++) Script.Yield();
             SnapToGround(mover, at);
             CoopScript.Log($"party: moved next to the host at {at}");
+            HorseAlong.Follow("put next to the host");
         }
 
         // Guarma is its own world zone: its horizon and sea on when we're put there, off again on the mainland (a guest

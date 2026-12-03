@@ -209,6 +209,23 @@ build already had and ported where ours lacked them. Not yet tested in game.
   different build is said once on both screens ("Pete has community.5-test2,
   you have community.5-test3"); a partner playing 25 s without saying one has
   an older build (src/Net/BuildCheck.cs). Not yet tested in game.
+- Your horse comes along ([Gameplay] HorseComesAlong=Yes): when co-op moves a
+  guest on foot (to the host for a mission, into the host's story, to a
+  mission marker), the player's own saddle horse, if the game still has it
+  and it's more than 120 m away, is put just behind them on the ground. Never
+  a horse someone's on, one tied to something, or a dead one
+  (src/Net/HorseAlongRules.cs, src/Mod/HorseAlong.cs). Not yet tested in game.
+- Rejoin your last game: the co-op menu's Join tab has "Rejoin <host>'s game"
+  while you host your own game or your link was refused or closed. Hosting
+  overwrote Server/Password, so going back to a friend meant asking for the
+  code again; the last friend's game is now kept in [Coop] LastJoinServer,
+  LastJoinPort, LastJoinPassword and LastJoinHost (src/Net/LastGame.cs). Not
+  yet tested in game.
+- Wait times in the log: each co-op black screen (moving to the host, the
+  host's cutscene or loading, taking in the host's story) is timed ("wait:
+  ... took 3.5 s"), with a summary when the session ends, so the waits can be
+  tuned from real sessions (src/Net/WaitLog.cs). A failed cutscene copy is
+  tried again after 2 s instead of 4 s.
 
 ## 0.9.0-beta.8.8-community.4 (community build, 3 Dec 2026) - protocol 14
 The co-op overhaul. Everything below is new and NOT yet tested in game: please

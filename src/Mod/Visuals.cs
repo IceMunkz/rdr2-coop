@@ -62,6 +62,7 @@ namespace RDR2Coop.Mod
         public static bool GuestNemesisTraits = true;   // the full enRage tag and traits over copies of the host's named people, and in F11 (src/Net/NemesisTag.cs)
         public static bool MountedAim = true;    // partners' stand-ins aim from the saddle and from the seat behind a rider (src/Mod/AimShots.cs)
         public static bool RideAnimations = true;   // riding double: the game's own get-on and get-off behind the rider (src/Mod/RideDouble.cs)
+        public static bool HorseAlong = true;   // moved on foot by co-op: our own horse, left far behind, comes too (src/Net/HorseAlongRules.cs)
         public static bool GuestShops = true;    // showing another game's area, our own shop clerks stay at their counters (src/Net/ShopClerks.cs)
         public static bool FriendlyFire = false; // partners can shoot and hurt each other, both need it (src/Net/FriendlyFire.cs; off unless asked for)
 
@@ -84,7 +85,7 @@ namespace RDR2Coop.Mod
             // MissionCard: Yes (or Box, as test builds wrote it) shows it in our message box; No: off.
             var card = ini.Get("Gameplay", "MissionCard", "Yes").Trim();
             MissionCards.Show = card.StartsWith("n", StringComparison.OrdinalIgnoreCase) ? MissionCards.Style.Off : MissionCards.Style.Box;
-            MountedAim = On(ini, "MountedAim"); RideAnimations = On(ini, "RideAnimations"); GuestShops = On(ini, "GuestShops");
+            MountedAim = On(ini, "MountedAim"); RideAnimations = On(ini, "RideAnimations"); GuestShops = On(ini, "GuestShops"); HorseAlong = On(ini, "HorseComesAlong");
             DialogueSubtitles = On(ini, "DialogueSubtitles");
             FriendlyFire = ini.Get("Gameplay", "FriendlyFire", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // off unless asked for (from Erekle2909's fork)
             TeamVotes.SkipOn = On(ini, "SkipVote"); TeamVotes.ChoiceOn = On(ini, "ChoiceVote");

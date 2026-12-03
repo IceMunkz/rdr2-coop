@@ -62,6 +62,10 @@ PLAYING TOGETHER
      carries on as if nothing happened. After that your game keeps trying by
      itself ("reconnecting to <host>... 12 s") and says "back with <host>"
      when it's in, with "Go off on my own" kept as you left it.
+  Your horse (new, not yet tried in game): when co-op moves you on foot to
+     the host (their mission, their story, a mission marker), your own horse
+     comes too if it was left more than 120 m away. HorseComesAlong=No under
+     [Gameplay] turns it off.
   Different builds: when a partner's co-op build isn't the same as yours
      (say community.5-test2 and -test3), both games say so once on screen.
      Update both, or some things won't work.
@@ -116,7 +120,9 @@ IN GAME
              looking, Give money to a partner, Watch <name> (while you're
              down) and Take a seat at the host's poker table (near it).
              Rows that don't apply right now aren't shown.
-    Join     Join with a code, Host your own game here (after joining
+    Join     Rejoin <host>'s game (the last friend's game you joined, with
+             the code you used, after you hosted your own or were refused),
+             Join with a code, Host your own game here (after joining
              someone else's), and the co-op games on your home network.
     Settings Your name and the everyday on/off settings of RDR2Coop.ini
              (slow motion, group pause, trading, votes, name tags, chat...).
