@@ -73,6 +73,10 @@ namespace RDR2Coop.Mod
         static bool _catchingUp;
         string _madeWith, _remadeLabel;   // the list our scene was made with; the label we made again with the host's list
         int _remakes;
+        const int CastWaitMs = 1500;
+        string _ownAborted;
+        string _castWaitLabel;   // the label whose cast we're waiting for, since _castWaitSince
+        long _castWaitSince;
 
         static string ActiveLabel(bool hosting, int rosterCount)
         {
@@ -318,17 +322,24 @@ namespace RDR2Coop.Mod
             bool want = On && member && live && !HostWorld.Swapping;
             if ((_scene != 0 || _hidMe) && (!want || _label != _last.Label)) Stop(want ? "the host moved on to another cutscene" : !live ? "the host's cutscene is over" : "we're not with the host");
             if (!live) _retry.Reset();   // over: the next one gets its full tries
+            if (!want) _castWaitLabel = null;   // the next cutscene waits for its own cast
             if (!want || !_retry.MayTry(_last.Label, now)) return;
             long age = now - _lastAtMs;
             float hostTime = _last.Time + age / 1000f;
             if (_scene == 0)
             {
+                var plan = CutsceneCast.Plan(_last.Parts, id => ResolvePart(id, standIn, host, mirror));
+                // The host's people in the scene are sent first from its start (HostParts), but their copies take a
+                // moment to appear here: made at once, nearly every guest scene had "ARTHUR (of 13)" and let the scene
+                // make the gang itself (47 times on 16 installs, 2-3 Dec). Wait up to CastWaitMs for them.
+                if (_castWaitLabel != _last.Label) { _castWaitLabel = _last.Label; _castWaitSince = now; }
+                if (plan.IncompleteCast && now - _castWaitSince < CastWaitMs) return;
+                if (now - _castWaitSince >= 100) CoopScript.Log($"cutscene: waited {now - _castWaitSince} ms for {_last.Label}'s cast here ({(plan.IncompleteCast ? "still incomplete" : "all there")})");
                 _label = _last.Label;
                 _scene = ANIMSCENE._CREATE_ANIM_SCENE("cutscene@" + _label, 256 | 2048, _last.List, false, true);
                 if (_scene == 0 || !ANIMSCENE.DOES_ANIM_SCENE_EXIST(_scene)) { Fail("couldn't make it", now); return; }
                 if (_last.Origin.X != 0 || _last.Origin.Y != 0)   // 0 0 0: the scene's own place
                     ANIMSCENE.SET_ANIM_SCENE_ORIGIN(_scene, CoopScript.ToGame(_last.Origin), CoopScript.ToGame(_last.Rotation), 2);
-                var plan = CutsceneCast.Plan(_last.Parts, id => ResolvePart(id, standIn, host, mirror));
                 HostBound = plan.HostBound;
                 SuppressedMirrorIds.Clear();
                 foreach (ushort id in plan.Suppress) SuppressedMirrorIds.Add(id);
@@ -361,6 +372,15 @@ namespace RDR2Coop.Mod
                 _remakes++;
                 Stop($"the host's plays '{_last.List}', ours '{_madeWith}': making it again with the host's");
                 return;
+            }
+            // Our own save's story mission (a chapter 1 save runs winter1 all along) starting its own cutscene over the
+            // host's: two story scenes at once took the game down (austin, 3 Dec: WNT1_INT_WAGON 3 s into the host's
+            // WNT4_MCS_3, the log stops). Ours is stopped while the host's plays here.
+            int own = MissionProbe.Scene;
+            if (own != 0 && own != _scene && MissionProbe.InMissionScene && ANIMSCENE.DOES_ANIM_SCENE_EXIST(own))
+            {
+                ANIMSCENE.ABORT_ANIM_SCENE(own, false);
+                if (_ownAborted != MissionProbe.SceneLabel) { _ownAborted = MissionProbe.SceneLabel; CoopScript.Log($"cutscene: our own save's {_ownAborted} started while the host's {_label} plays here: ours stopped"); }
             }
             bool suppressedAdded = false;
             foreach (var p in _last.Parts)
