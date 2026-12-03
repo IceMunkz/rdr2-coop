@@ -19,12 +19,15 @@ namespace RDR2Coop.Mod
         public static bool NativeNameTags = true;   // name tags in the game's own font with a shadow (No: the plain font, as before)
         public static bool HonorOnTags = true;      // a partner's honor after their name (sent by their game, notice PlayerInfo)
         public static bool LockOnNames = true;      // locking on shows the game's own name prompt: partners' names, enRage's names
+        public static bool HitFeedback = true;      // a marker at the crosshair for hits on another game's NPCs; a sure kill drops the copy at once (Erekle2909)
 
         public static void Load(Ini ini)
         {
             Aiming = On(ini, "Aiming"); Horses = On(ini, "Horses"); Stance = On(ini, "Stance");
             Carrying = On(ini, "Carrying"); Names = On(ini, "Names"); Wear = On(ini, "Wear"); Emotes = On(ini, "Emotes");
             NativeNameTags = On(ini, "NativeNameTags"); HonorOnTags = On(ini, "HonorOnTags"); LockOnNames = On(ini, "LockOnNames");
+            HitFeedback = On(ini, "HitFeedback");
+            MirrorWorld.HitFeedback = HitMarker.On = HitFeedback;
             OwnMessages = !ini.Get("Visuals", "Messages", "Box").Trim().StartsWith("sub", StringComparison.OrdinalIgnoreCase);
             // True/False like enRage's own GameFont (players copy that line); No and 0 count as False too.
             var font = ini.Get("Visuals", "GameFont", "True").Trim().ToLowerInvariant();
@@ -64,6 +67,8 @@ namespace RDR2Coop.Mod
         public static bool RideAnimations = true;   // riding double: the game's own get-on and get-off behind the rider (src/Mod/RideDouble.cs)
         public static bool HorseAlong = true;   // moved on foot by co-op: our own horse, left far behind, comes too (src/Net/HorseAlongRules.cs)
         public static bool GuestShops = true;    // showing another game's area, our own shop clerks stay at their counters (src/Net/ShopClerks.cs)
+        public static bool SplitAggro = true;         // enemies in a fight also go for the guests, not only the host (Erekle2909)
+        public static bool PosseDifficulty = false;   // enemies shoot straighter and harder for each partner (Erekle2909; off unless asked for)
         public static bool FriendlyFire = false; // partners can shoot and hurt each other, both need it (src/Net/FriendlyFire.cs; off unless asked for)
 
         public static void Load(Ini ini)
@@ -88,6 +93,8 @@ namespace RDR2Coop.Mod
             MountedAim = On(ini, "MountedAim"); RideAnimations = On(ini, "RideAnimations"); GuestShops = On(ini, "GuestShops"); HorseAlong = On(ini, "HorseComesAlong");
             DialogueSubtitles = On(ini, "DialogueSubtitles");
             FriendlyFire = ini.Get("Gameplay", "FriendlyFire", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // off unless asked for (from Erekle2909's fork)
+            SplitAggro = On(ini, "SplitAggro");
+            PosseDifficulty = ini.Get("Gameplay", "PosseDifficulty", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
             TeamVotes.SkipOn = On(ini, "SkipVote"); TeamVotes.ChoiceOn = On(ini, "ChoiceVote");
             Puppet.CarrySteer = ini.Get("Testing", "RideDoubleSteer", "rider").Trim().ToLowerInvariant();   // a stand-in's horse with our player behind: rider | horse | none
             Puppet.CarryGroup = ini.Get("Testing", "RideDoubleGroup", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);

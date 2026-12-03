@@ -21,6 +21,8 @@ namespace RDR2Coop.Mod
 {
     sealed class MissionCompanion
     {
+        /// <summary>The guests playing a companion now (their stand-in is hidden: the companion draws the fire).</summary>
+        public static readonly HashSet<byte> Playing = new HashSet<byte>();
         sealed class Taken
         {
             public int Ped;
@@ -94,6 +96,7 @@ namespace RDR2Coop.Mod
             TASK.CLEAR_PED_TASKS(ped, false, false);
             var t = new Taken { Ped = ped, Mount = PED.IS_PED_ON_MOUNT(ped) ? PED.GET_MOUNT(ped) : 0 };
             _taken[guest] = t;
+            Playing.Add(guest);
             // Out of the world stream: its copy on the guests' screens would double the guest's own stand-in.
             OwnedWorld.CompanionSkip.Add(ped);
             if (t.Mount != 0) OwnedWorld.CompanionSkip.Add(t.Mount);
@@ -108,6 +111,7 @@ namespace RDR2Coop.Mod
         {
             if (!_taken.TryGetValue(guest, out var t)) return;
             _taken.Remove(guest);
+            Playing.Remove(guest);
             Unhide(t, puppetOf(guest));
             OwnedWorld.CompanionSkip.Remove(t.Ped);
             if (t.Mount != 0) OwnedWorld.CompanionSkip.Remove(t.Mount);
@@ -138,6 +142,7 @@ namespace RDR2Coop.Mod
                 PED.SET_PED_KEEP_TASK(t.Ped, false);
             }
             _taken.Clear();
+            Playing.Clear();
         }
 
         // The companion does what the guest does: rides (its own horse follows the guest's), walks,

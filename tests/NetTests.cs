@@ -240,6 +240,10 @@ static class NetTests
         Run("last game: kept apart from hosting, the host's name learned, the rejoin row only when it helps", LastGameRules);
         Run("waits: black screens timed, blips ignored, a session summary", WaitLogRules);
         Run("mission card: notice round trip, cleaning, the host's stale line, the guest's title and objective once each, kind 50", MissionCardTests);
+        Run("hit feedback: a sure kill by the owner's last word, head shots, pending hits, unknown health never", KillGuessRules);
+        Run("hit feedback: the marker fades, a kill outlasts a hit, the log line", HitMarkerRules);
+        Run("shared fire: nearer guests take enemies, fair share, hold, downed guests, quarrels stay", AggroSplitRules);
+        Run("posse difficulty: damage and accuracy rise per partner, capped at three", PosseScaleRules);
         // The same server tests against relay.py and the server built into the mod.
         foreach (bool builtIn in new[] { false, true })
             using (var server = RelayServer.Start(builtIn))
@@ -6332,5 +6336,117 @@ static class NetTests
         b.Report();
         Check(b.Deferred == 0 && b.MostInOneFrame == 0, "the report starts the count over");
         Check(SpawnBudget.MayLoad(0) && SpawnBudget.MayLoad(SpawnBudget.ModelsLoading - 1) && !SpawnBudget.MayLoad(SpawnBudget.ModelsLoading), "a few models loading at once");
+    }
+
+    // ---- beta.20: combat and posse feel ----
+    static void KillGuessRules()
+    {
+        // 100% of a 150-health man is 150 left; 1.25x margin: 188 needed.
+        Check(KillGuess.Left(100, 150, 0) == 150, "left: all of it");
+        Check(KillGuess.Left(40, 150, 30) == 30, "left: 40% of 150 less 30 pending");
+        Check(!KillGuess.Kills(100, 150, 0, 150, 0), "exactly what's left isn't sure (the margin)");
+        Check(KillGuess.Kills(100, 150, 0, 190, 0), "well over what's left is");
+        Check(KillGuess.Kills(20, 150, 0, 40, 0), "a wounded man (30 left) to a 40 hit");
+        Check(KillGuess.Kills(100, 150, 0, 30, Hit.HeadBone), "a head shot counts as at least MaxDamage");
+        Check(!KillGuess.Kills(100, 1500, 0, 30, Hit.HeadBone), "not on a man tougher than a head shot");
+        Check(KillGuess.Kills(60, 150, 70, 30, 0), "hits still on their way count (90 - 70 = 20 left)");
+        Check(!KillGuess.Kills(100, 0, 0, 999, Hit.HeadBone), "unknown max health: never");
+        Check(!KillGuess.Kills(0, 150, 0, 999, 0), "the owner says 0%: it's the owner's to drop");
+        Check(!KillGuess.Kills(100, 150, 0, 0, 0), "no damage, no kill");
+    }
+
+    static void HitMarkerRules()
+    {
+        var m = new HitMarkerState();
+        bool kill;
+        Check(m.Alpha(0, out kill) == 0f, "nothing at first");
+        m.Hit(1000);
+        Check(m.Alpha(1000, out kill) == 1f && !kill, "a hit shows white at once");
+        Check(m.Alpha(1000 + HitMarkerState.HitMs, out kill) == 0f, "and is gone after HitMs");
+        m.Kill(2000);
+        m.Hit(2100);
+        Check(m.Alpha(2200, out kill) > 0f && kill, "a hit doesn't cut a kill short");
+        Check(m.Alpha(2000 + HitMarkerState.KillMs, out kill) == 0f, "a kill is gone after KillMs");
+        m.Hit(5000);
+        Check(m.Alpha(5010, out kill) > 0f && !kill, "a later hit is white again");
+
+        var st = new HitFeelStats();
+        Check(!st.Any, "no stats yet");
+        st.Hits = 12; st.Guessed = 3; st.GuessedWrong = 1; st.OwnerKills = 5;
+        st.Confirmed(100); st.Confirmed(300); st.Confirmed(-5); st.Confirmed(99999);
+        string line = st.Line();
+        Check(st.Any && line.Contains("12 hits") && line.Contains("3 shown at once (1 got up again)") && line.Contains("200 ms (max 300)"), "log line: " + line);
+        st.Reset();
+        Check(!st.Any && st.Line().Contains("came - after"), "reset");
+    }
+
+
+    static void AggroSplitRules()
+    {
+        const byte host = 1, g2 = 2, g3 = 3;
+        var at = new Func<float, Vec3>(x => new Vec3(x, 0, 0));
+        var players = new System.Collections.Generic.List<AggroPlayer>
+        {
+            new AggroPlayer { Id = host, Position = at(0), CanFight = true },
+            new AggroPlayer { Id = g2, Position = at(40), CanFight = true },
+        };
+        // Four enemies on the host: one right by the guest, the rest near the host.
+        var enemies = new System.Collections.Generic.List<AggroEnemy>
+        {
+            new AggroEnemy { Key = 10, Position = at(38), Target = host, Shared = true },
+            new AggroEnemy { Key = 11, Position = at(5), Target = host, Shared = true },
+            new AggroEnemy { Key = 12, Position = at(6), Target = host, Shared = true },
+            new AggroEnemy { Key = 13, Position = at(25), Target = host, Shared = true },
+        };
+        var s = new AggroSplit();
+        var moves = s.Plan(enemies, players, host, 0);
+        Check(moves.Any(m => m.Key == 10 && m.Value == g2), "the enemy by the guest goes for the guest");
+        Check(moves.Any(m => m.Key == 13 && m.Value == g2), "then the next nearest the guest, for a fair share (2 and 2)");
+        Check(moves.Count == 2, "and no more: " + string.Join(",", moves.Select(m => m.Key)));
+
+        // Applied: the plan holds; nothing moves again within HoldMs.
+        for (int i = 0; i < enemies.Count; i++) { var e = enemies[i]; var mv = moves.FirstOrDefault(m => m.Key == e.Key); if (mv.Key != 0) e.Target = mv.Value; enemies[i] = e; }
+        Check(s.Plan(enemies, players, host, 1000).Count == 0, "settled");
+
+        // The guest goes down: his enemies back to the host.
+        players[1] = new AggroPlayer { Id = g2, Position = at(40), CanFight = false };
+        moves = s.Plan(enemies, players, host, 2000);
+        Check(moves.Count == 2 && moves.All(m => m.Value == host), "a downed guest's enemies go back to the host");
+
+        // A quarrel (not Shared) is never moved, and doesn't count for the fair share.
+        var s2 = new AggroSplit();
+        players[1] = new AggroPlayer { Id = g2, Position = at(40), CanFight = true };
+        var quarrel = new System.Collections.Generic.List<AggroEnemy> { new AggroEnemy { Key = 20, Position = at(39), Target = host, Shared = false } };
+        Check(s2.Plan(quarrel, players, host, 0).Count == 0, "a lawman after the host stays on the host");
+
+        // Nobody beyond MaxGuestDistance; with two guests the least loaded gets the next one.
+        var s3 = new AggroSplit();
+        var three = new System.Collections.Generic.List<AggroPlayer>
+        {
+            new AggroPlayer { Id = host, Position = at(0), CanFight = true },
+            new AggroPlayer { Id = g2, Position = at(20), CanFight = true },
+            new AggroPlayer { Id = g3, Position = at(-20), CanFight = true },
+        };
+        var six = new System.Collections.Generic.List<AggroEnemy>();
+        for (int i = 0; i < 6; i++) six.Add(new AggroEnemy { Key = 30 + i, Position = at(i % 2 == 0 ? 2 : -2), Target = host, Shared = true });
+        moves = s3.Plan(six, three, host, 0);
+        Check(moves.Count == 4, "6 on the host, 3 players: 4 go over (2 each): " + moves.Count);
+        Check(moves.Count(m => m.Value == g2) == 2 && moves.Count(m => m.Value == g3) == 2, "two to each guest");
+        var far = new System.Collections.Generic.List<AggroPlayer> { three[0], new AggroPlayer { Id = g2, Position = at(500), CanFight = true } };
+        Check(new AggroSplit().Plan(six, far, host, 0).Count == 0, "a guest far off is given nobody");
+        Check(new AggroSplit().Plan(six, new System.Collections.Generic.List<AggroPlayer> { three[1] }, host, 0).Count == 0, "no host in the list: nothing");
+
+        // The host is down: the guest takes those near him even when not "clearly nearer".
+        var hostDown = new System.Collections.Generic.List<AggroPlayer> { new AggroPlayer { Id = host, Position = at(0), CanFight = false }, three[1] };
+        moves = new AggroSplit().Plan(six, hostDown, host, 0);
+        Check(moves.Count == 6 && moves.All(m => m.Value == g2), "host down: the guest takes them all");
+    }
+
+    static void PosseScaleRules()
+    {
+        Check(PosseScale.Damage(0) == 1f && PosseScale.AccuracyAdd(0) == 0, "alone: the game's own");
+        Check(PosseScale.Damage(1) == 1.25f && PosseScale.AccuracyAdd(1) == 8, "one partner");
+        Check(PosseScale.Damage(3) == PosseScale.Damage(9) && PosseScale.AccuracyAdd(9) == 24, "capped at three partners");
+        Check(PosseScale.Accuracy(95, 3) == 100 && PosseScale.Accuracy(-5, 0) == 0, "accuracy stays 0-100");
     }
 }

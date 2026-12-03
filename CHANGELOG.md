@@ -4,6 +4,20 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- Guests' gunfights (from Erekle2909's fork): a marker at the crosshair for every hit on the host's people (white)
+  and every kill (red, with a sound) (`[Visuals] HitFeedback`). A shot that surely kills
+  by what the host's game last said of the man's health drops him at once, instead of a
+  round trip later (no more two or three bullets into a dead man); the host's game still
+  decides, and one it keeps alive gets up again. Once a minute the log counts hits,
+  kills, those shown at once (and how many got up) and how long the host's "dead" took.
+- Shared fire (`[Gameplay] SplitAggro`, on): enemies fighting the host go for a guest
+  who is clearly nearer, and while the host draws more than a fair share the ones
+  nearest a guest go over. A choice holds 8 s; a guest who goes down, or plays a mission
+  companion, is given nobody. Never the law, a wagon's driver, or a quiet enemy.
+- Posse difficulty (`[Gameplay] PosseDifficulty`, off): per partner in the host's area,
+  enemies hit 25% harder and shoot 8 points straighter (up to three partners).
+- Guests moved next to the host land on clear floor at the host's level: not on tables,
+  wagons, horses, roofs, in trees or on the host.
 - Your partner's weapon no longer flickers or cycles on your screen: their stand-in
   is given the weapon once and checked after the draw finishes, never taken away
   and given again; a gun of the same kind the game hands out counts; and one the

@@ -105,6 +105,7 @@ namespace RDR2Coop.Mod
         readonly MissionObjectives _objectives = new MissionObjectives();   // the host's mission objectives on guests' maps
         readonly MissionCards _missionCards = new MissionCards();          // the host's mission title and objective line for guests
         readonly MissionCompanion _companions = new MissionCompanion();   // guests play the mission's companions on the host's screen
+        readonly PosseCombat _posse = new PosseCombat();   // enemies share their fire between the players; posse difficulty (beta.20)
         readonly Chat _chat = new Chat();
         readonly EnrageLink _enrage = new EnrageLink();   // run from the tick: waiting inside a key handler isn't safe
         readonly HonorShare _honor = new HonorShare();    // partners' honor on their name tags ([Visuals] HonorOnTags)
@@ -496,7 +497,7 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.GamePoker) { _gamePoker.OnNotice(from, n.Text, id => _remotes.TryGetValue(id, out var gp) && gp.HasLast ? gp.Last.Position : (Vec3?)null); return; }
                 if (n.Kind == NoticeKind.Table) { _modTables.OnNotice(from, n.Text, _link, id => _remotes.TryGetValue(id, out var tr) && tr.HasLast ? tr.Last.Position : (Vec3?)null, _clock.ElapsedMilliseconds); return; }
                 // The host's game has us playing one of its mission's companions (0.9.0-beta.8.6).
-                if (n.Kind == NoticeKind.Companion) { if (from == _link.HostId) Say($"Co-op: you're playing {n.Text} in {_link.NameOf(from)}'s mission"); return; }
+                if (n.Kind == NoticeKind.Companion) { if (from == _link.HostId) { Say($"Co-op: you're playing {n.Text} in {_link.NameOf(from)}'s mission"); } return; }
                 // One receiver for every activity: the tables seat them, and the line shows once (not at each table game's 5 s repeat).
                 if (n.Kind == NoticeKind.Activity) { if (_tables.OnNotice(from, n.Text, _clock.ElapsedMilliseconds)) Activities.OnNotice(from, _link.NameOf(from), n.Text, _clock.ElapsedMilliseconds); return; }
                 _enrage.OnNotice(from, n, _link, _clock.ElapsedMilliseconds);
@@ -580,6 +581,7 @@ namespace RDR2Coop.Mod
             _missionBlock.Restore();
             _party.Leave();
             _companions.Clear();
+            _posse.Clear();
             _chat.Clear();
             _down.Clear("disconnected");   // the game's respawn back to normal too
             _revive.Clear();
@@ -746,7 +748,12 @@ namespace RDR2Coop.Mod
         // does nothing at all): log the error, show it, and carry on instead.
         void OnTick(object sender, EventArgs e)
         {
-            try { _logs?.Tick(_clock.ElapsedMilliseconds); TickBody(); }
+            try
+            {
+                _logs?.Tick(_clock.ElapsedMilliseconds);
+                HitMarker.Draw();
+                TickBody();
+            }
             // The loader's abort (the mod closing) goes on to the loader, which stops the script: not an error (30 Oct).
             catch (Exception ex) when (ex.GetType().Name != "ScriptAbortedException") { TickFailed(ex); }
             // The message box on its own: a tick that throws every frame still gets its error onto the screen.
@@ -1190,6 +1197,7 @@ namespace RDR2Coop.Mod
             if (_link.IAmHost) _cutscenes.PrepareHostParts(_missionProbe.Running ?? _missionProbe.Intro ?? MissionProbe.TestMission, _party.IsHosting, _link.Roster.Count, _owned);
             if (bubble)
             {
+                _posse.Clear();
                 BubbleTick(me, myId, myPos, owner, puppets, others, now);
             }
             else if (owner == myId)
@@ -1207,6 +1215,8 @@ namespace RDR2Coop.Mod
                 _owned.Tick(_link, followers, puppets.Values, positions, now, PoseOf);
                 _law.OwnerTick(_link, followers, now);
                 _doors.Tick(_link, owner, positions, now);
+                Trace("tick: posse combat");
+                _posse.Tick(followers, myId, _down.IsDown, id => _remotes.TryGetValue(id, out var pc) && pc.HasLast ? pc.Last : (PlayerState?)null, _link.NameOf, now);
                 Trace("tick: take hits");
                 foreach (var kv in followers)
                 {
@@ -1219,6 +1229,7 @@ namespace RDR2Coop.Mod
             else
             {
                 Trace("tick: mirror");
+                _posse.Clear();
                 _mirror.Tick(_link, owner, puppets, now);
                 _doors.Tick(_link, owner, null, now);
                 if (FriendlyFireNow) TakeFriendlyFire(puppets, null);
