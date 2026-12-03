@@ -136,7 +136,7 @@ namespace RDR2Coop.Mod
                 // 1. Entities (carcasses, bodies, hogtied NPCs, large pelts) stowed on the partner's horse.
                 if (PED.IS_PED_CARRYING_SOMETHING(horse))
                 {
-                    int set = ITEMSET.CREATE_ITEMSET(true);
+                    int set = ItemSets.Get(ItemSets.HorseStow);
                     try
                     {
                         PED.FIND_ALL_ATTACHED_CARRIABLE_ENTITIES(horse, set);
@@ -155,7 +155,7 @@ namespace RDR2Coop.Mod
                             CoopScript.Log($"horse stow: sent {kind} {model:X8} put on {link.NameOf(partnerId)}'s horse");
                         }
                     }
-                    finally { if (ITEMSET.IS_ITEMSET_VALID(set)) ITEMSET.DESTROY_ITEMSET(set); }
+                    finally { ItemSets.Done(set); }
                 }
 
                 // 2. Small and medium pelts stowed on the partner's horse (item hashes, up to 3 slots).
