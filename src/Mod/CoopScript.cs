@@ -165,6 +165,8 @@ namespace RDR2Coop.Mod
             string name = ini.Get("Coop", "Name", Environment.UserName);
             string server = ini.Get("Coop", "Server", "127.0.0.1");
             int port = ini.Get("Coop", "Port", ServerLink.DefaultPort);
+            if (!ServerLink.UsablePort(port)) { Log($"settings: Port {port} isn't a port (1-65535): using {ServerLink.DefaultPort}"); port = ServerLink.DefaultPort; }
+            if (!ServerLink.UsableServer(server)) { Log($"settings: Server '{server}' isn't an address to join: using 127.0.0.1"); server = "127.0.0.1"; }
             string password = ini.Get("Coop", "Password", "");
             bool preferHost = ini.Get("Coop", "PreferHost", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
             string appearAs = ini.Get("Coop", "AppearAs", "");
@@ -176,6 +178,7 @@ namespace RDR2Coop.Mod
             _roomName = ini.Get("Coop", "RoomName", name + "'s game");
             bool runServer = ini.Get("Coop", "RunServer", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
             _hostPort = runServer ? port : ini.Get("Coop", "HostPort", ServerLink.DefaultPort);
+            if (!ServerLink.UsablePort(_hostPort)) { Log($"settings: HostPort {_hostPort} isn't a port (1-65535): using {ServerLink.DefaultPort}"); _hostPort = ServerLink.DefaultPort; }
             _hostPassword = runServer ? password : ini.Get("Coop", "HostPassword", "");
             if (runServer)
             {
@@ -242,6 +245,15 @@ namespace RDR2Coop.Mod
             Tables.Register("dominoes", () => new Dominoes());
             Tables.Register("blackjack", () => new Blackjack());
             Tables.Register("poker", () => new Poker());
+            SettingsTab.Register(_iniPath, fresh =>   // F10 > Settings: on/off ones now; name and hosting ones at the next join or host
+            {
+                Visuals.Load(fresh); Sync.Load(fresh); Extras.Load(fresh); Games.Load(fresh);
+                _name = fresh.Get("Coop", "Name", _name);
+                _roomName = fresh.Get("Coop", "RoomName", _name + "'s game");
+                _public = fresh.Get("Coop", "Public", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
+                _upnpOn = !fresh.Get("Coop", "UPnP", "Yes").StartsWith("n", StringComparison.OrdinalIgnoreCase);
+                _preferHost = fresh.Get("Coop", "PreferHost", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
+            });
             ServerBrowser.Extras.Add(new MenuExtra(() => "Support the mod (every tip goes to wildlife conservation)",
                 () => Say("Co-op is free. Tips at ko-fi.com/rdr2_coop go, every one, to the Wildlife Conservation Society. Thank you!"), MenuExtra.More,
                 () => "The mod is free. Every tip at ko-fi.com/rdr2_coop goes to the Wildlife Conservation Society."));
@@ -359,7 +371,9 @@ namespace RDR2Coop.Mod
 
         void Connect(string server, int port, string password)
         {
-            _link = new ServerLink(_name, _preferHost, password, server, port) { Build = BuildInfo.Version + " " + LogSender.Build };
+            // Upstream's joining without port forwarding (STUN, the rendezvous through its room list, a Cloudflare TURN relay)
+            // never runs in a community build: no third-party servers, joins go straight to the address (CommunityBuild.cs).
+            _link = new ServerLink(_name, _preferHost, password, server, port, !CommunityBuild.On && _listServer.Length > 0 ? _listServer : null, Log) { Build = BuildInfo.Version + " " + LogSender.Build };
 
             _link.Joined += () =>
             {
@@ -563,7 +577,7 @@ namespace RDR2Coop.Mod
         // choice is saved, so the next start goes straight back there.
         BuiltInServer StartOwnServer(string password)
         {
-            var b = BuiltInServer.Start(_hostPort, password, _upnpOn, _roomName, _public && _listServer.Length > 0 ? _listServer : null, out string why);
+            var b = BuiltInServer.Start(_hostPort, password, _upnpOn, _roomName, _public && _listServer.Length > 0 ? _listServer : null, out string why);   // no rendezvous (upstream's HostRendezvous) in a community build: see Connect
             if (why != null) { Log(why); Say(why); }
             return b;
         }

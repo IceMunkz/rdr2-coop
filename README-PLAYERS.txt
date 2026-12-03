@@ -111,6 +111,10 @@ IN GAME
              Rows that don't apply right now aren't shown.
     Join     Join with a code, Host your own game here (after joining
              someone else's), and the co-op games on your home network.
+    Settings Your name and the everyday on/off settings of RDR2Coop.ini
+             (slow motion, group pause, trading, votes, name tags, chat...).
+             Enter changes one; it's saved to the file and works at once
+             (your name, UPnP and PreferHost at your next join or host).
     More     The keys, and things you rarely need.
 
   WHOSE STORY

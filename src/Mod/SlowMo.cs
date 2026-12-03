@@ -26,6 +26,8 @@ namespace RDR2Coop.Mod
         static readonly SharedSlowMo _shared = new SharedSlowMo();
         static bool _said, _holding, _wasSlow;
         static long _applyEndMs = long.MinValue / 2;
+        static long _loadedMs;   // the mod started, or a loading screen was up, then (SlowMoRules.Settling)
+        static bool _started;
         static int _logged;
         const int MaxLogged = 6;
 
@@ -33,6 +35,13 @@ namespace RDR2Coop.Mod
         public static void Tick(ServerLink link, long now)
         {
             JustEnded = false;
+            if (Mode != SlowMoMode.Shared && _holding)   // switched away from Shared (F10 > Settings) while following a partner's
+            {
+                _holding = false;
+                _applyEndMs = now;
+                _shared.Clear();
+                if (!StandBack) MISC.SET_TIME_SCALE(1f);
+            }
             if (!_said)
             {
                 _said = true;
@@ -40,16 +49,21 @@ namespace RDR2Coop.Mod
                     : Mode == SlowMoMode.Own ? "slow motion: the game's own, in our game only; partners' stand-ins slow with it and catch up after ([Gameplay] SlowMotion=Own)"
                     : "slow motion: shared, Dead Eye and kill cams slow partners nearby too, 3 s at most, half speed at the slowest ([Gameplay] SlowMotion=Shared)");
             }
-            bool quiet = Cutscenes.Playing || MissionProbe.InMissionScene || HUD.IS_PAUSE_MENU_ACTIVE() || DLC.GET_IS_LOADING_SCREEN_ACTIVE();
+            bool loading = DLC.GET_IS_LOADING_SCREEN_ACTIVE();
+            if (loading || !_started) { _started = true; _loadedMs = now; }
+            bool quiet = Cutscenes.Playing || MissionProbe.InMissionScene || HUD.IS_PAUSE_MENU_ACTIVE() || loading;
+            bool settling = SlowMoRules.Settling(now, _loadedMs);   // the first 15 s after loading (Erekle2909's fork)
             float ratio = SlowMoRules.Ratio(MISC.GET_FRAME_TIME(), MISC.GET_SYSTEM_TIME_STEP());
-            LocalRatio = quiet ? 1f : ratio;
             bool deadEye = PLAYER._IS_SPECIAL_ABILITY_ACTIVE(PLAYER.PLAYER_ID());
             // While we follow a partner's slow motion our own frames run slow by our own hand: not ours to report.
             bool applying = _holding || now - _applyEndMs < 300;
             // Slow motion is what the clock says, never the Dead Eye flag alone (were that flag ever wrong, partners
             // would be slowed for nothing); the flag only tells our Dead Eye apart from a partner's we follow.
-            bool changed = _detector.Feed(quiet || (applying && !deadEye) ? 1f : ratio);
+            bool changed = _detector.Feed(quiet || settling || (applying && !deadEye) ? 1f : ratio);
             bool ownSlow = _detector.Slow && !quiet;
+            // Partners' stand-ins slow only with real slow motion (or a partner's we follow), not with the x0.80-0.92
+            // that ordinary play measures (the two clocks differ slightly).
+            LocalRatio = quiet || !(_detector.Slow || _holding) ? 1f : ratio;
 
             if (Mode == SlowMoMode.Off) TickOff(quiet, deadEye, changed);
             else if (Mode == SlowMoMode.Shared) TickShared(link, quiet, ownSlow, now);

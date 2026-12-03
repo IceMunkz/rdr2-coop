@@ -13,6 +13,9 @@ static class NetTests
 
     static int Main()
     {
+        Run("STUN: RFC 5769 address, round trip, integrity", StunCodec);
+        Run("TURN: 401 then signed allocate, permission, host found, channel, data both ways", TurnExchange);
+        Run("network errors say the inner reason", NetErrorWords);
         Run("state packet round trip", StateRoundTrip);
         Run("garbage and truncated packets are ignored", RejectsGarbage);
         Run("long names are cut to 32 bytes", LongNames);
@@ -20,7 +23,8 @@ static class NetTests
         Run("messages: one at a time, important first, repeats and old chatter dropped, kept lines on top", SayQueueRules);
         Run("join codes: read and written, the address friends can reach", JoinCodes);
         Run("co-op text: who came and went, why the link dropped, the status line, plain lines", CoopTextLines);
-        Run("co-op menu: three tabs, each row in its own, the keys list", CoopMenuTabs);
+        Run("co-op menu: four tabs, each row in its own, the keys list", CoopMenuTabs);
+        Run("F10 > Settings: rows read like the mod reads the file; slow motion cycles; text kept to one line", SettingsRowRules);
         Run("name tags: ~codes~ out, long names cut, smaller further away", NameTagText);
         Run("interpolates between snapshots", InterpolatesMidpoint);
         Run("heading blends the short way round", HeadingWrap);
@@ -35,8 +39,9 @@ static class NetTests
         Run("horse stow notices: round trip, range, bad input refused", HorseStowNotices);
         Run("tackle: range, cooldown, guards, and action wire round trip", TackleRulesTest);
         Run("ini reader handles the shipped settings file", IniShippedFile);
+        Run("settings typos in Port/Server are refused, not a crash at start", UsableSettings);
         Run("world snapshot round trip, compact encoding precision", WorldRoundTrip);
-        Run("oversized world snapshot is cut to 48", WorldCapped);
+        Run("oversized world snapshot is cut to 192", WorldCapped);
         Run("48 NPCs + 16 vehicles split into packets under the budget", WorldSplitsAcrossPackets);
         Run("far-apart areas split by origin range", WorldFarApartSplits);
         Run("trains round trip with NPCs and vehicles", TrainsRoundTrip);
@@ -234,6 +239,14 @@ static class NetTests
         catch (Exception e) { _failed++; Console.WriteLine("  FAIL " + name + ": " + e.Message); }
     }
 
+    static void UsableSettings()
+    {
+        Check(ServerLink.UsablePort(27460) && ServerLink.UsablePort(1) && ServerLink.UsablePort(65535), "real ports");
+        Check(!ServerLink.UsablePort(0) && !ServerLink.UsablePort(-5) && !ServerLink.UsablePort(220044), "typos");
+        Check(ServerLink.UsableServer("127.0.0.1") && ServerLink.UsableServer("1.2.3.4") && ServerLink.UsableServer("example.org"), "addresses");
+        Check(!ServerLink.UsableServer("0") && !ServerLink.UsableServer("0.0.0.0") && !ServerLink.UsableServer("::") && !ServerLink.UsableServer(" "), "not addresses");
+    }
+
     static void UpnpReplies()
     {
         var gw = Upnp.ParseReply("HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\n" +
@@ -251,6 +264,7 @@ static class NetTests
         Check(Upnp.ExternalAddress(null, "<NewExternalIPAddress>0.0.0.0</NewExternalIPAddress>") == null, "0.0.0.0 is no address (the router's WAN is down)");
         Check(Upnp.ExternalAddress(null, "<NewExternalIPAddress>not-an-ip</NewExternalIPAddress>") == null, "junk text is no address");
         Check(Upnp.ExternalAddress(null, "<NewExternalIPAddress>::1</NewExternalIPAddress>") == null, "an IPv6 answer is no IPv4 join address");
+        Check(Upnp.KnownAddress("86.12.34.56") && !Upnp.KnownAddress(null) && !Upnp.KnownAddress("") && !Upnp.KnownAddress("0.0.0.0"), "a usable internet address only");
     }
 
     static void BrowserSearch()
@@ -2254,6 +2268,10 @@ static class NetTests
         string v = Ini.Apply("[Coop]\r\nName=Arthur\r\n", "Testing", new System.Collections.Generic.Dictionary<string, string> { { "SendLogs", "No" } });
         Check(v.EndsWith("[Testing]\r\nSendLogs=No\r\n") && v.StartsWith("[Coop]"), "a missing section is added at the end: " + v.Replace("\r\n", "|"));
         Check(Ini.Parse(v).Get("Testing", "SendLogs", "") == "No", "and reads back");
+        string k = "[Convenience]\r\nPing=Yes\r\n\r\n[Keys]\r\nChat=T\r\nPing=P\r\n";
+        string w = Ini.Apply(k, "Convenience", new System.Collections.Generic.Dictionary<string, string> { { "Chat", "No" }, { "Ping", "No" } });
+        Check(Ini.Parse(w).Get("Keys", "Chat", "") == "T" && Ini.Parse(w).Get("Keys", "Ping", "") == "P", "a [Keys] line of the same name stays: " + w.Replace("\r\n", "|"));
+        Check(Ini.Parse(w).Get("Convenience", "Chat", "") == "No" && Ini.Parse(w).Get("Convenience", "Ping", "") == "No", "both set in [Convenience]");
     }
 
     static void UpdateSignature()
@@ -2516,9 +2534,23 @@ static class NetTests
         Check(CoopText.Status(false, 0, "trying", "F10", false, "x is out") == "Co-op: not connected yet (trying). x is out", "not connected, with a note");
     }
 
+    static void SettingsRowRules()
+    {
+        Check(SettingsRows.IsOn("", true) && !SettingsRows.IsOn("", false), "empty: the default");
+        Check(!SettingsRows.IsOn(" no ", true) && SettingsRows.IsOn("Yes", true) && SettingsRows.IsOn("maybe", true), "default on: off only for No");
+        Check(SettingsRows.IsOn("yes", false) && !SettingsRows.IsOn("maybe", false) && !SettingsRows.IsOn(null, false), "default off: on only for Yes");
+        Check(SettingsRows.Next(SlowMoMode.Shared) == SlowMoMode.Own && SettingsRows.Next(SlowMoMode.Own) == SlowMoMode.Off
+              && SettingsRows.Next(SlowMoMode.Off) == SlowMoMode.Shared, "slow motion: Shared, Own, Off, round again");
+        foreach (var m in new[] { SlowMoMode.Shared, SlowMoMode.Own, SlowMoMode.Off })
+            Check(SlowMoRules.Parse(m.ToString(), "", "") == m, "what the row writes reads back: " + m);
+        Check(SettingsRows.Clean("  Ann\r\n[Coop]\tLee ", 24) == "Ann[Coop]Lee", "one line: " + SettingsRows.Clean("  Ann\r\n[Coop]\tLee ", 24));
+        Check(SettingsRows.Clean(new string('x', 30), 24).Length == 24 && SettingsRows.Clean(null, 5) == "", "kept short");
+    }
+
     static void CoopMenuTabs()
     {
-        Check(CoopMenu.Tabs.SequenceEqual(new[] { "Players", "Join", "More" }), "the tabs");
+        Check(CoopMenu.Tabs.SequenceEqual(new[] { "Players", "Join", "Settings", "More" }), "the tabs");
+        Check(CoopMenu.TabOf(CoopMenu.Row.Extra, CoopMenu.Settings) == CoopMenu.Settings, "settings rows in their own tab");
         Check(CoopMenu.TabOf(CoopMenu.Row.Party) == CoopMenu.Players && CoopMenu.TabOf(CoopMenu.Row.ByCode) == CoopMenu.Join
               && CoopMenu.TabOf(CoopMenu.Row.HostHere) == CoopMenu.Join && CoopMenu.TabOf(CoopMenu.Row.Server) == CoopMenu.Join
               && CoopMenu.TabOf(CoopMenu.Row.Update) == CoopMenu.More, "the menu's own rows");
@@ -2762,6 +2794,12 @@ static class NetTests
         Check(SlowMoRules.Parse("Shared", "No") == SlowMoMode.Shared, "SlowMotion wins over the old setting");
         Check(SlowMoRules.Parse("", "No") == SlowMoMode.Own, "old NoSlowMotion=No: the game's own");
         Check(SlowMoRules.Parse("", "Yes") == SlowMoMode.Shared && SlowMoRules.Parse(null, null) == SlowMoMode.Shared, "otherwise shared");
+        Check(SlowMoRules.Parse("", "", "No") == SlowMoMode.Own && SlowMoRules.Parse("", "", "Yes") == SlowMoMode.Shared, "upstream's SharedSlowMotion=No: only our own game slows");
+        Check(SlowMoRules.Parse("Off", "", "No") == SlowMoMode.Off && SlowMoRules.Parse("Shared", "", "No") == SlowMoMode.Shared, "SlowMotion wins over upstream's setting");
+        Check(SlowMoRules.Ratio(0f, 0.016f) == 1f && SlowMoRules.Ratio(0.0005f, 0.016f) == 1f, "a frozen game (the map, a pause) isn't slow motion");
+        Check(SlowMoRules.Ratio(0.0136f, 0.016f) > SlowMoRules.NormalAbove, "ordinary play's x0.85 counts as normal");
+        Check(SlowMoRules.Ratio(0.012f, 0.016f) >= SlowMoRules.SlowBelow, "x0.75 isn't slow motion (Erekle2909's x0.7)");
+        Check(SlowMoRules.Settling(0, 0) && SlowMoRules.Settling(14999, 0) && !SlowMoRules.Settling(15000, 0), "the first 15 s after loading: not looked for");
         Near(SlowMoRules.Ratio(0.0083f, 0.0166f), 0.5f, "half speed");
         Check(SlowMoRules.Ratio(0.033f, 0.5f) == 1f, "a hitch (the game caps its step) isn't slow motion");
         Check(SlowMoRules.Ratio(0.01f, 0f) == 1f && SlowMoRules.Ratio(0.02f, 0.016f) == 1f, "no step, or faster: normal");
@@ -2791,7 +2829,7 @@ static class NetTests
         for (int k = 0; k < SlowMoDetector.FramesToEnd - 1; k++) d.Feed(1f);
         Check(d.Slow, "still slow for a moment");
         Check(d.Feed(1f) && !d.Slow && d.Scale == 1f, "over");
-        d.Feed(0.92f); d.Feed(0.92f); d.Feed(0.92f); d.Feed(0.92f); d.Feed(0.92f);
+        d.Feed(0.74f); d.Feed(0.74f); d.Feed(0.74f); d.Feed(0.74f); d.Feed(0.74f);
         Check(!d.Slow, "between the thresholds: no change");
     }
 
@@ -2833,6 +2871,12 @@ static class NetTests
 
     static void NpcReactionRules()
     {
+        Check(NpcReactions.MissionFoe(true, MissionRole.None, false, true, false, 3) && NpcReactions.MissionFoe(false, MissionRole.Enemy, true, true, true, 2), "fighting, or the map's enemy: hostile copies");
+        Check(!NpcReactions.MissionFoe(true, MissionRole.Ally, true, true, true, 5), "a mission ally never turns on a guest");
+        Check(NpcReactions.MissionFoe(false, MissionRole.None, true, true, true, 4) && NpcReactions.MissionFoe(false, MissionRole.None, true, true, true, 6), "a story mission's unfriendly people, before the fight");
+        Check(!NpcReactions.MissionFoe(false, MissionRole.None, false, true, true, 5) && !NpcReactions.MissionFoe(false, MissionRole.None, true, true, false, 5)
+              && !NpcReactions.MissionFoe(false, MissionRole.None, true, false, true, 5) && !NpcReactions.MissionFoe(false, MissionRole.Neutral, true, true, true, 5)
+              && !NpcReactions.MissionFoe(false, MissionRole.None, true, true, true, 2), "not outside a mission, not town folk, animals, neutrals or friends");
         Check(!NpcReactions.RaisesAlarm(2, MissionRole.None, true), "the log's case: a liked gang member sees a guest, no alarm");
         Check(!NpcReactions.RaisesAlarm(0, MissionRole.None, true) && !NpcReactions.RaisesAlarm(3, MissionRole.None, false), "companions and neutrals: none");
         Check(NpcReactions.RaisesAlarm(4, MissionRole.None, false) && NpcReactions.RaisesAlarm(5, MissionRole.None, false), "dislike and hate: alarm");
@@ -3425,8 +3469,9 @@ static class NetTests
     static void WorldCapped()
     {
         var list = new System.Collections.Generic.List<EntityState>();
-        for (ushort i = 1; i <= 70; i++) list.Add(Ent(i, i));
-        Check(Wire(new WorldSnapshot { Seq = 1, Entities = list }, out _).Entities.Count == 48, "capped at 48");
+        for (ushort i = 1; i <= 230; i++) list.Add(Ent(i, i));
+        Check(Wire(new WorldSnapshot { Seq = 1, Entities = list }, out var parts).Entities.Count == WorldSnapshot.MaxEntities, "capped at " + WorldSnapshot.MaxEntities);
+        Check(parts.Count <= WorldSnapshot.MaxParts, "a full snapshot fits the part limit: " + parts.Count);
     }
 
     static void WorldSplitsAcrossPackets()
@@ -3801,7 +3846,7 @@ static class NetTests
 
     static void SelectorPicks()
     {
-        var all = new[] { C(1, 50), C(2, 10), C(3, 200), C(4, 30, mount: 5), C(5, 31), C(6, 5) };
+        var all = new[] { C(1, 50), C(2, 10), C(3, 500), C(4, 30, mount: 5), C(5, 31), C(6, 5) };
         var origin = new[] { new Vec3(0, 0, 0) };
         var p = EntitySelector.Pick(all, origin, 24);
         Check(string.Join(",", p) == "6,2,5,4,1", "order: " + string.Join(",", p));
@@ -5514,5 +5559,87 @@ static class NetTests
               "satchel, skip and player menu prompts are not");
         Check(ChoiceCatalog.KeyName(Pos) == "R" && ChoiceCatalog.KeyName(Neg) == "F" && ChoiceCatalog.KeyName(1) == "the prompt's key", "key names");
         Check(ChoiceCatalog.All.All(e => ChoiceCatalog.IsChoiceControl(e.Control) && e.Text.Length > 0 && e.Text.Length <= 48), "the catalog's own entries are choice keys with short texts");
+    }
+
+    // ---- joining without port forwarding ----
+    static void StunCodec()
+    {
+        var ep = Stun.ReadXorAddress(new byte[] { 0x00, 0x01, 0xa1, 0x47, 0xe1, 0x12, 0xa6, 0x43 });   // RFC 5769 2.2
+        Check(ep != null && ep.ToString() == "192.0.2.1:32853", "RFC 5769 XOR-MAPPED-ADDRESS: " + ep);
+        var back = Stun.XorAddress(new IPEndPoint(IPAddress.Parse("192.0.2.1"), 32853));
+        Check(back.SequenceEqual(new byte[] { 0x00, 0x01, 0xa1, 0x47, 0xe1, 0x12, 0xa6, 0x43 }), "and back");
+        var m = new Stun.Message { Type = Stun.Binding }.Add(Stun.AUsername, System.Text.Encoding.ASCII.GetBytes("abcde"));
+        var key = Stun.Key("u", "r", "p");
+        var b = Stun.Encode(m, key);
+        Check(Stun.IsStun(b, b.Length) && !Stun.IsChannelData(b, b.Length), "is STUN");
+        var d = Stun.Decode(b, b.Length);
+        Check(d != null && d.Type == Stun.Binding && System.Text.Encoding.ASCII.GetString(d.Get(Stun.AUsername)) == "abcde" && d.Get(Stun.AIntegrity).Length == 20, "decodes, padded attribute");
+        var signed = b.Take(b.Length - 24).ToArray();
+        signed[2] = (byte)((b.Length - 20) >> 8); signed[3] = (byte)(b.Length - 20);
+        using (var h = new System.Security.Cryptography.HMACSHA1(key))
+            Check(h.ComputeHash(signed).SequenceEqual(d.Get(Stun.AIntegrity)), "integrity over the message with its final length");
+        Check(Stun.Decode(new byte[] { 1, 2, 3 }, 3) == null && Stun.Decode(b, 19) == null, "short ones refused");
+        var cut = (byte[])b.Clone(); cut[3] = 200;
+        Check(Stun.Decode(cut, cut.Length) == null, "a length past the end refused");
+        Check(!Stun.IsStun(Protocol.Bye(), Protocol.Bye().Length), "game packets aren't STUN");
+    }
+
+    static void TurnExchange()
+    {
+        var sent = new System.Collections.Generic.List<byte[]>();
+        var t = new TurnClient("user", "pass", sent.Add, null);
+        Stun.Message Last() => Stun.Decode(sent[sent.Count - 1], sent[sent.Count - 1].Length);
+        byte[] Reply(Stun.Message req, ushort type, params (ushort, byte[])[] attrs)
+        {
+            var r = new Stun.Message { Type = type, Id = req.Id };
+            foreach (var (k, v) in attrs) r.Add(k, v);
+            return Stun.Encode(r);
+        }
+        t.Start(0);
+        var a1 = Last();
+        Check(a1.Type == Stun.Allocate && a1.Get(Stun.AUsername) == null, "first allocate unsigned");
+        var r401 = Reply(a1, Stun.Allocate | Stun.Error, (Stun.AErrorCode, new byte[] { 0, 0, 4, 1 }), (Stun.ARealm, System.Text.Encoding.UTF8.GetBytes("example.org")), (Stun.ANonce, System.Text.Encoding.UTF8.GetBytes("n1")));
+        Check(t.Handle(r401, r401.Length, 10, out _, out _), "401 taken");
+        var a2 = Last();
+        Check(a2.Type == Stun.Allocate && System.Text.Encoding.UTF8.GetString(a2.Get(Stun.ANonce)) == "n1" && a2.Get(Stun.AIntegrity) != null, "signed allocate with the nonce");
+        var relayed = new IPEndPoint(IPAddress.Parse("198.51.100.9"), 50000);
+        var ok = Reply(a2, Stun.Allocate | Stun.Success, (Stun.AXorRelayed, Stun.XorAddress(relayed)), (Stun.AXorMapped, Stun.XorAddress(new IPEndPoint(IPAddress.Parse("203.0.113.4"), 4000))));
+        t.Handle(ok, ok.Length, 20, out _, out _);
+        Check(t.Ready && t.Relayed.Equals(relayed) && t.Mapped.Port == 4000 && t.Failed == null, "allocated");
+        var host = new IPEndPoint(IPAddress.Parse("192.0.2.50"), 61000);
+        t.Permit(host.Address, 30);
+        var perm = Last();
+        Check(perm.Type == Stun.CreatePermission && Stun.ReadXorAddress(perm.Get(Stun.AXorPeer)).Address.Equals(host.Address), "permission for the host");
+        var pok = Reply(perm, Stun.CreatePermission | Stun.Success);
+        t.Handle(pok, pok.Length, 40, out _, out _);
+        var game = Protocol.Bye();
+        var ind = Stun.Encode(new Stun.Message { Type = Stun.DataInd, Id = Stun.NewId() }.Add(Stun.AXorPeer, Stun.XorAddress(host)).Add(Stun.AData, game));
+        Check(t.Handle(ind, ind.Length, 50, out var got, out var from) && got.SequenceEqual(game) && from.Equals(host) && t.Peer.Equals(host), "the host's first packet");
+        var bind = Last();
+        Check(bind.Type == Stun.ChannelBind, "a channel is asked for");
+        var w1 = t.Wrap(game, game.Length, host);
+        Check(Stun.Decode(w1, w1.Length)?.Type == Stun.SendInd, "before the channel: a Send indication");
+        var bok = Reply(bind, Stun.ChannelBind | Stun.Success);
+        t.Handle(bok, bok.Length, 60, out _, out _);
+        var w2 = t.Wrap(game, game.Length, host);
+        Check(Stun.IsChannelData(w2, w2.Length) && w2.Length == game.Length + 4, "then ChannelData");
+        Check(t.Handle(w2, w2.Length, 70, out got, out from) && got.SequenceEqual(game) && from.Equals(host), "ChannelData in");
+        int before = sent.Count;
+        t.Tick(70 + 250_000);
+        var later = sent.Skip(before).Select(x => Stun.Decode(x, x.Length).Type).ToList();
+        Check(later.Contains(Stun.Refresh) && later.Contains(Stun.CreatePermission), "allocation and permission refreshed in time");
+        var t2 = new TurnClient("u", "p", sent.Add, null);
+        t2.Start(0);
+        for (long now = 0; now < 30_000; now += 300) t2.Tick(now);
+        Check(t2.Failed != null && !t2.Ready, "no answer: failed, said why");
+    }
+
+    static void NetErrorWords()
+    {
+        var e = new Exception("The SSL connection could not be established, see inner exception.",
+            new System.Security.Authentication.AuthenticationException("Authentication failed because the remote party sent a TLS alert: 'HandshakeFailure'."));
+        var w = RoomList.Why(e);
+        Check(w.Contains("HandshakeFailure") && !w.Contains("see inner exception") && w.Contains("antivirus"), w);
+        Check(RoomList.Why(new Exception("timed out")) == "timed out", "plain ones as they are");
     }
 }

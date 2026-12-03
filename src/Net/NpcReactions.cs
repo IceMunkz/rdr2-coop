@@ -27,6 +27,18 @@ namespace RDR2Coop.Net
             return rel > 5 && missionEntity;
         }
 
+        // Whether the guests' copies of an NPC are hostile (EntityFlags.Hostile: on the guest's screen they fight the
+        // guest; from upstream 0.9.1-beta.1, "mission enemies fight guests"). Fighting a player already, or the mission
+        // map's enemy; in a story mission also its other people who would raise the alarm (RaisesAlarm), before the
+        // fight reaches them. A mission ally never, so it can't turn on a guest. The host's side of the same fight
+        // (its NPCs told a guest is there too) is ShouldAssist.
+        public static bool MissionFoe(bool fighting, MissionRole mapped, bool storyMission, bool human, bool missionEntity, int rel)
+        {
+            if (mapped == MissionRole.Ally) return false;
+            if (fighting || mapped == MissionRole.Enemy) return true;
+            return storyMission && mapped == MissionRole.None && human && missionEntity && RaisesAlarm(rel, mapped, missionEntity);
+        }
+
         public static string RelationName(int rel)
         {
             switch (rel)

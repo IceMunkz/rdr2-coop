@@ -9,6 +9,12 @@
 //           weapon wheel doesn't slow anyone (it would hold everyone up while one picks a gun).
 // A game slows partners only when both have Shared: it sends NoticeKind.SlowMo ("on <percent>", "off"),
 // which only games that have Shared act on (older versions ignore the notice kind).
+// What counts as our own slow motion (from Erekle2909's fork, tuned on the 2 Dec players' logs): under x0.7 only
+// (ordinary play measures a steady x0.80-0.92: the two clocks differ slightly), not in the first 15 s after the mod
+// starts or a loading screen ends (loading frames read about x0.28), and not a frozen game (x0: the map, a pause;
+// from upstream 0.9.0-beta.8.9's SlowDetector).
+// Upstream (0.9.0-beta.8.9 on) has its own shared slow motion on notice 27, which this build leaves out (27 is our
+// Campfire). Its [Gameplay] SharedSlowMotion=No ("only your own game slows") reads as SlowMotion=Own here.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -19,8 +25,10 @@ namespace RDR2Coop.Net
 
     public static class SlowMoRules
     {
-        public const float SlowBelow = 0.9f;      // game time / real time under this: slow motion
-        public const float NormalAbove = 0.95f;
+        public const float SlowBelow = 0.7f;      // game time / real time under this: slow motion (0.9 until community.4: ordinary play read as slow)
+        public const float NormalAbove = 0.78f;   // ... over this, normal again (below the x0.80 that ordinary play measures)
+        public const float FrozenBelow = 0.05f;   // a frozen game (the map, a pause) isn't slow motion
+        public const int LoadGraceMs = 15000;     // after the mod starts or a loading screen ends: loading frames, not slow motion
         public const float HitchSeconds = 0.1f;   // a real frame longer than this is a hitch: the game caps its own step, which isn't slow motion
         public const int ShareMaxMs = 3000;       // a partner's slow motion slows us this long at most
         public const int ShareCooldownMs = 8000;  // per partner, from the start of one go to the next
@@ -29,25 +37,31 @@ namespace RDR2Coop.Net
         public const int RefreshMs = 500;         // "on" again this often while it lasts
         public const int ExpireMs = 1500;         // no word for this long: over (a lost "off")
 
-        // SlowMotion=Off|Own|Shared. Without it, the old NoSlowMotion=No (the game's own slow motion) means Own;
-        // anything else means the default, Shared (NoSlowMotion=Yes was every install's default, not a choice).
-        public static SlowMoMode Parse(string value, string legacyNoSlowMotion)
+        // SlowMotion=Off|Own|Shared. Without it, the old NoSlowMotion=No or upstream's SharedSlowMotion=No (both: the
+        // game's own slow motion, in our game only) mean Own; anything else means the default, Shared
+        // (NoSlowMotion=Yes and SharedSlowMotion=Yes were every install's default, not a choice).
+        public static SlowMoMode Parse(string value, string legacyNoSlowMotion, string upstreamSharedSlowMotion = null)
         {
             string v = (value ?? "").Trim().ToLowerInvariant();
             if (v.Length == 0)
-                return (legacyNoSlowMotion ?? "").Trim().StartsWith("n", StringComparison.OrdinalIgnoreCase) ? SlowMoMode.Own : SlowMoMode.Shared;
+                return (legacyNoSlowMotion ?? "").Trim().StartsWith("n", StringComparison.OrdinalIgnoreCase)
+                    || (upstreamSharedSlowMotion ?? "").Trim().StartsWith("n", StringComparison.OrdinalIgnoreCase) ? SlowMoMode.Own : SlowMoMode.Shared;
             if (v.StartsWith("off") || v.StartsWith("no") || v.StartsWith("normal")) return SlowMoMode.Off;
             if (v.StartsWith("own") || v.StartsWith("local") || v.StartsWith("game")) return SlowMoMode.Own;
             return SlowMoMode.Shared;
         }
 
         // Our game's speed against real time from one frame's steps (GET_FRAME_TIME, GET_SYSTEM_TIME_STEP);
-        // 1 when it can't tell (no step, or a hitch, where the game caps its own step).
+        // 1 when it can't tell (no step, or a hitch, where the game caps its own step) or the game is frozen.
         public static float Ratio(float gameStep, float realStep)
         {
             if (realStep < 0.0005f || realStep > HitchSeconds || gameStep < 0f) return 1f;
-            return Math.Min(1f, gameStep / realStep);
+            float r = gameStep / realStep;
+            return r < FrozenBelow ? 1f : Math.Min(1f, r);
         }
+
+        // Still settling after the mod started or a loading screen ended (at loadedMs): our own slow motion isn't looked for.
+        public static bool Settling(long now, long loadedMs) => now - loadedMs < LoadGraceMs;
 
         public static string Format(bool on, float scale) =>
             on ? "on " + ((int)Math.Round(Math.Max(0f, Math.Min(1f, scale)) * 100f)).ToString(CultureInfo.InvariantCulture) : "off";

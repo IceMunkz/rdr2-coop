@@ -3,6 +3,38 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## Unreleased (next community build) - protocol 14
+- Merged the official mod's 0.9.0-beta.8.9 to 0.9.1-beta.1 (from upstream
+  0.9.1-beta.1, BigCheeseThe3st). Not yet tested in game. Taken: a dead body no
+  longer jumps back up on a guest's screen when the host's game says "alive" for
+  a single moment (it needs two readings in a row); guests now get up to 192 of
+  the host's NPCs (was 48) from up to 424 m (was 120 m), with NPCs in a fight
+  sent first, so a big gunfight reaches them whole (more upload for the host);
+  mission enemies, and a story mission's people who dislike you, fight guests on
+  the guest's screen before the fight reaches them, mission allies never (one
+  rule with this build's stealth and fight help, src/Net/NpcReactions.cs); a
+  typo in Port, HostPort or Server no longer stops the mod (the log says which
+  and the usual value is used); settings writes stay inside their own section;
+  F10 twice > Settings, a new tab for the everyday settings, adapted to this
+  build (Enter flips one at once and saves it: slow motion Shared/Own/Off, group
+  pause, bring guests along, dialogue, talking gestures, the cutscene and choice
+  votes, shared rewards, trading, campfires and the rest; your name and game's
+  name typed in). Also from Erekle2909's fork: our own slow motion counts only
+  under x0.7 and not in the first 15 s after loading (ordinary play measures
+  x0.80-0.92, loading frames x0.28), and a frozen game (the map, a pause) isn't
+  slow motion (upstream's idea). The official settings carry over: its
+  [Gameplay] SharedSlowMotion=No means SlowMotion=Own here, and HostPauseForAll=No
+  switches GroupPause off. Left out on purpose: joining without port forwarding
+  (STUN, a rendezvous through the official room list, a Cloudflare TURN relay)
+  never runs in this build, which contacts no third-party servers (the code is
+  kept for later merges but never started; still Tailscale or the host's own
+  address); the official shared slow motion and pause-for-all (this build has
+  its own, SlowMotion and GroupPause, and the official ones use notice numbers
+  27 and 28, which are Campfire and HorseStow here: an official player's would
+  be misread, so mixing builds isn't supported); the Settings tab's "list my
+  game online" row (no online list here); the Ko-fi text changes and the
+  official one-zip release script.
+
 ## 0.9.0-beta.8.8-community.4 (community build, 3 Dec 2026) - protocol 14
 The co-op overhaul. Everything below is new and NOT yet tested in game: please
 send both players' logs (scripts\RDR2Coop.log) with any problem.

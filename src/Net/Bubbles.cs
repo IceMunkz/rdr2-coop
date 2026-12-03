@@ -12,7 +12,7 @@ namespace RDR2Coop.Net
     public static class Bubbles
     {
         public const float Radius = 200f;          // each player's bubble
-        public const float LinkAt = 320f;          // a bubble plus how far NPCs are sent (EntitySelector.Radius 120)
+        public const float LinkAt = 320f;          // a bubble plus how far NPCs were sent (EntitySelector.Radius: 120 then, 424 since upstream 0.9.1-beta.1; bubbles are testing only, left as they were)
         public const float UnlinkAt = 390f;        // a gap so a link doesn't flicker at the edge (inside CoopScript.PuppetRange 400: a linked player has a stand-in)
         public const float SpawnBlock = 200f;      // a lower-priority game stops spawning within this of a higher one's player
 

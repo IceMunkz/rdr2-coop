@@ -92,8 +92,8 @@ namespace RDR2Coop.Mod
                     Position = CoopScript.ToNet(Peds.Position(h)),
                     MountHandle = PED.IS_PED_ON_MOUNT(h) ? PED.GET_MOUNT(h) : 0,
                     Dead = ENTITY.IS_ENTITY_DEAD(h),
-                    Hostile = IsHostile(h, meH, followers.Values),
-                    Key = MissionRoles.Known(h) || Cutscenes.HostParts.Contains(h),
+                    Hostile = MissionFoe(h, meH, IsHostile(h, meH, followers.Values)),
+                    Key = MissionRoles.Known(h) || Cutscenes.HostParts.Contains(h) || PED.IS_PED_IN_COMBAT(h, 0),
                 });
             }
 
@@ -481,6 +481,18 @@ namespace RDR2Coop.Mod
         public int PedOf(ushort id) => id == 0 ? 0 : _ids.HandleFor(id);
         /// <summary>The id an entity we send goes by, or 0 when we don't send it.</summary>
         public ushort IdOf(int handle) => _ids.TryGet(handle, out var id) ? id : (ushort)0;
+
+        // Guests' copies fight back: a mission's enemies, and in a story mission any of its people who dislike us,
+        // count as hostile before the fight reaches them; mission allies never do.
+        // (Upstream 0.9.1-beta.1; the rules are NpcReactions.MissionFoe, sharing the stealth check's idea of who's unfriendly.)
+        static bool MissionFoe(int h, int meH, bool fighting)
+        {
+            var side = MissionRoles.Side(h);
+            bool story = MissionProbe.StoryMission;
+            bool ask = story && side == MissionRole.None && !fighting;   // only then do the natives below matter
+            return NpcReactions.MissionFoe(fighting, side, story, ask && PED.IS_PED_HUMAN(h), ask && ENTITY.IS_ENTITY_A_MISSION_ENTITY(h),
+                                           ask ? PED.GET_RELATIONSHIP_BETWEEN_PEDS(h, meH) : 0);
+        }
 
         internal static bool IsHostile(int h, int meH, IEnumerable<Puppet> puppets) =>
             PED.GET_RELATIONSHIP_BETWEEN_PEDS(h, meH) == 5   // 5 = hate

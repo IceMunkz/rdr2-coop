@@ -60,13 +60,14 @@ namespace RDR2Coop.Mod
             Law = On(ini, "Law"); Doors = On(ini, "Doors"); Trains = On(ini, "Trains"); MiniGames = On(ini, "MiniGames");
             Cutscenes.On = On(ini, "Cutscenes");
             HostWorld.On = On(ini, "HostWorld");
-            SlowMo.Mode = SlowMoRules.Parse(ini.Get("Gameplay", "SlowMotion", ""), ini.Get("Gameplay", "NoSlowMotion", ""));   // Off | Own | Shared (the old NoSlowMotion=No: Own)
+            SlowMo.Mode = SlowMoRules.Parse(ini.Get("Gameplay", "SlowMotion", ""), ini.Get("Gameplay", "NoSlowMotion", ""), ini.Get("Gameplay", "SharedSlowMotion", ""));   // Off | Own | Shared (upstream's SharedSlowMotion=No and the old NoSlowMotion=No: Own)
             Bubbles = ini.Get("Gameplay", "Bubbles", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // beta: off unless asked for
             KeepTogether = On(ini, "KeepTogether");
             CompanionPlay = ini.Get("Gameplay", "CompanionPlay", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // off unless asked for (8.8)
             EntityMigration = ini.Get("Gameplay", "EntityMigration", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // beta: off unless asked for
             Brawling = On(ini, "Brawling"); Lasso = On(ini, "Lasso"); Talk = On(ini, "Talk"); Campfires = On(ini, "Campfires"); TalkGestures = On(ini, "TalkGestures"); Dialogue = On(ini, "Dialogue");
-            GroupPause.On = On(ini, "GroupPause"); GroupPause.LimitMinutes = Math.Max(1, Math.Min(60, ini.Get("Gameplay", "GroupPauseMinutes", 5)));
+            GroupPause.On = On(ini, "GroupPause") && On(ini, "HostPauseForAll");   // upstream's HostPauseForAll=No (its own pause-for-all) switches ours off too
+            GroupPause.LimitMinutes = Math.Max(1, Math.Min(60, ini.Get("Gameplay", "GroupPauseMinutes", 5)));
             Trading = On(ini, "Trading"); SharedRewards = On(ini, "SharedRewards");
             TeamVotes.SkipOn = On(ini, "SkipVote"); TeamVotes.ChoiceOn = On(ini, "ChoiceVote");
             Puppet.CarrySteer = ini.Get("Testing", "RideDoubleSteer", "rider").Trim().ToLowerInvariant();   // a stand-in's horse with our player behind: rider | horse | none

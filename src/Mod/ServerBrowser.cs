@@ -24,13 +24,15 @@ namespace RDR2Coop.Mod
     // A row a feature adds to the co-op menu: its label now (null = not shown) and what Enter does (the menu closes first).
     sealed class MenuExtra
     {
-        public const string PlayTogether = CoopMenu.Players, More = CoopMenu.More, Join = CoopMenu.Join;
+        public const string PlayTogether = CoopMenu.Players, More = CoopMenu.More, Join = CoopMenu.Join, Settings = CoopMenu.Settings;
         public readonly Func<string> Label;
         public readonly Action Act;          // null: an explanation only, Enter does nothing
         public readonly string Section;   // the tab it's listed under
         public readonly Func<string> Help;  // what it does, for the menu's details panel (null: the label says it)
         public readonly bool Top;   // listed first in its tab (Players: above the mission switch)
-        public MenuExtra(Func<string> label, Action act, string section = PlayTogether, Func<string> help = null, bool top = false) { Label = label; Act = act; Section = section; Help = help; Top = top; }
+        public readonly bool KeepOpen;      // Enter acts and the menu stays open, the row's label redrawn (an on/off setting; from upstream 0.9.0-beta.8.13)
+        public MenuExtra(Func<string> label, Action act, string section = PlayTogether, Func<string> help = null, bool top = false, bool keepOpen = false)
+        { Label = label; Act = act; Section = section; Help = help; Top = top; KeepOpen = keepOpen; }
     }
 
     sealed class ServerBrowser
@@ -169,6 +171,14 @@ namespace RDR2Coop.Mod
                     if (room.Extra >= 0)
                     {
                         if (room.Extra >= Extras.Count || Extras[room.Extra].Act == null) return true;   // an explanation only
+                        if (Extras[room.Extra].KeepOpen)   // an on/off setting: flipped, the menu stays, the row says its new state
+                        {
+                            var x = Extras[room.Extra];
+                            RunAction(x.Act, $"extra {room.Extra}");
+                            int unused = 0;
+                            room.Name = SafeLabel(x.Label, $"extra {room.Extra}", ref unused) ?? room.Name;
+                            return true;
+                        }
                         Close(); RunAction(Extras[room.Extra].Act, $"extra {room.Extra}"); return true;
                     }
                     if (room.Update) { RunAction(_update, "update"); return true; }

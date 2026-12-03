@@ -133,6 +133,9 @@ namespace RDR2Coop.Net
         EntityKeys = 25,
         // A guest plays the story mission's companion through the host's game (0.9.0-beta.8.6, src/Mod/MissionCompanion.cs).
         Companion = 26,
+        // 27 and 28 clash with upstream 0.9.0-beta.8.9+ (BigCheeseThe3st), which uses 27 for its shared slow motion and 28
+        // for its pause: an upstream player's 27/28 would be misread here as a campfire / horse stow (and ours there).
+        // Mixing builds isn't supported; our own slow motion and pause are SlowMo = 46 and GroupPause = 41 below.
         // Wilderness campfires placed by a player (src/Net/Campfire.cs, src/Mod/Campfires.cs).
         Campfire = 27,
         // A player put a pelt, carcass, or NPC onto a partner's stand-in horse (#15, src/Mod/HorseStow.cs).
