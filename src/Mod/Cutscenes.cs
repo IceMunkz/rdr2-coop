@@ -233,6 +233,18 @@ namespace RDR2Coop.Mod
             return sb.ToString();
         }
 
+        /// <summary>Guest: the host's story cutscene is playing (their notices are coming), whether or not it plays here.</summary>
+        public bool HostLive(long now) => _last != null && !_last.End && now - _lastAtMs < CutsceneMsg.StaleMs;
+
+        /// <summary>Guest: the team voted to skip the host's cutscene (TeamVotes). Ours ends now and isn't started again;
+        /// MissionParty's black screen covers the second or so until the host's own ends.</summary>
+        public void SkipHere(string why)
+        {
+            string label = _label ?? _last?.Label;
+            Stop(why);
+            if (label != null) _retry.GiveUp(label);
+        }
+
         public void OnNotice(byte from, string text, ServerLink link, long now)
         {
             if (from != link.HostId) return;

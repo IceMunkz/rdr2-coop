@@ -150,7 +150,9 @@ namespace RDR2Coop.Net
         // (src/Net/SlowMoRules.cs).
         SlowMo = 46,
         // A guest went off on their own or is with the host again (src/Net/Together.cs).
-        Together = 47 }
+        Together = 47,
+        // The mission party votes on skipping a story cutscene and on the mission's choices (src/Net/TeamVote.cs).
+        TeamVote = 48 }
 
     public struct NoticeMsg
     {

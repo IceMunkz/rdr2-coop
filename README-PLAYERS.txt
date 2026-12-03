@@ -143,6 +143,12 @@ IN GAME
     minutes).
   The host has nothing to switch. KeepTogether=No under [Gameplay] in the
   host's RDR2Coop.ini stops guests being brought along (for power users).
+  Team votes (new, not yet tried in game): in the host's missions, skipping a
+  cutscene asks everyone first - hold the skip key (Space) a second, then Y
+  skip / N watch; it skips when more say skip than watch. When the mission
+  offers a choice (how to answer someone, choke or spare), everyone votes with
+  1-4 within 15 s; most votes wins and a tie goes the host's way. SkipVote=No
+  or ChoiceVote=No in RDR2Coop.ini turns either off.
   Guests see where the host's story missions start: yellow markers named
   "<host>'s mission". Objective waypoints inside a running mission stay on the
   host's map only (they live inside each mission's own script), so follow the
