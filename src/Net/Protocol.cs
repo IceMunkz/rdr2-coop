@@ -152,7 +152,11 @@ namespace RDR2Coop.Net
         // A guest went off on their own or is with the host again (src/Net/Together.cs).
         Together = 47,
         // The mission party votes on skipping a story cutscene and on the mission's choices (src/Net/TeamVote.cs).
-        TeamVote = 48 }
+        TeamVote = 48,
+        // A player's own news for partners' name tags, now "honor=<value>" every 10 s (src/Net/Honor.cs).
+        PlayerInfo = 51,
+        // The area owner's enRage tags and traits for the copies of its named people (src/Net/NemesisTag.cs).
+        NemesisTags = 52 }
 
     public struct NoticeMsg
     {

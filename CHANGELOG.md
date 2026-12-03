@@ -3,6 +3,33 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## Unreleased (next community build) - protocol 14
+- Name tags over partners in the game's own lettering with a soft shadow,
+  instead of the plain debug font ([Visuals] NativeNameTags=Yes; GameFont=False
+  still turns the game's fonts off). The names of the host's enRage people on
+  guests' screens use it too. Not yet tested in game.
+- A partner's honor after their name on the tag ("Pete - High honor"; Low,
+  Poor, Neutral, Good or High, from the 16 steps of the game's honor meter).
+  Each game reads its own player's honor (the story's own honor value) and
+  sends it every 10 s as a new notice, kind 51; older builds ignore it
+  ([Visuals] HonorOnTags=Yes). Not yet tested in game.
+- Lock-on names: hold aim at a partner's character with your hands empty and
+  the game's own lock-on prompt shows their name; on a guest's screen the
+  host's enRage people show the names enRage gave them, and in the host's game
+  the person you lock on to gets enRage's name for him. Partners can be focused
+  only while your hands are empty, never with a gun out ([Visuals]
+  LockOnNames=Yes; No: partners can't be focused, as before). Not yet tested
+  in game.
+- enRage tags and traits for guests: under the name of each of the host's
+  enRage people, guests see whose nemesis he is and his rank (from enRage's own
+  nemesis lists) and the traits enRage gave him, and the F11 nemesis list shows
+  each nemesis's traits. Sent by the host as a new notice, kind 52; older
+  builds ignore it and keep showing the bare names ([Gameplay]
+  GuestNemesisTraits=Yes). The traits are read from inside enRage (the co-op
+  patch doesn't hand them over): the host's log says what was found ("enRage
+  traits: ..."); if nothing is, guests get the names and nemesis tags only.
+  Not yet tested in game.
+
 ## 0.9.0-beta.8.8-community.4 (community build, 3 Dec 2026) - protocol 14
 The co-op overhaul. Everything below is new and NOT yet tested in game: please
 send both players' logs (scripts\RDR2Coop.log) with any problem.
