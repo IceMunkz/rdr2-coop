@@ -5033,7 +5033,7 @@ static class NetTests
         r = new Relay("pw", () => t, null);
         Join(r, a, "Alice", prefer: true); Join(r, b, "Friend");
         t += 5; r.Handle(Protocol.State(At(1, 5)), b);
-        t += 6; r.Expire();   // Alice drops, Friend stands in
+        t += 11; r.Expire();   // Alice drops, Friend stands in
         var other = Join(r, Addr("10.0.0.1", 10), "Bob", prefer: true);
         Check(other.HostId == 2, "another name from the same address doesn't take the lost host's role");
         var alice = Join(r, Addr("10.0.0.1", 11), "Alice", prefer: true);
@@ -5144,7 +5144,7 @@ static class NetTests
         Check(Join(r, a, "Host", prefer: true).HostId == 1, "first in hosts");
         Join(r, b, "Friend");
         t += 5; r.Handle(Protocol.State(At(1, 5)), b);
-        t += 6; r.Expire();   // the host silent 11 s: dropped, Friend stands in
+        t += 11; r.Expire();   // the host silent 11 s: dropped, Friend stands in
         Check(First(r.Handle(Protocol.Hello("Friend", false), b), PacketType.Welcome, b).HostId == 2, "Friend stands in as host");
         var back = Join(r, Addr("10.0.0.1", 3), "Host", prefer: true);   // same machine, a new socket
         Check(back.MyId == 1 && back.HostId == 1, $"the host gets its role back on rejoin: id {back.MyId}, host {back.HostId}");
@@ -5154,13 +5154,13 @@ static class NetTests
         r = new Relay("pw", () => t, null);
         Join(r, a, "Host", prefer: true); Join(r, b, "Alice", prefer: true);
         t += 5; r.Handle(Protocol.State(At(1, 5)), b);
-        t += 6; r.Expire();
+        t += 11; r.Expire();
         Check(Join(r, a, "Host", prefer: true).HostId == 2, "a stand-in who prefers hosting too keeps it");
 
         r = new Relay("pw", () => t, null);
         Join(r, a, "Host", prefer: true); Join(r, b, "Friend");
         t += 5; r.Handle(Protocol.State(At(1, 5)), b);
-        t += 6; r.Expire();
+        t += 11; r.Expire();
         t += 121; r.Handle(Protocol.State(At(2, 5)), b); r.Expire();
         Check(Join(r, a, "Host", prefer: true).HostId == 2, "too late (2 minutes): the stand-in keeps it");
     }
@@ -6237,7 +6237,7 @@ static class NetTests
 
     static void ReconnectLines()
     {
-        Check(ServerLink.TimeoutMs == 8000, "the link waits 8 s (the server keeps a seat 10 s) before ending the session");
+        Check(ServerLink.TimeoutMs == 10000, "the link waits 10 s (the server keeps a seat 15 s) before ending the session");
         var w = new ReconnectWatch();
         Check(!w.Waiting && w.Line(0) == null && w.Back() == null, "a first join: nothing to say but the usual");
         w.Lost("server not answering", "Ann", 1000);
