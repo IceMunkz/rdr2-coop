@@ -3,6 +3,32 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## Unreleased (next community build) - protocol 14
+- Aiming on horseback, riding double included ([Gameplay] MountedAim): a
+  partner aiming from the saddle already raised their gun on your screen
+  (from Erekle2909's fork, #17), but not while you sat behind them: the horse
+  you sit on is ridden by orders to its rider, and those stopped the aim. Now
+  the aim order rides it while they aim. A partner sitting behind someone now
+  aims from that seat on every screen (before, their stand-in only showed the
+  shots, often with empty hands), and their shots show from there. Aiming
+  from behind a rider no longer sends the horse you sit on, or the rider in
+  front, as your aim point. Not yet tested in game.
+- Riding double plays the game's own get-on and get-off ([Gameplay]
+  RideAnimations; the natives as zzyrrup's fork uses them): you walk up and
+  climb on behind your partner, and climb down again, on your screen and
+  theirs, instead of being put on and taken off at once. If the game hasn't
+  finished one in a few seconds you're put on or off the old way. Being
+  thrown, going down and co-op moving you still take you off at once. Not yet
+  tested in game.
+- Shops for every player ([Gameplay] GuestShops; from Erekle2909's fork, with
+  zzyrrup's list of shop scripts): in a partner's world your game used to hide
+  or delete its own shopkeeper with the rest of its people, and showed the
+  partner's shopkeeper as a copy your shop knows nothing about, so there was
+  nobody to buy from. Your own shopkeeper now stays at the counter (the
+  partner's copy isn't put on top of it) and you buy from your own shop with
+  your own money; the same for the host in a guest's world. Not yet tested in
+  game.
+
 ## 0.9.0-beta.8.8-community.4 (community build, 3 Dec 2026) - protocol 14
 The co-op overhaul. Everything below is new and NOT yet tested in game: please
 send both players' logs (scripts\RDR2Coop.log) with any problem.

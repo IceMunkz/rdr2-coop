@@ -53,6 +53,9 @@ namespace RDR2Coop.Mod
         public static bool Dialogue = true;      // guests hear the host's story conversations from their copies (src/Net/Dialogue.cs)
         public static bool Trading = true;       // trade money, weapons, ammo and satchel items with a partner (src/Mod/Trading.cs)
         public static bool SharedRewards = true; // what the host's story gives the host, each guest gets too (src/Mod/SharedRewards.cs)
+        public static bool MountedAim = true;    // partners' stand-ins aim from the saddle and from the seat behind a rider (src/Mod/AimShots.cs)
+        public static bool RideAnimations = true;   // riding double: the game's own get-on and get-off behind the rider (src/Mod/RideDouble.cs)
+        public static bool GuestShops = true;    // showing another game's area, our own shop clerks stay at their counters (src/Net/ShopClerks.cs)
 
         public static void Load(Ini ini)
         {
@@ -68,6 +71,7 @@ namespace RDR2Coop.Mod
             Brawling = On(ini, "Brawling"); Lasso = On(ini, "Lasso"); Talk = On(ini, "Talk"); Campfires = On(ini, "Campfires"); TalkGestures = On(ini, "TalkGestures"); Dialogue = On(ini, "Dialogue");
             GroupPause.On = On(ini, "GroupPause"); GroupPause.LimitMinutes = Math.Max(1, Math.Min(60, ini.Get("Gameplay", "GroupPauseMinutes", 5)));
             Trading = On(ini, "Trading"); SharedRewards = On(ini, "SharedRewards");
+            MountedAim = On(ini, "MountedAim"); RideAnimations = On(ini, "RideAnimations"); GuestShops = On(ini, "GuestShops");
             TeamVotes.SkipOn = On(ini, "SkipVote"); TeamVotes.ChoiceOn = On(ini, "ChoiceVote");
             Puppet.CarrySteer = ini.Get("Testing", "RideDoubleSteer", "rider").Trim().ToLowerInvariant();   // a stand-in's horse with our player behind: rider | horse | none
             Puppet.CarryGroup = ini.Get("Testing", "RideDoubleGroup", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);

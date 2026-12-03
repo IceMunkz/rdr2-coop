@@ -30,6 +30,8 @@ static class NetTests
         Run("ride double: passengers are sent on foot, only riders carry", RideDoubleRules);
         Run("ride double: the horse we sit on rides their way (no corner cut), catches up, stands with them, moves up only when lost or stuck", RideDoubleTrail);
         Run("ride double: a passenger stays on through glitches, goes back on after a fall, gets off only when asked or the rider does", RideDoubleSeat);
+        Run("ride double: the game's get-on gets its time, then one put-on; calm get-offs play, falls and downs don't", RideDoubleAnimations);
+        Run("ride double: a passenger aiming from the seat behind shows, not when down, empty-handed or not aiming", RearSeatAim);
         Run("carrying: where a partner's load goes, odd values show nothing", CarryWhere);
         Run("carrying: a horse's biggest load", CarryBiggest);
         Run("horse stow notices: round trip, range, bad input refused", HorseStowNotices);
@@ -181,6 +183,7 @@ static class NetTests
         Run("entity ids: a dropped handle reclaims its id from the graveyard, expiry and cap hold", EntityIdsGraveyard);
         Run("actions: Extra round trip, old format without it still reads", ActionExtra);
         Run("adoption: same model nearest within reach, never another model or too far", AdoptionPick);
+        Run("shop clerks: our own clerk stands for the owner's copy of it, once, only at the counter", ShopClerkMatch);
         Run("migration: grant to the nearest follower only when the owner stands back, cooldown, lapse, drop", MigrationRules);
         Run("companion: guests by id take companions by handle, the same on every game", CompanionAssign);
         Run("talk gestures: the marker round trips, only on idle living NPCs, older reads ignore it", TalkGestureRules);
@@ -3019,6 +3022,54 @@ static class NetTests
         Check(s.Next(false, false, false, false, false, 1f, rider, 200) == SeatStep.End, "their horse gone here: over");
     }
 
+    static void RideDoubleAnimations()
+    {
+        var rider = new PlayerState { Flags = StateFlags.Mounted };
+
+        // The game's get-on gets RideAnim.BoardMs, then we're put straight on once, then GetOnMs more, then it's over.
+        var s = new RideSeat();
+        s.Start(0, true);
+        Check(s.Next(false, false, true, true, true, 2f, rider, 1500) == SeatStep.Stay, "walking up and climbing on: wait");
+        Check(s.Next(false, false, true, true, true, 0.5f, rider, RideAnim.BoardMs - 1) == SeatStep.Stay, "still within the get-on's time");
+        Check(s.Next(false, false, true, true, true, 0.5f, rider, RideAnim.BoardMs) == SeatStep.Reseat && !s.EverOn, "the get-on didn't seat us: put on");
+        Check(s.Next(false, false, true, true, true, 0.5f, rider, RideAnim.BoardMs + 500) == SeatStep.Stay, "the put-on gets its own moment");
+        Check(s.Next(false, false, true, true, true, 0.5f, rider, RideAnim.BoardMs + RideSeat.GetOnMs) == SeatStep.End, "and that didn't either: over");
+        s.Start(0, true);
+        Check(s.Next(true, false, true, true, false, 0.5f, rider, 2500) == SeatStep.Stay && s.EverOn, "the get-on seated us");
+        s.Start(0, true);
+        Check(s.Next(false, true, true, true, true, 1f, rider, 1000) == SeatStep.End, "asked off while still climbing on: over");
+        s.Start(0);
+        Check(s.Next(false, false, true, true, true, 0.5f, rider, RideSeat.GetOnMs) == SeatStep.End, "not animated: the old second, no second go");
+
+        // The stand-in's moves.
+        var calm = new PlayerState();
+        var downed = new PlayerState { Flags = StateFlags.Downed };
+        var dead = new PlayerState { Flags = StateFlags.Dead };
+        var thrown = new PlayerState { Pose = PoseFlags.Ragdoll };
+        Check(RideAnim.Calm(calm) && !RideAnim.Calm(downed) && !RideAnim.Calm(dead) && !RideAnim.Calm(thrown), "only a calm get-off plays");
+        Check(RideAnim.WalksOn(true, 3f) && RideAnim.WalksOn(true, RideAnim.WalkOnReach), "close by, first time: walks up and climbs on");
+        Check(!RideAnim.WalksOn(true, RideAnim.WalkOnReach + 0.5f), "far off: put on at once");
+        Check(!RideAnim.WalksOn(false, 1f), "going back on after a fall here: at once");
+        Check(RideAnim.Playing(1000, 1000 + RideAnim.DismountMs - 1, RideAnim.DismountMs) && !RideAnim.Playing(1000, 1000 + RideAnim.DismountMs, RideAnim.DismountMs), "a get-off has its time");
+        Check(!RideAnim.Playing(-1, 0, RideAnim.BoardMs), "nothing started: nothing playing");
+    }
+
+    static void RearSeatAim()
+    {
+        var p = new PlayerState { RidingWith = 3, Weapon = 0xABCD, Pose = PoseFlags.Aiming };
+        Check(Aim.FromRearSeat(p), "behind a rider with a gun up: aims");
+        var foot = p; foot.RidingWith = 0;
+        Check(!Aim.FromRearSeat(foot), "on foot: the usual aim, not this");
+        var empty = p; empty.Weapon = 0;
+        Check(!Aim.FromRearSeat(empty), "empty hands: nothing to aim");
+        var still = p; still.Pose = PoseFlags.None;
+        Check(!Aim.FromRearSeat(still), "not aiming: nothing");
+        var down = p; down.Flags = StateFlags.Downed;
+        var cut = p; cut.Flags = StateFlags.InCutscene;
+        Check(!Aim.FromRearSeat(down) && !Aim.FromRearSeat(cut), "down or in a cutscene: nothing");
+        Check(!WeaponShow.HandsFree(p), "a passenger's hands still aren't free otherwise (the seat aim is the exception)");
+    }
+
     // ---- carrying ----
 
     static void CarryWhere()
@@ -3719,6 +3770,30 @@ static class NetTests
         System.Array.Copy(full, old, old.Length);
         var o = Protocol.Read(old, old.Length);
         Check(o != null && o.Action.Kind == ActionKind.Hogtie && o.Action.EntityId == 42 && o.Action.Extra == 0, "old format reads, Extra 0");
+    }
+
+    // Erekle2909's fork (with its 3 Dec fix of the 1.5 m case), plus the keep rule.
+    static void ShopClerkMatch()
+    {
+        var clerks = new System.Collections.Generic.List<ClerkCandidate>
+        {
+            new ClerkCandidate { Handle = 21, Model = 0xAAAA, Position = new Vec3(0, 0, 0) },     // the general store's clerk
+            new ClerkCandidate { Handle = 22, Model = 0xBBBB, Position = new Vec3(40, 0, 0) },    // the gunsmith down the street
+        };
+        Check(ShopClerks.StandFor(clerks, 0xAAAA, new Vec3(1.5f, 0, 0)) == 21, "same model a step or two off: our clerk");
+        Check(ShopClerks.StandFor(clerks, 0xAAAA, new Vec3(6, 0, 0)) == 0, "same model past the counter: a copy as usual");
+        Check(ShopClerks.StandFor(clerks, 0xCCCC, new Vec3(0.8f, 0, 0)) == 21, "another model on the clerk's very spot: still the clerk");
+        Check(ShopClerks.StandFor(clerks, 0xCCCC, new Vec3(2, 0, 0)) == 0, "another model a customer's step away: a copy (a customer)");
+        Check(ShopClerks.StandFor(clerks, 0xBBBB, new Vec3(1.5f, 0, 0)) == 0, "the gunsmith's model at the store, 1.5 m off: neither clerk");
+        Check(ShopClerks.StandFor(clerks, 0xBBBB, new Vec3(39, 0, 0)) == 22, "the gunsmith's model at the gunsmith's: the gunsmith");
+        Check(ShopClerks.StandFor(clerks, 0xAAAA, new Vec3(0, 0, 0), new System.Collections.Generic.HashSet<int> { 21 }) == 0, "one copy per clerk");
+        Check(ShopClerks.StandFor(new System.Collections.Generic.List<ClerkCandidate>(), 0xAAAA, new Vec3(0, 0, 0)) == 0, "no clerks: nobody");
+        Check(System.Array.IndexOf(ShopClerks.Scripts, "shop_general") >= 0 && System.Array.IndexOf(ShopClerks.Scripts, "shop_gunsmith") >= 0, "the general store and the gunsmith are shops");
+        Check(ShopClerks.Keep(true, false, false, 100f), "a shop script's own clerk: kept wherever it stands");
+        Check(ShopClerks.Keep(false, true, true, 5f), "the town's persistent clerk by us while a shop runs: kept");
+        Check(!ShopClerks.Keep(false, true, false, 5f), "no shop running: the persistent character is a townsman, cleared as usual");
+        Check(!ShopClerks.Keep(false, true, true, ShopClerks.PersistentReach + 1f), "a persistent character across town: not the clerk");
+        Check(!ShopClerks.Keep(false, false, true, 1f), "anyone else: not a clerk");
     }
 
     static void AdoptionPick()

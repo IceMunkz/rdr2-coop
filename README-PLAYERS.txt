@@ -186,6 +186,12 @@ IN GAME
   panel on the left.
   Next to a partner on their horse, F (the mount button) sits you behind them;
   dismount to get off. RideDouble= under [Keys] gives it a key of its own.
+  Getting on and off plays the game's own animation on both screens
+  (RideAnimations=No puts you on and off at once, as before), and either of
+  you can aim and shoot from the horse: the other sees it (MountedAim=No
+  turns the horseback aim off).
+  Shops work in a partner's world too: your own shopkeeper stays behind the
+  counter and you buy with your own money (GuestShops=No turns that off).
   The mod's own card and dice tables, contests (races, duels...) are not in
   the menu in this version; Scoreboard= under [Keys] still shows the session's
   scoreboard (kills, downs, revives, winnings).
