@@ -553,6 +553,9 @@ namespace RDR2Coop.Mod
             if (!_vehicles.TryGetValue(v.Id, out var mv) || mv.Model != v.Model || !Peds.Exists(mv.Veh))
             {
                 if (mv != null) RemoveVehicle(v.Id);
+                // A wreck we never saw whole: no copy (exploding a wagon the moment it's made was the last thing a
+                // guest's game did before going down, JTG 3 Dec; and it set fires out of nowhere).
+                if ((v.Flags & VehicleFlags.Destroyed) != 0) return;
                 if (!STREAMING.IS_MODEL_A_VEHICLE(v.Model)) { _missingModels.Add(v.Model); return; }
                 if (!ModelReady(v.Model, now)) return;
                 var at = CoopScript.ToGame(v.Position);
@@ -573,12 +576,6 @@ namespace RDR2Coop.Mod
                     VEHICLE._SET_DRAFT_VEHICLE_YOKE_CAN_BREAK(veh, false);
                 }
                 mv = new MirrorVehicle { Veh = veh, Model = v.Model };
-                if ((v.Flags & VehicleFlags.Destroyed) != 0)
-                {
-                    mv.Destroyed = true;
-                    ENTITY.SET_ENTITY_INVINCIBLE(veh, false);
-                    VEHICLE.EXPLODE_VEHICLE(veh, false, true, 0, 0);   // already a wreck when we arrived: silent
-                }
                 _vehicles[v.Id] = mv;
             }
             if (Cutscenes.Scripted.Contains(mv.Veh)) return;   // in the host's cutscene here
