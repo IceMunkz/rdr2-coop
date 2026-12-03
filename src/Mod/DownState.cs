@@ -164,7 +164,11 @@ namespace RDR2Coop.Mod
             switch (_clock.Tick(now, count, allOthersDown, combat, held))
             {
                 case DownStep.Alone: GetUp(null, "your partners have left"); return;
-                case DownStep.CalmUp: GetUp(ownerPos.HasValue ? Beside(ownerPos.Value) : (Vector3?)null, "the fight's over - back on your feet"); return;
+                case DownStep.CalmUp:
+                    // Near the owner we get up where we lie: moving us beside them dropped us from a height first
+                    // (Erekle2909's tester, 3 Dec: "falls from the sky for a moment" after each get-up in a brawl).
+                    bool far = ownerPos.HasValue && me.Position.DistanceTo(ownerPos.Value) > FarFromOwnerM;
+                    GetUp(far ? Beside(ownerPos.Value) : (Vector3?)null, "the fight's over - back on your feet"); return;
                 case DownStep.EveryoneDown:
                     LetThrough(count == 1 ? $"{partners[0].Name} is down too: the game's own death goes ahead" : "every partner is down too: the game's own death goes ahead", now);
                     Notify.Say("Co-op: everyone's down", SayLevel.Important, clear: "down");
@@ -270,6 +274,8 @@ namespace RDR2Coop.Mod
         static void Centred(string text, float y, float scale, Color c) => Ui.Text(text, 0.5f - text.Length * 0.00875f * scale, y, scale, c);
 
         // Clear floor beside them (Mod/Landing.cs), else a couple of metres off as before.
+        const float FarFromOwnerM = 25f;   // further than this from the owner on getting up: moved beside them
+
         static Vector3 Beside(Vector3 p) =>
             LandingSpot.Near(p, 0f, 0, PLAYER.PLAYER_PED_ID()) is Vector3 at ? at + new Vector3(0f, 0f, 0.5f) : p + new Vector3(2f, 2f, 0f);
     }
