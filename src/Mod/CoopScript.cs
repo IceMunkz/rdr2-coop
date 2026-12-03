@@ -133,6 +133,17 @@ namespace RDR2Coop.Mod
         Vector3 _travelTo;
         string _travelName = "";
         bool _enrageNoticeShown;
+        readonly ReconnectWatch _reconnect = new ReconnectWatch();   // a dropped guest's "reconnecting..." line (src/Net/Reconnect.cs)
+        string _hostNameSeen = "";
+        long _reconnectSaidMs;
+        readonly BuildCheck _builds = new BuildCheck(BuildInfo.Version);   // differing builds said on screen (src/Net/BuildCheck.cs)
+        long _buildTickMs;
+        readonly HostFriendlyFire _hostFf = new HostFriendlyFire();   // the host's friendly fire, said when it changes
+
+        // A guest in a session follows the host's settings that count for everyone (friendly fire).
+        bool FollowingHost => _link != null && _link.State == LinkState.Connected && !_link.IAmHost && _link.HostId != 0;
+        PoseFlags? HostPose => FollowingHost && _remotes.TryGetValue(_link.HostId, out var hr) && hr.HasLast ? hr.Last.Pose : (PoseFlags?)null;
+        bool FriendlyFireNow => FriendlyFireRules.Effective(Sync.FriendlyFire, _link != null && _link.IAmHost, HostPose);
         long _lastLookCheck;
         readonly LookSender _lookSender = new LookSender();
         int _sendEveryMs = 33, _smoothingMs = 70;
@@ -241,9 +252,16 @@ namespace RDR2Coop.Mod
             Contests.Register("duel", () => new Duel(), done => Duels.Setup(done, _link, standIn), (c, now) => Duels.View(c, now, standIn));
             ServerBrowser.Extras.Add(new MenuExtra(() => _pings.MenuLabel(_link), () => _pings.Request(), help: () => "Marks the spot you're looking at, so your partners can see where you mean."));
             ServerBrowser.Extras.Add(new MenuExtra(
-                () => Sync.FriendlyFire ? "Friendly fire: on" : "Friendly fire: off",
-                () => { Sync.FriendlyFire = !Sync.FriendlyFire; Notify.Say($"Co-op: friendly fire {(Sync.FriendlyFire ? "on (your partner needs it on too)" : "off")}", SayLevel.Normal); Log($"friendly fire: {(Sync.FriendlyFire ? "on" : "off")} (menu)"); },
-                MenuExtra.More, () => "Let partners shoot and hurt each other. Both players need it on; [Gameplay] FriendlyFire in RDR2Coop.ini sets it at start."));
+                () => FollowingHost ? $"Friendly fire: {(FriendlyFireNow ? "on" : "off")} (host's choice)" : Sync.FriendlyFire ? "Friendly fire: on" : "Friendly fire: off",
+                () =>
+                {
+                    if (FollowingHost) { Notify.Say($"Co-op: friendly fire is {_link.NameOf(_link.HostId)}'s choice (the host decides for everyone)", SayLevel.Normal); return; }
+                    Sync.FriendlyFire = !Sync.FriendlyFire;
+                    bool hosting = _link != null && _link.IAmHost && _link.Roster.Count > 1;
+                    Notify.Say($"Co-op: friendly fire {(Sync.FriendlyFire ? "on" : "off")}{(hosting ? " for everyone" : " (when you host)")}", SayLevel.Normal);
+                    Log($"friendly fire: {(Sync.FriendlyFire ? "on" : "off")} (menu)");
+                },
+                MenuExtra.More, () => FollowingHost ? "The host decides friendly fire for everyone in their game." : "Let partners shoot and hurt each other. When you host, your choice counts for everyone; [Gameplay] FriendlyFire in RDR2Coop.ini sets it at start."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _gifts.MenuLabel(_link), () => _gifts.MenuAct(_link), help: () => "Give some of your money to a partner, up to $10,000 at a time."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _trading.MenuLabel(_link), () => _trading.MenuAct(_link), help: () => "Offer a partner money, a weapon, ammo or satchel items. They answer Y or N; nothing leaves you unless they say yes."));
             _trading.Game.Moved = (g, n) => _rewards.Ignore(g, n);   // what a trade brings the host isn't a story gain
@@ -381,11 +399,14 @@ namespace RDR2Coop.Mod
         {
             // Upstream's joining without port forwarding (STUN, the rendezvous through its room list, a Cloudflare TURN relay)
             // never runs in a community build: no third-party servers, joins go straight to the address (CommunityBuild.cs).
+            _reconnect.Cancel(); Notify.Drop("reconnect");   // a new join (another game, or our own server): not the old one coming back
             _link = new ServerLink(_name, _preferHost, password, server, port, !CommunityBuild.On && _listServer.Length > 0 ? _listServer : null, Log) { Build = BuildInfo.Version + " " + LogSender.Build };
 
             _link.Joined += () =>
             {
-                if (_builtIn == null) Say("Co-op: connected");   // who's there comes with the roster; a host hears from its own server's note
+                string back = _reconnect.Back();   // after a drop: "back with <host>" instead of a first join's line
+                if (back != null) { Notify.Drop("reconnect"); Say(back); Log("reconnected after a drop"); }
+                else if (_builtIn == null) Say("Co-op: connected");   // who's there comes with the roster; a host hears from its own server's note
                 _roster = new List<string>();
                 Log($"joined {server}:{port} as player {_link.MyId}, host {_link.HostId}");
             };
@@ -394,6 +415,7 @@ namespace RDR2Coop.Mod
             {
                 ClearSession();
                 Notify.Say(CoopText.Disconnect(reason, !string.IsNullOrEmpty(_password)), SayLevel.Important);
+                if (_builtIn == null) _reconnect.Lost(reason, _hostNameSeen, _clock.ElapsedMilliseconds);
                 _roster = new List<string>();
                 Log("disconnected: " + reason);
             };
@@ -415,6 +437,7 @@ namespace RDR2Coop.Mod
             _link.NoticeReceived += (from, n) =>
             {
                 if (n.Kind == NoticeKind.Chat) { _chat.OnNotice(from, n, _link, _clock.ElapsedMilliseconds); return; }
+                if (n.Kind == NoticeKind.Build) { string line = _builds.Heard(from, _link.NameOf(from), n.Text); if (line != null) { Say(line); Log($"build: {_link.NameOf(from)} has {BuildCheck.Clean(n.Text)}, we have {_builds.Mine}"); } return; }
                 if (n.Kind == NoticeKind.Clock) { if (from == _link.HostId && !_link.IAmHost) _env.OnClock(n.Text, _owner == _link.HostId); return; }
                 if (n.Kind == NoticeKind.Waypoint) { _waypoints.OnNotice(from, n.Text, _link); return; }
                 if (n.Kind == NoticeKind.Explosion) { _explosions.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
@@ -538,6 +561,8 @@ namespace RDR2Coop.Mod
         // Everything that belonged to the session we were in.
         void ClearSession()
         {
+            _builds.Clear();
+            _hostFf.Reset();
             PickList.Close();
             _missionBlock.Restore();
             _party.Leave();
@@ -671,6 +696,7 @@ namespace RDR2Coop.Mod
                 _remotes.Remove(id);
             }
             _waypoints.OnRoster(ids);
+            _builds.SendSoon();   // newcomers hear our build at once
             _tables.OnRoster(ids);
             _scoreboard.OnRoster(ids);
             _contests.OnRoster(ids, _link, _clock.ElapsedMilliseconds);
@@ -779,6 +805,27 @@ namespace RDR2Coop.Mod
             }
             Trace("tick: poll");
             _link.Poll(now);
+            if (_link.State == LinkState.Connected && !_link.IAmHost && _link.HostId != 0) { string hn = _link.NameOf(_link.HostId); if (hn != "?") _hostNameSeen = hn; }
+            if (_link.State == LinkState.Connected && now - _buildTickMs >= 1000)
+            {
+                _buildTickMs = now;
+                if (_builds.SendDue(_link.Roster.Count, now)) _link.SendNotice(Protocol.Broadcast, NoticeKind.Build, _builds.Mine);
+                var buildPeers = _link.Roster.Where(e => e.Id != _link.MyId)
+                    .Select(e => (e.Id, e.Name, _remotes.TryGetValue(e.Id, out var br) && br.HasLast && now - br.HeardMs < 3000)).ToList();
+                foreach (var line in _builds.Tick(buildPeers, now)) { Say(line); Log("build: " + line); }
+                var hostPose = HostPose;
+                if (hostPose.HasValue)
+                {
+                    int ff = _hostFf.Heard((hostPose.Value & PoseFlags.FriendlyFire) != 0);
+                    string host = _link.NameOf(_link.HostId);
+                    if (ff != 0) { Say(ff > 0 ? $"Co-op: friendly fire is on in {host}'s game - partners can hurt each other" : $"Co-op: {host} turned friendly fire off"); Log($"friendly fire: {(ff > 0 ? "on" : "off")} (the host's setting)"); }
+                }
+            }
+            if (_reconnect.Waiting && _link.State != LinkState.Connected && now - _reconnectSaidMs >= 1000)
+            {
+                if (_link.State == LinkState.Closed) _reconnect.Cancel();   // refused on the way back: its own message said why
+                else { _reconnectSaidMs = now; Notify.Keep("reconnect", _reconnect.Line(now), SayLevel.Important, 2500); }
+            }
             if (gap > 2000) _explosions.Clear();   // partners' blasts kept while we were frozen: long over, not into the game now
             Trace("tick: host world");
             _hostWorld.Tick(_link, now);   // every frame, connected or not: a dropped link takes the guest's own story back
@@ -1091,7 +1138,7 @@ namespace RDR2Coop.Mod
                         VEHICLE.IS_DRAFT_VEHICLE(vehicle), r.Puppet.Handle, ref r.LastDriveMs, now);
                 }
                 Trace($"puppet {kv.Key}: catch hits");
-                bool ff = FriendlyFireRules.Mutual(Sync.FriendlyFire, r.Last.Pose);   // both of us: our shots on it count (FriendlyFire.cs)
+                bool ff = FriendlyFireRules.Mutual(FriendlyFireNow, r.Last.Pose);   // both of us: our shots on it count (FriendlyFire.cs)
                 r.Puppet.SetCatchHits(ff || (bubble ? _linked.Contains(kv.Key) : owner == myId && r.Last.Following == myId));
                 r.Puppet.SetFriendlyFire(ff);
                 puppets[kv.Key] = r.Puppet;
@@ -1131,14 +1178,14 @@ namespace RDR2Coop.Mod
                     if (damage > 0) _link.SendHit(kv.Key, 0, (short)Math.Min(damage, short.MaxValue), bone, PED.IS_PED_RAGDOLL(kv.Value.Handle) ? Hit.RagdollFlag : 0u);
                     if (ours > 0) SendFriendlyFireHit(kv.Key, ours, bone);
                 }
-                if (Sync.FriendlyFire) TakeFriendlyFire(puppets, followers);
+                if (FriendlyFireNow) TakeFriendlyFire(puppets, followers);
             }
             else
             {
                 Trace("tick: mirror");
                 _mirror.Tick(_link, owner, puppets, now);
                 _doors.Tick(_link, owner, null, now);
-                if (Sync.FriendlyFire) TakeFriendlyFire(puppets, null);
+                if (FriendlyFireNow) TakeFriendlyFire(puppets, null);
             }
             CheckFriendlyFireLanded(me, now);
             Trace("tick: explosions");
@@ -1298,7 +1345,7 @@ namespace RDR2Coop.Mod
                 if (damage > 0) _link.SendHit(kv.Key, 0, (short)Math.Min(damage, short.MaxValue), bone, PED.IS_PED_RAGDOLL(kv.Value.Handle) ? Hit.RagdollFlag : 0u);
                 if (ours > 0) SendFriendlyFireHit(kv.Key, ours, bone);
             }
-            if (Sync.FriendlyFire) TakeFriendlyFire(puppets, linkedPuppets);
+            if (FriendlyFireNow) TakeFriendlyFire(puppets, linkedPuppets);
             if (lead == myId) { _law.OwnerTick(_link, linkedPuppets, now); _doors.Tick(_link, lead, positions, now); }
             else _doors.Tick(_link, lead, null, now);
             Trace("tick: mirrors (bubbles)");
@@ -1343,7 +1390,7 @@ namespace RDR2Coop.Mod
         long _ffSentLogMs;
         void SendFriendlyFireHit(byte targetId, int damage, int bone)
         {
-            if (!_remotes.TryGetValue(targetId, out var tr) || !tr.HasLast || !FriendlyFireRules.Mutual(Sync.FriendlyFire, tr.Last.Pose)) return;
+            if (!_remotes.TryGetValue(targetId, out var tr) || !tr.HasLast || !FriendlyFireRules.Mutual(FriendlyFireNow, tr.Last.Pose)) return;
             short capped = (short)Math.Min(damage, Hit.MaxDamage);
             _link.SendHit(targetId, 0, capped, bone, Hit.FriendlyFireFlag);
             long now = _clock.ElapsedMilliseconds;
@@ -1373,11 +1420,11 @@ namespace RDR2Coop.Mod
         void OnPartnerShot(byte from, Hit hit, Ped me, long nowMs)
         {
             bool hasShooter = _remotes.TryGetValue(from, out var sr) && sr.HasLast;
-            bool mutual = hasShooter && FriendlyFireRules.Mutual(Sync.FriendlyFire, sr.Last.Pose);
+            bool mutual = hasShooter && FriendlyFireRules.Mutual(FriendlyFireNow, sr.Last.Pose);
             bool busy = TableGames.Busy || Activities.Busy || MissionProbe.InMissionScene || Cutscenes.Playing;
             if (!hasShooter || !FriendlyFireRules.CanAccept(mutual, _down.IsDown || me.IsDead, busy, sr.Last.Position, ToNet(me.Position)))
             {
-                if (!mutual) Log($"friendly fire: ignored a hit from {_link.NameOf(from)} (needs FriendlyFire on both sides)");
+                if (!mutual) Log($"friendly fire: ignored a hit from {_link.NameOf(from)} (off here, or their game doesn't follow the host's setting)");
                 return;
             }
             int dmg = FriendlyFireRules.EffectiveDamage(hit.Damage, hit.Bone);
@@ -1480,7 +1527,7 @@ namespace RDR2Coop.Mod
             s.Weapon = WeaponInHand(me.Handle);
             s.Health = _partyList.Health(me.Handle, now);
             s.Pose |= Stance.Read(me.Handle, now);
-            if (Sync.FriendlyFire) s.Pose |= PoseFlags.FriendlyFire;   // partners only hurt us, and we them, when both have it (FriendlyFire.cs)
+            if (FriendlyFireNow) s.Pose |= PoseFlags.FriendlyFire;   // the setting we follow (the host's): partners only hurt us, and we them, when both say so (FriendlyFire.cs)
             AimSender.Capture(ref s);
             if (Visuals.Wear) Wear.Ours(me.Handle, now, ref s);
             if (Visuals.Emotes) s.Scenario = Emotes.Ours(me.Handle, now);

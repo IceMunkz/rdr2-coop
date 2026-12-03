@@ -215,7 +215,7 @@ namespace RDR2Coop.Net
                 return "Co-op: the host has a different version of the mod. Both of you need the same one.";
             }
             if (r.Contains("server full")) return "Co-op: that game is full (4 players). Join again once someone leaves.";
-            if (r.Contains("not answering")) return "Co-op: lost the host for 5 s (their game closed or crashed, or the connection dropped). Trying again...";
+            if (r.Contains("not answering")) return $"Co-op: lost the host for {ServerLink.TimeoutMs / 1000} s (their game closed or crashed, or the connection dropped). Reconnecting...";
             if (r.Contains("forgot us")) return "Co-op: the host's co-op server restarted (they loaded a save or reloaded mods). Joining it again...";
             return "Co-op: disconnected (" + r + ")";
         }

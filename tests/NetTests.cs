@@ -228,6 +228,10 @@ static class NetTests
         Run("team vote: choice texts from the catalog by statics, by keys alone, ambiguous, not a choice", ChoiceCatalogLookup);
         Run("mission objectives: table, picking, notice and GPS route (from Erekle2909's fork), kind 49", ObjectiveTests);
         Run("notice numbers: campfires 53 and horse loads 54, the old 27/28 still read, upstream's slow motion and pause text ignored", NoticeNumberClash);
+        Run("reconnect: a short blip keeps the session, the line counts up, back with the host, a refusal and a new join say nothing", ReconnectLines);
+        Run("together: the same host back after a drop keeps 'on my own' and the greeting; another host starts afresh", TogetherAfterDrop);
+        Run("builds: told every 10 s, a differing build said once, a silent partner taken as older only while playing, short names", BuildCheckRules);
+        Run("friendly fire: the host's setting counts for everyone, said when it changes", FriendlyFireFollowsHost);
         Run("mission card: notice round trip, cleaning, the host's stale line, the guest's title and objective once each, kind 50", MissionCardTests);
         // The same server tests against relay.py and the server built into the mod.
         foreach (bool builtIn in new[] { false, true })
@@ -2541,7 +2545,7 @@ static class NetTests
         Check(CoopText.RosterNews(new[] { "Ann" }, new[] { "Ann", "Bob" }, "Ann", "Ann") == "Co-op: Bob joined", "someone joins");
         Check(CoopText.RosterNews(new[] { "Ann", "Bob", "Cid" }, new[] { "Ann", "Dan" }, "Ann", "Ann") == "Co-op: Dan joined, Bob and Cid left", "joins and leaves at once");
         Check(CoopText.RosterNews(new[] { "Ann", "Bob" }, new[] { "Ann", "Bob" }, "Ann", "Ann") == null, "no change: nothing");
-        Check(CoopText.Disconnect("refused: wrong password").Contains("wrong password") && CoopText.Disconnect("server not answering").Contains("Trying again")
+        Check(CoopText.Disconnect("refused: wrong password").Contains("wrong password") && CoopText.Disconnect("server not answering").Contains("Reconnecting")
               && CoopText.Disconnect("refused: version mismatch: server 14, you 13").Contains("older than the host's")
               && CoopText.Disconnect("refused: version mismatch: server 13, you 14").Contains("Ask them to update")
               && CoopText.Disconnect("refused: version mismatch").Contains("different version") && CoopText.Disconnect("odd").Contains("odd"), "reasons in plain words");
@@ -6123,6 +6127,78 @@ static class NetTests
         var bytes = Protocol.NoticePacket(new NoticeMsg { Kind = NoticeKind.MissionCard, Text = c.Write() }, Protocol.Broadcast);
         var n = Protocol.Read(bytes, bytes.Length);
         Check(n != null && (byte)n.Notice.Kind == 50 && MissionCard.Read(n.Notice.Text)?.Objective == c.Objective, "notice kind 50 round trips");
+    }
+
+    static void ReconnectLines()
+    {
+        Check(ServerLink.TimeoutMs == 8000, "the link waits 8 s (the server keeps a seat 10 s) before ending the session");
+        var w = new ReconnectWatch();
+        Check(!w.Waiting && w.Line(0) == null && w.Back() == null, "a first join: nothing to say but the usual");
+        w.Lost("server not answering", "Ann", 1000);
+        Check(w.Waiting && w.Line(13_500) == "Co-op: reconnecting to Ann... (12 s)", "counts up: " + w.Line(13_500));
+        w.Lost("the server forgot us", "Bob", 5000);
+        Check(w.Line(6000).Contains("Ann") && w.Line(6000).Contains("(5 s)"), "a second drop on the way back keeps the first clock and host");
+        Check(w.Line(1000 + ReconnectWatch.LongMs + 120_000).Contains("3 min") && w.Line(1000 + ReconnectWatch.LongMs).Contains("may have closed"), "after a minute: calmer, says why");
+        Check(w.Back() == "Co-op: back with Ann" && !w.Waiting && w.Back() == null, "back once");
+        w.Lost("refused: wrong password", "Ann", 0);
+        Check(!w.Waiting, "a refusal isn't retried: no reconnect line");
+        w.Lost("server not answering", null, 0);
+        Check(w.Line(0).Contains("the host") && w.Back() == "Co-op: reconnected", "no host name known");
+        w.Lost("server not answering", "A\nnn<", 0); w.Cancel();
+        Check(!w.Waiting && w.Back() == null, "a new join cancels it");
+    }
+
+    static void TogetherAfterDrop()
+    {
+        var g = new GuestTogether();
+        Check(g.SetHost(1, "Ann") && g.Greet(), "with Ann, greeted");
+        g.GoSolo();
+        Check(g.SetHost(0) && !g.With, "the link dropped");
+        Check(g.SetHost(1, "Ann") && g.Solo && !g.Greet() && g.MenuLabel("Ann") == "Rejoin Ann", "Ann back: still on your own, no second greeting");
+        g.Rejoin(); g.SetHost(0);
+        Check(g.SetHost(3, "Ann") && g.With && !g.Greet(), "Ann back under a new id: with her, not greeted again");
+        g.GoSolo(); g.SetHost(0);
+        Check(g.SetHost(2, "Bob") && g.With && !g.Solo && g.Greet(), "a different host: with them, greeted");
+        g.SetHost(0);
+        Check(g.SetHost(2) && g.With && g.Greet(), "no name given (older callers): as before, a fresh start");
+    }
+
+    static void BuildCheckRules()
+    {
+        var b = new BuildCheck("0.9.0-beta.8.8-community.5-test3");
+        Check(b.Mine == "0.9.0-beta.8.8-community.5-test3" && BuildCheck.Short(b.Mine) == "community.5-test3" && BuildCheck.Short("0.9.1-beta.1") == "0.9.1-beta.1", "short names");
+        Check(!b.SendDue(1, 0) && b.SendDue(2, 0) && !b.SendDue(2, 5000) && b.SendDue(2, 10_000), "sent every 10 s, only with someone here");
+        b.SendSoon();
+        Check(b.SendDue(2, 10_001), "a newcomer hears it at once");
+        Check(b.Heard(2, "Pete", "0.9.0-beta.8.8-community.5-test3") == null, "the same build: nothing");
+        string line = b.Heard(2, "Pete", "0.9.0-beta.8.8-community.5-test2");
+        Check(line != null && line.Contains("Pete has community.5-test2") && line.Contains("you have community.5-test3"), "a differing build said: " + line);
+        Check(b.Heard(2, "Pete", "0.9.0-beta.8.8-community.5-test2") == null, "said once, not every 10 s");
+        Check(b.Heard(2, "Pete", "  ") == null && BuildCheck.Clean("a<b>\nc" + new string('x', 100)).Length == BuildCheck.MaxLength, "empty ignored, text cleaned and capped");
+        var peers = new System.Collections.Generic.List<(byte, string, bool)> { (2, "Pete", true), (3, "Old", true), (4, "Loading", false) };
+        Check(b.Tick(peers, 0).Count == 0 && b.Tick(peers, BuildCheck.QuietAfterMs - 1).Count == 0, "not yet");
+        var said = b.Tick(peers, BuildCheck.QuietAfterMs);
+        Check(said.Count == 1 && said[0].Contains("Old has an older co-op build"), "a partner playing 25 s without a build: older (" + string.Join(" / ", said) + ")");
+        Check(b.Tick(peers, BuildCheck.QuietAfterMs * 3).Count == 0, "said once; a loading partner's clock doesn't run");
+        peers = new System.Collections.Generic.List<(byte, string, bool)> { (2, "Pete", true) };
+        b.Tick(peers, 100_000);
+        peers.Add((3, "Old", true));
+        b.Tick(peers, 100_001);
+        Check(b.Tick(peers, 100_001 + BuildCheck.QuietAfterMs).Count == 1, "left and came back: checked again");
+        b.Clear();
+        Check(b.Heard(2, "Pete", "0.9.0-beta.8.8-community.5-test2") != null, "a new session: said again");
+        Check((byte)NoticeKind.Build == 55, "notice kind 55");
+    }
+
+    static void FriendlyFireFollowsHost()
+    {
+        Check(FriendlyFireRules.Effective(true, true, null) && !FriendlyFireRules.Effective(false, true, PoseFlags.FriendlyFire), "the host: its own setting");
+        Check(FriendlyFireRules.Effective(false, false, PoseFlags.FriendlyFire) && !FriendlyFireRules.Effective(true, false, PoseFlags.Aiming), "a guest: the host's, whatever its own");
+        Check(!FriendlyFireRules.Effective(true, false, null), "a guest before the host's state (or with no host): off");
+        var h = new HostFriendlyFire();
+        Check(h.Heard(false) == 0 && h.Heard(false) == 0 && h.Heard(true) == 1 && h.Heard(true) == 0 && h.Heard(false) == -1, "said when it changes");
+        h.Reset();
+        Check(h.Heard(true) == 1, "on when first heard: said");
     }
 
     static void NoticeNumberClash()

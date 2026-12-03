@@ -309,7 +309,7 @@ namespace RDR2Coop.Mod
         void SyncHost(ServerLink link)
         {
             byte host = link.HostId != 0 && link.Roster.Count > 1 && link.Roster.Exists(e => e.Id == link.HostId) ? link.HostId : (byte)0;
-            if (!_together.SetHost(host)) return;
+            if (!_together.SetHost(host, host != 0 ? link.NameOf(host) : null)) return;
             Clear();
             _host = host; _hostParty = 0; _hostWasInMission = false; _goneSaid = false;
             if (host != 0) CoopScript.Log($"together: with {link.NameOf(host)} (the host)");

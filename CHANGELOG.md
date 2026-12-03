@@ -192,6 +192,23 @@ build already had and ported where ours lacked them. Not yet tested in game.
   (applied directly if it misses), with a red arc towards the shooter.
   Older builds never get one. From Erekle2909's fork. Not yet tested in
   game.
+- Friendly fire follows the host: the host's setting counts for everyone (a
+  guest's game reads it from the flag the host's game already sends), instead
+  of every player having to switch it on. Guests are told when it's on or the
+  host turns it off; for a guest the co-op menu row shows the host's choice.
+  An older guest still needs its own setting on. Not yet tested in game.
+- Dropped connections: the link waits 8 s of silence before ending the
+  session (was 5 s, while the host's server keeps a seat for 10 s), so a short
+  blip carries on with nothing torn down. A longer drop already rejoined by
+  itself; now a guest sees "reconnecting to <host>... (12 s)" counting up, a
+  calmer line after a minute, and "back with <host>" when it's in, and the
+  same host coming back keeps "Go off on my own" and isn't greeted again
+  (src/Net/Reconnect.cs, GuestTogether). Not yet tested in game.
+- Build check: each game tells everyone its build (the VERSION file) every 10
+  s, as new notice kind 55 (older builds ignore it). A partner with a
+  different build is said once on both screens ("Pete has community.5-test2,
+  you have community.5-test3"); a partner playing 25 s without saying one has
+  an older build (src/Net/BuildCheck.cs). Not yet tested in game.
 
 ## 0.9.0-beta.8.8-community.4 (community build, 3 Dec 2026) - protocol 14
 The co-op overhaul. Everything below is new and NOT yet tested in game: please

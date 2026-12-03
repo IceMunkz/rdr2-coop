@@ -58,6 +58,13 @@ PLAYING TOGETHER
      in the browser; they still need your password to join. It drops off a
      few minutes after your game closes.
   If the host's game closes, the session ends for everyone until it's back.
+  Dropped connection (new, not yet tried in game): a blip of up to 8 seconds
+     carries on as if nothing happened. After that your game keeps trying by
+     itself ("reconnecting to <host>... 12 s") and says "back with <host>"
+     when it's in, with "Go off on my own" kept as you left it.
+  Different builds: when a partner's co-op build isn't the same as yours
+     (say community.5-test2 and -test3), both games say so once on screen.
+     Update both, or some things won't work.
   Nobody can host (the router won't open the port)? Start a free dedicated
      server from the Discord (see HELP below): in #find-a-partner, open
      "Dedicated servers (start one here)", press Start a dedicated server and
@@ -202,7 +209,8 @@ IN GAME
   their game doesn't take it within 10 seconds you get it back.
   Friendly fire (new, not yet tried in game; off by default): co-op menu >
   More > Friendly fire, or FriendlyFire=Yes under [Gameplay] in RDR2Coop.ini.
-  Partners can then shoot and hurt each other, but only when both have it on.
+  Partners can then shoot and hurt each other. The host's setting counts for
+  everyone: guests see "friendly fire is on in <host>'s game" when it is.
   Chat (T): everyone in the session sees your message for 10 seconds, in a
   panel on the left.
   Name tags (new, not yet tried in game): your partners' names float over them

@@ -43,7 +43,7 @@ namespace RDR2Coop.Mod
             T("Gameplay", "RideAnimations", "Get-on and get-off animations", "Riding double plays the game's own get-on and get-off behind the rider.", true, false),
             T("Gameplay", "GuestShops", "Shops in a partner's world", "Your own shopkeepers stay at their counters, so shops sell to you with your own money.", true, false),
             T("Gameplay", "GuestNemesisTraits", "enRage tags and traits", "With enRage on the host: guests see whose nemesis a person is, his rank and traits.", true, false),
-            T("Gameplay", "FriendlyFire", "Friendly fire", "Partners can shoot and hurt each other. Only when both have it on.", false, false),
+            T("Gameplay", "FriendlyFire", "Friendly fire", "Partners can shoot and hurt each other. The host's setting counts for everyone.", false, false),
             T("Gameplay", "Explosions", "Shared explosions and fire", "Dynamite and fire reach everyone's game.", true, false),
             T("Gameplay", "Campfires", "Shared campfires", "Wilderness campfires set up by a player show for partners.", true, false),
             T("Gameplay", "Brawling", "Shared fist fights", "An NPC fighting a player fights them in every game.", true, false),

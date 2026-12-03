@@ -168,7 +168,10 @@ namespace RDR2Coop.Net
         // Wilderness campfires placed by a player (src/Net/Campfire.cs, src/Mod/Campfires.cs); was 27 (LegacyCampfire).
         Campfire = 53,
         // A player put a pelt, carcass, or NPC onto a partner's stand-in horse (#15, src/Mod/HorseStow.cs); was 28.
-        HorseStow = 54 }
+        HorseStow = 54,
+        // A game's co-op build (the VERSION file), to everyone every 10 s: differing builds are said on screen
+        // (src/Net/BuildCheck.cs). Older builds ignore it, and a partner who never sends one is taken as older.
+        Build = 55 }
 
     public struct NoticeMsg
     {

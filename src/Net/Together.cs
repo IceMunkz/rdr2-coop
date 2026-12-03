@@ -63,6 +63,10 @@ namespace RDR2Coop.Net
 
         byte _host;
         bool _wentAway, _greeted;
+        // The last host we were with, and whether we'd gone off on our own: the same host back after a dropped link
+        // (or a new player id from their server) keeps that choice and isn't greeted again.
+        string _hostName, _lastName;
+        bool _lastSolo;
 
         public bool Solo { get; private set; }
         /// <summary>The host's game doesn't bring guests along.</summary>
@@ -70,11 +74,15 @@ namespace RDR2Coop.Net
         /// <summary>Kept with the host: brought to their missions, covered for their cutscenes and loads.</summary>
         public bool With => _host != 0 && !Solo && !HostAlone;
 
-        /// <summary>Every tick with the current host (0: none). A new host starts everyone with them again.</summary>
-        public bool SetHost(byte host)
+        /// <summary>Every tick with the current host (0: none) and their name. A new host starts everyone with them
+        /// again; the same host back after a drop keeps "on my own" and the greeting already said.</summary>
+        public bool SetHost(byte host, string name = null)
         {
             if (host == _host) return false;
-            _host = host; Solo = false; HostAlone = false; _wentAway = false; _greeted = false;
+            if (_host != 0) { _lastName = _hostName; _lastSolo = Solo; }
+            bool same = host != 0 && !string.IsNullOrEmpty(name) && name == _lastName;
+            _host = host; _hostName = host == 0 ? null : name;
+            Solo = same && _lastSolo; HostAlone = false; _wentAway = false; _greeted = same;
             return true;
         }
 
