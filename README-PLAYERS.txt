@@ -154,10 +154,17 @@ IN GAME
   1-4 within 15 s; most votes wins and a tie goes the host's way. SkipVote=No
   or ChoiceVote=No in RDR2Coop.ini turns either off.
   Guests see where the host's story missions start: yellow markers named
-  "<host>'s mission". Objective waypoints inside a running mission stay on the
-  host's map only (they live inside each mission's own script), so follow the
-  host once a mission starts. Get to a start marker first and the host can
-  press Y to join you there.
+  "<host>'s mission". Get to a start marker first and the host can press Y to
+  join you there.
+  Inside the host's running mission (new, not yet tried in game), a guest with
+  the host sees where the mission sends you as yellow "<host>'s objective"
+  markers on the map, with a GPS route to the nearest while you have no
+  waypoint of your own (a few missions aren't covered yet: follow the host
+  there). When the host's mission starts you see its name, and at each new
+  objective the objective line ("Ride to the saloon in Valentine"), the way the
+  game shows its own. GuestObjectives=No or MissionCard=No under [Gameplay] in
+  RDR2Coop.ini turns either off; MissionCard=Box shows the name and objective
+  in the co-op message box instead (use it if the game's card doesn't show).
 
   DOWN AND REVIVE
   With a partner in the session, low health puts you down instead of dead.
