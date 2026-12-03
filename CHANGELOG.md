@@ -4,6 +4,11 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- Your partner's weapon no longer flickers or cycles on your screen: their stand-in
+  is given the weapon once and checked after the draw finishes, never taken away
+  and given again; a gun of the same kind the game hands out counts; and one the
+  game won't equip at all shows as the base gun of its kind (a Cattleman for a
+  revolver...) instead of whatever it held before. From Erekle2909's fork.
 - Stand-ins (and NPC copies) in view that are still more than 8 m (16 m on a horse)
   behind after 2 s jump to their player instead of chasing forever: one galloping after
   a partner who gallops too never closed the gap (18-128 m behind in story missions).

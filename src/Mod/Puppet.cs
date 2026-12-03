@@ -75,34 +75,86 @@ namespace RDR2Coop.Mod
 
         // The weapon in their hand (0 or unarmed: empty hands). Given with no ammo:
         // it's for show, and the stand-in ignores threats anyway (Peds.Spawn).
-        // False while the weapon's model is still loading.
-        public bool ShowWeapon(uint weapon)
+        // False while the weapon's model is still loading or the stand-in is still drawing it.
+        //
+        // Their weapon cycled on our screen (Erekle2909's fork, from players' logs, 3 Dec; upstream #7): the stand-in's
+        // hand flipped between two guns, or between empty and unarmed, several times a second while theirs stayed the
+        // same. Its hand was checked right after the equip order, before the draw finished, so every try counted as a
+        // miss, and every third miss took the weapon away and gave it again. Now: checked after the draw has had time
+        // (EquipSettleMs), never taken away, and a gun of the same kind the game hands out instead counts as shown.
+        // Infinite ammo: a thrown weapon (dynamite, fire bottles) with none left can't be held (2 Dec: dynamite never
+        // showed). Unlocks ignored, as for NPC copies: a guest can carry a gun the host's story hasn't unlocked yet.
+        public bool ShowWeapon(uint weapon, long now)
         {
             uint unarmed = Unarmed;
             if (weapon == 0 || weapon == unarmed || !WEAPON.IS_WEAPON_VALID(weapon))
             {
+                _equipFor = 0;
                 WEAPON.SET_CURRENT_PED_WEAPON(_ped, unarmed, true, 0, false, false);
                 return true;
             }
             if (!WEAPON._HAS_WEAPON_ASSET_LOADED(weapon)) { WEAPON._REQUEST_WEAPON_ASSET(weapon, 31, false); return false; }
             if (WEAPON._IS_WEAPON_HOLSTER_STATE_CHANGING(_ped)) return false;   // drawing or putting away: look again next try, not a miss
-            // Checked, not assumed: the stand-in often stayed empty-handed (a partner's Cattleman, M1899 and lasso, 30 Oct:
-            // "can't see his friend's weapons"); given with ammo, and after a few misses taken away and given afresh.
-            // Infinite ammo: a thrown weapon (dynamite, fire bottles) with none left can't be held (2 Dec: dynamite never
-            // showed). Thrown ones are never taken away: each take-away emptied its hand again. Unlocks ignored, as for
-            // NPC copies: a guest can carry a gun the host's story hasn't unlocked yet.
+            if (CountsAs(weapon, Peds.CurrentWeapon(_ped))) { _equipFor = weapon; _equipMisses = 0; return true; }
+            if (_equipFor == weapon && now - _equipAskedMs < EquipSettleMs) return false;   // still drawing it: no new order
             bool thrown = WEAPON._IS_WEAPON_THROWABLE(weapon);
-            if (!WEAPON.HAS_PED_GOT_WEAPON(_ped, weapon, 0, false) || (_equipMisses > 0 && !thrown))
+            if (!WEAPON.HAS_PED_GOT_WEAPON(_ped, weapon, 0, false))
             {
                 WEAPON.GIVE_WEAPON_TO_PED(_ped, weapon, thrown ? 5 : 100, true, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
                 WEAPON.SET_PED_INFINITE_AMMO(_ped, true, weapon);
             }
             WEAPON.SET_CURRENT_PED_WEAPON(_ped, weapon, true, 0, false, false);
+            _equipFor = weapon;
+            _equipAskedMs = now;
             if (Peds.CurrentWeapon(_ped) == weapon) { _equipMisses = 0; return true; }
-            if (++_equipMisses % 3 == 0 && !thrown) WEAPON.REMOVE_WEAPON_FROM_PED(_ped, weapon, true, 0);
+            _equipMisses++;
             return false;
         }
         int _equipMisses;
+        uint _equipFor;        // the weapon the last equip order was for
+        long _equipAskedMs;    // when it was given
+        const int EquipSettleMs = 1500;   // a long gun's draw off the back takes about a second
+
+        /// <summary>Whether `held` shows `weapon`: the same, or a gun of the same kind the game handed out instead (a
+        /// base model for a variant) after we asked for this one, or the base gun ShowStandInFor put in its hand.</summary>
+        public bool CountsAs(uint weapon, uint held) =>
+            held == weapon || (held != 0 && _equipFor == weapon && SameKind(held, weapon));
+
+        // A gun the game equipped in place of the one asked for, of the same kind (a revolver for a revolver...).
+        static bool SameKind(uint held, uint wanted)
+        {
+            if (!(WEAPON.IS_WEAPON_A_GUN(held) || WEAPON.IS_WEAPON_BOW(held))) return false;
+            uint g = WEAPON.GET_WEAPONTYPE_GROUP(wanted);
+            return g != 0 && g == WEAPON.GET_WEAPONTYPE_GROUP(held);
+        }
+
+        // Their weapon wouldn't show at all (the LeMat in Erekle2909's weapons test: given, asset loaded, never equipped).
+        // The stand-in then holds the base gun of the same kind (a Cattleman for a revolver, a Carbine for a repeater...),
+        // or empty hands, instead of whatever it held before. Returns what it now holds (0: empty hands).
+        public uint ShowStandInFor(uint weapon)
+        {
+            uint g = WEAPON.GET_WEAPONTYPE_GROUP(weapon);
+            if (g != 0 && (WEAPON.IS_WEAPON_A_GUN(weapon) || WEAPON.IS_WEAPON_BOW(weapon)))
+                foreach (var name in BaseGuns)
+                {
+                    uint b = MISC.GET_HASH_KEY(name);
+                    if (b == weapon || WEAPON.GET_WEAPONTYPE_GROUP(b) != g) continue;
+                    if (!WEAPON._HAS_WEAPON_ASSET_LOADED(b)) { WEAPON._REQUEST_WEAPON_ASSET(b, 31, false); break; }
+                    if (!WEAPON.HAS_PED_GOT_WEAPON(_ped, b, 0, false))
+                        WEAPON.GIVE_WEAPON_TO_PED(_ped, b, 100, true, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
+                    WEAPON.SET_CURRENT_PED_WEAPON(_ped, b, true, 0, false, false);
+                    _equipFor = weapon;   // CountsAs now takes this same-kind gun as theirs
+                    _equipAskedMs = 0;
+                    return b;
+                }
+            WEAPON.SET_CURRENT_PED_WEAPON(_ped, Unarmed, true, 0, false, false);
+            return 0;
+        }
+        static readonly string[] BaseGuns =
+        {
+            "WEAPON_REVOLVER_CATTLEMAN", "WEAPON_PISTOL_VOLCANIC", "WEAPON_REPEATER_CARBINE", "WEAPON_RIFLE_SPRINGFIELD",
+            "WEAPON_SNIPERRIFLE_ROLLINGBLOCK", "WEAPON_SHOTGUN_PUMP", "WEAPON_BOW",
+        };
         static uint _unarmed;
         public static uint Unarmed => _unarmed != 0 ? _unarmed : (_unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED"));
 

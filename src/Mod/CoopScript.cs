@@ -1105,7 +1105,7 @@ namespace RDR2Coop.Mod
                 {
                     r.WeaponCheckMs = now;
                     uint inHand = Peds.CurrentWeapon(r.Puppet.Handle);
-                    if (!WeaponShow.Shows(r.Last.Weapon, inHand, Puppet.Unarmed))
+                    if (!WeaponShow.Shows(r.Last.Weapon, inHand, Puppet.Unarmed) && !r.Puppet.CountsAs(r.Last.Weapon, inHand))
                     {
                         if (r.LostWeaponLogged != r.Last.Weapon) { r.LostWeaponLogged = r.Last.Weapon; Log($"{_link.NameOf(kv.Key)}'s stand-in lost weapon {r.Last.Weapon:X8} from its hand (holds {inHand:X8}): given back"); }
                         r.AppliedWeapon = r.Last.Weapon ^ 1;   // anything else: shown again below
@@ -1115,12 +1115,22 @@ namespace RDR2Coop.Mod
                 if (r.Last.Weapon != r.AppliedWeapon && now - r.WeaponTryMs > WeaponShow.RetryMs(r.WeaponMisses))
                 {
                     r.WeaponTryMs = now;
-                    if (r.Puppet.ShowWeapon(r.Last.Weapon)) { r.AppliedWeapon = r.Last.Weapon; r.WeaponWaitSince = -1; r.WeaponMisses = 0; }
+                    if (r.Puppet.ShowWeapon(r.Last.Weapon, now)) { r.AppliedWeapon = r.Last.Weapon; r.WeaponWaitSince = -1; r.WeaponMisses = 0; }
                     else if (r.WeaponWaitSince < 0) { r.WeaponWaitSince = now; r.WeaponMisses = 1; }
                     else
                     {
                         r.WeaponMisses++;
-                        if (now - r.WeaponWaitSince > 5000) { Log($"weapon {r.Last.Weapon:X8} for {_link.NameOf(kv.Key)} not shown in 5 s (asset loaded {WEAPON._HAS_WEAPON_ASSET_LOADED(r.Last.Weapon)}, thrown {WEAPON._IS_WEAPON_THROWABLE(r.Last.Weapon)}, their stand-in holds {Peds.CurrentWeapon(r.Puppet.Handle):X8}); tried again every {WeaponShow.RetryMs(r.WeaponMisses) / 1000} s"); r.WeaponWaitSince = long.MaxValue / 2; }
+                        if (now - r.WeaponWaitSince > 5000)
+                        {
+                            // It won't show (Erekle2909: a LeMat given and loaded but never equipped): the base gun of its kind, or empty hands,
+                            // not whatever the stand-in held before; settled until their weapon changes.
+                            uint heldBefore = Peds.CurrentWeapon(r.Puppet.Handle);
+                            uint standIn = r.Puppet.ShowStandInFor(r.Last.Weapon);
+                            Log($"weapon {r.Last.Weapon:X8} for {_link.NameOf(kv.Key)} not shown in 5 s (asset loaded {WEAPON._HAS_WEAPON_ASSET_LOADED(r.Last.Weapon)}, thrown {WEAPON._IS_WEAPON_THROWABLE(r.Last.Weapon)}, their stand-in held {heldBefore:X8}): "
+                                + (standIn != 0 ? $"it holds {standIn:X8} of the same kind instead" : $"tried again every {WeaponShow.RetryMs(r.WeaponMisses) / 1000} s"));
+                            r.WeaponWaitSince = long.MaxValue / 2;
+                            if (standIn != 0) { r.AppliedWeapon = r.Last.Weapon; r.WeaponMisses = 0; }
+                        }
                     }
                 }
                 if (Visuals.Wear) Wear.Show(kv.Key, r.Puppet.Handle, r.AppliedLook, r.Last, now);   // wet, muddy or bloody clothes
