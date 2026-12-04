@@ -58,6 +58,10 @@ PLAYING TOGETHER
      in the browser; they still need your password to join. It drops off a
      few minutes after your game closes.
   If the host's game closes, the session ends for everyone until it's back.
+     A guest stays in the host's story for 30 seconds in case they're back
+     (it says so), then goes back to their own. When the host loads another
+     save or comes back from the menu, guests take their story again and are
+     put next to them by themselves ("<host>'s game started again").
   Dropped connection (new, not yet tried in game): a blip of up to 8 seconds
      carries on as if nothing happened. After that your game keeps trying by
      itself ("reconnecting to <host>... 12 s") and says "back with <host>"

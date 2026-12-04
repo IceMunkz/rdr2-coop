@@ -95,7 +95,7 @@ namespace RDR2Coop.Mod
         readonly TransitionTracker _transitions = new TransitionTracker();
         readonly HostJump _jump = new HostJump();   // the host moved far in one go with no fade we saw (StoryTravel)
         readonly MissedRide _missed = new MissedRide();   // left on the platform by the host's train or coach (StoryTravel)
-        bool _missedSaid;
+        bool _missedSaid, _quietSaid;
         Vector3? _diedAt;      // where our own player died (a respawn is alive again far from it)
         long _respawnedMs = -1;
 
@@ -509,6 +509,10 @@ namespace RDR2Coop.Mod
                 else if (recent == TransitionKind.Restart) { _line1 = $"{name} is restarting the mission"; _line2 = "you'll be with them at the checkpoint"; }
                 else if (recent == TransitionKind.Start) { _line1 = $"{name} is starting a mission"; _line2 = "you'll join them when it's loaded"; }
                 else { _line1 = $"{name} is loading"; _line2 = "you'll join them when it's done"; }
+                // No word from them for a while (quit to the menu, a frozen game): say so, and the way out.
+                string quiet = Together.QuietLine(hostSilentMs, name, MenuKeys);
+                if (quiet != null) { _line2 = quiet; if (!_quietSaid) { _quietSaid = true; CoopScript.Log($"together: black for {name}, no word from them for {hostSilentMs / 1000} s"); } }
+                else _quietSaid = false;
                 return;
             }
             if (_hidden)

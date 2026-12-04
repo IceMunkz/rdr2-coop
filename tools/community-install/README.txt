@@ -116,7 +116,8 @@ IF SOMETHING GOES WRONG
 - Can't connect: the host must be in the game with a save loaded. Over
   Tailscale, the guest must have accepted the host's Share link.
 - A guest stuck on a black screen: F10 twice > Lift the black screen frees
-  you (until the host's cutscene or loading is over).
+  you (until the host's cutscene or loading is over). After 15 s with no word
+  from the host, the black screen says so.
 - "<host> plays John (the epilogue) and you play Arthur": the two characters
   can't share one story yet, so the guest keeps their own and is still taken
   along. To share it, both load a save with the same character.

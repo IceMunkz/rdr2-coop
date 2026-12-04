@@ -108,6 +108,9 @@ namespace RDR2Coop.Mod
         int _swapStep, _leftRepeats;
         long _swapMs;
         byte _host;
+        string _hostName;              // the host's name while they're here: the same player back under a new id is no new host
+        int _hostClock;                // the host's mod clock in their last state (StoryPull.HostRestarted)
+        bool _hostClockSeen;
         readonly Func<byte, PlayerState?> _stateOf;
 
         public HostWorld(Func<byte, PlayerState?> stateOf) { _stateOf = stateOf; }
@@ -248,28 +251,57 @@ namespace RDR2Coop.Mod
                 if (now - _leaveFailedMs >= RetryLeaveMs && Idle()) BeginSwap(link, now);
                 return;
             }
+            if (want && _host != 0 && link.HostId == _host) _hostName = link.NameOf(_host);
             // Leaving: out of the host's session for DropGraceMs (the saves stay guarded meanwhile), or a new host.
             if (InHostStory && !want)
             {
-                if (_outSinceMs < 0) { _outSinceMs = now; CoopScript.Log($"host world: out of the host's session: staying in their story for {DropGraceMs / 1000} s in case it's a blip"); }
+                if (_outSinceMs < 0)
+                {
+                    _outSinceMs = now;
+                    CoopScript.Log($"host world: out of the host's session: staying in their story for {DropGraceMs / 1000} s in case it's a blip");
+                    CoopScript.Say($"Co-op: out of {_hostName ?? "the host"}'s game - you stay in their story for {DropGraceMs / 1000} s in case they're back");
+                }
                 if (now - _outSinceMs >= DropGraceMs) { _outSinceMs = -1; BeginLeave("out of the host's session"); }
                 return;
             }
-            if (_outSinceMs >= 0)
+            // The host's player back under a new id (their game or link started again): the same host, not a new one.
+            bool sameHostBack = InHostStory && link.HostId != _host && StoryPull.SameHost(_hostName, link.NameOf(link.HostId));
+            if (_outSinceMs >= 0 || sameHostBack)
             {
-                _outSinceMs = -1;
-                // Whatever changed meanwhile, in one catch-up: live when the camp is the same, else a restore. Then next
-                // to the host (the user: "we should both start in the same place").
-                if (InHostStory && link.HostId == _host)
+                if (InHostStory && (link.HostId == _host || sameHostBack))
                 {
+                    // Their first state says whether their game started again meanwhile (a save loaded, back from the menu).
+                    if (!(_stateOf(link.HostId) is PlayerState back)) return;
+                    _outSinceMs = -1;
+                    bool restarted = sameHostBack || (_hostClockSeen && StoryPull.HostRestarted(_hostClock, back.TimeMs));
+                    if (link.HostId != _host) CoopScript.Log($"host world: {_hostName} is back as player {link.HostId} (was {_host}): the same host");
+                    _host = link.HostId; _hostClock = back.TimeMs; _hostClockSeen = true;
                     // Next to the host now, whatever the catch-up waits for (their mission or cutscene: the stream goes on
                     // meanwhile, and the sums fix what we missed): not a 10 s countdown in the middle of their mission.
                     WantPlace(now, false);
-                    Reask(link, "back in the host's session", true);
+                    // Whatever changed meanwhile, in one catch-up: after their game started again a full restore (it may
+                    // be another save), else live when the camp is the same. Then next to the host.
+                    Reask(link, restarted ? "back in the host's session; their game started again (a save loaded?)" : "back in the host's session", StoryPull.LiveCatchUp(restarted));
+                    if (restarted) CoopScript.Say($"Co-op: {_hostName ?? link.NameOf(_host)}'s game started again - taking their story again");
                     return;
                 }
+                _outSinceMs = -1;
             }
             if (InHostStory && link.HostId != _host) { BeginLeave("the host changed"); return; }
+            // The host's game started again while we stayed in the session (a save loaded, back from the menu; the link
+            // held): their story again, in full, and next to them.
+            if (InHostStory && link.HostId == _host && _stateOf(_host) is PlayerState hc && hc.TimeMs != _hostClock)
+            {
+                bool restarted = _hostClockSeen && StoryPull.HostRestarted(_hostClock, hc.TimeMs);
+                // Mid catch-up or restore: the old clock is kept, so the restart is seen again once that's done.
+                if (!restarted || _g == G.Joined) { _hostClock = hc.TimeMs; _hostClockSeen = true; }
+                if (restarted && _g == G.Joined)
+                {
+                    WantPlace(now, false);
+                    Reask(link, "the host's game started again (a save loaded?)", StoryPull.LiveCatchUp(true));
+                    CoopScript.Say($"Co-op: {_hostName ?? link.NameOf(_host)}'s game started again - taking their story again");
+                }
+            }
             if (!want)
             {
                 _connectedMs = -1;
@@ -320,6 +352,7 @@ namespace RDR2Coop.Mod
 
         void StartAsking(byte host, bool live = false)
         {
+            if (host != _host) _hostClockSeen = false;
             _reaskDeferred = null;
             _host = host; _asm.Reset(); _pending = null; _lastAskMs = 0; _lastDiffSeq = 0; _lastSumsSeq = uint.MaxValue;
             _reasking = InHostStory; _reaskLive = live && _reasking; _g = G.Asking;

@@ -185,7 +185,10 @@ namespace RDR2Coop.Net
         public bool Seen(Vec3 at, int timeMs, long now)
         {
             if (_has && timeMs == _lastMs) return false;
-            bool jumped = _has && IsJump(_last, _lastMs, at, timeMs);
+            // Their mod started again (the clock went back: a save loaded, back from the menu) somewhere else: a jump too,
+            // whatever the time between (a loading screen): we go to them. Before, a new start was never one.
+            bool restarted = _has && StoryPull.HostRestarted(_lastMs, timeMs) && Vec3.Distance(_last, at) > JumpM;
+            bool jumped = _has && (IsJump(_last, _lastMs, at, timeMs) || restarted);
             if (jumped) { _jumpedAt = now; LastM = Vec3.Distance(_last, at); }
             _has = true; _last = at; _lastMs = timeMs;
             return jumped;
@@ -200,7 +203,7 @@ namespace RDR2Coop.Net
         public void Reset() { _has = false; _jumpedAt = -1; }
 
         /// <summary>From one state (at fromMs, the host's clock) to the next: a jump. A clock that went back (their mod
-        /// started again) is no jump, just a new start.</summary>
+        /// started again) is no jump here, just a new start (Seen counts one far away as a jump).</summary>
         public static bool IsJump(Vec3 from, int fromMs, Vec3 to, int toMs)
         {
             float d = Vec3.Distance(from, to);

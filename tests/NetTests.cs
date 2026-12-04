@@ -70,6 +70,7 @@ static class NetTests
         Run("story travel: respawned by your own game away from the host, back to them after its fade-in; DownState's unfaded move off for guests", RespawnRules);
         Run("story travel: the host's sleep or time skip goes to the guests at once; the clock running, a pause or a lag doesn't", ClockSkipRules);
         Run("story travel: left on the platform by the host's train or coach you're boarded after 5 s; riding alongside, a host who drives or a slow start doesn't count", MissedRideRules);
+        Run("story session: the host back under a new id is the same host, their game starting again means a full catch-up and a move to them, a silent host is named on the black screen", StorySessionRules);
         Run("story join: into the host's story you're put next to them the party's way, into their vehicle's seat too; HostWorld only if the party doesn't", StoryJoinRules);
         Run("story character: a host playing the other man (the epilogue) is refused plainly, never written live, tried again when they change", StoryCharacterRules);
         Run("appearance round trip, signature notices changes", AppearanceRoundTrip);
@@ -5921,6 +5922,28 @@ static class NetTests
         c.Tick(true, 100000);
         Check(c.SecondsLeft(100000) == 10, "the next one (300 m) is 10 s again");
         Check(MissedRide.AskMs < ComeAlong.AskMs && MissedRide.LeftM < GuestTogether.FarM, "sooner and nearer than the 300 m countdown");
+    }
+
+    static void StorySessionRules()
+    {
+        Check(StoryPull.SameHost("Sam", "Sam") && !StoryPull.SameHost("Sam", "Alex"), "the host back under a new player id, same name: the same host (no trip to our own story and back)");
+        Check(!StoryPull.SameHost(null, "Sam") && !StoryPull.SameHost("", ""), "no name known: a new host, as before");
+        Check(StoryPull.HostRestarted(600000, 2000), "their mod clock went back (a save loaded, back from the menu): their game started again");
+        Check(!StoryPull.HostRestarted(600000, 600000 - 40) && !StoryPull.HostRestarted(600000, 600000 - StoryPull.ClockBackMs), "a late packet is not a restart");
+        Check(!StoryPull.HostRestarted(2000, 600000), "a clock that went on (a loading screen with no states): no restart");
+        Check(!StoryPull.LiveCatchUp(true) && StoryPull.LiveCatchUp(false), "after their game started again: a full restore (maybe another save); after a link blip: live when the camp is the same");
+
+        var j = new HostJump();
+        j.Seen(new Vec3(0, 0, 0), 900000, 0);
+        Check(j.Seen(new Vec3(3000, 0, 0), 1500, 100) && j.Pending(100), "their mod started again somewhere else (another save): a jump, we go to them");
+        var k = new HostJump();
+        k.Seen(new Vec3(0, 0, 0), 900000, 0);
+        Check(!k.Seen(new Vec3(10, 0, 0), 1500, 100), "started again where they were: nothing to follow");
+
+        Check(Together.QuietLine(Together.QuietMs - 1, "Sam", "F10 twice") == null, "a short silence (a loading screen): the usual line");
+        string q = Together.QuietLine(42000, "Sam", "F10 twice");
+        Check(q != null && q.Contains("no word from Sam for 42 s") && q.Contains("F10 twice > Lift the black screen"), "a long one: said, with the way out: " + q);
+        Check(Together.QuietMs < Together.SilentMs, "said well before the screen lifts by itself");
     }
 
     static void StoryJoinRules()

@@ -144,6 +144,12 @@ namespace RDR2Coop.Net
         public const int SilentMs = 120000;
         public static bool HostGone(long silentMs) => silentMs > SilentMs;
 
+        /// <summary>No word from the host this long while we're black for them: the black screen says so, and how to lift
+        /// it, instead of "loading" for two minutes (a host who quit to the menu, or whose game froze).</summary>
+        public const int QuietMs = 15000;
+        public static string QuietLine(long silentMs, string host, string menuKeys) =>
+            silentMs < QuietMs ? null : $"no word from {host} for {silentMs / 1000} s - {menuKeys} > Lift the black screen, or wait";
+
         // NoticeKind.Together, guest -> host.
         public const string Own = "own", With = "with";
 

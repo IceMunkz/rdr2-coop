@@ -43,6 +43,21 @@ namespace RDR2Coop.Net
 
         public static bool NeedsPlacing(float distanceToHost) => distanceToHost > NextToM;
 
+        /// <summary>The host back under another player id (their game or link started again, the server gave them a new
+        /// one): the same player by name, not a new host. Before, any id change took the guest's own story back, then the
+        /// host's again: two restores for one restart.</summary>
+        public static bool SameHost(string wasName, string nowName) => !string.IsNullOrEmpty(wasName) && wasName == nowName;
+
+        /// <summary>The host's mod clock (PlayerState.TimeMs) went back this much or more: their mod started again (a save
+        /// loaded, quit to the menu and back, a restart). A late packet is milliseconds old, never seconds.</summary>
+        public const int ClockBackMs = 5000;
+        public static bool HostRestarted(int lastMs, int nowMs) => nowMs < lastMs - ClockBackMs;
+
+        /// <summary>How a guest already in the host's story takes it again when the host is back: after the host's game
+        /// started again (perhaps another save) a full restore, the world's scripts started afresh; after a link blip,
+        /// live when the camp is the same (CatchUpLive).</summary>
+        public static bool LiveCatchUp(bool hostRestarted) => !hostRestarted;
+
         /// <summary>A guest already in the host's story takes it again (the camp moved, back after a blip) only once
         /// the host isn't in a mission, a cutscene or a fade: a chapter's end moves the camp mid-mission, and the restore
         /// blacked the guest out and restarted its scripts under the host's cutscene (from Erekle2909's fork).</summary>

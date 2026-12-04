@@ -29,6 +29,19 @@ the server's relay.py together with the mod.
     the host. Before, you waited for the 300 m countdown. Never when you're on a horse or in a
     wagon of your own (riding alongside), when the host drives (they can stop), or when the
     vehicle isn't here or is full (you'd only land beside the track).
+  - Staying together across a session:
+    - the host loading another save or coming back from the menu (their co-op clock starts
+      again): you take their story again in full (a restore, as it may be another save, not
+      a live patch of it) and are put next to them, with "<host>'s game started again"; the
+      same host back under a new player id is the same host, no longer a trip to your own
+      story and back (two restores);
+    - a host who starts again somewhere else counts as a jump: you're taken to them at once
+      (before, a restart was never one, and you waited for the 300 m countdown);
+    - out of the host's game (they quit, or the link dropped): "you stay in their story for
+      30 s in case they're back" on screen, not only in the log;
+    - black for the host with no word from them for 15 s: the black screen says so, and how
+      to lift it ("no word from <host> for 20 s - F10 twice > Lift the black screen, or
+      wait"), instead of "loading" for up to two minutes.
 - In-game UI overhaul (not yet seen in game: the layout is untested by eye):
   - Party list (top right) and the co-op menu's Players tab show a card per player: a health
     bar, HOST / YOU, what's up with them (DOWN with how to revive, paused, away, loading, in a
