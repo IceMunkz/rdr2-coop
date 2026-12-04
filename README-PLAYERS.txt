@@ -166,7 +166,8 @@ IN GAME
   the player whose story you want to play hosts, and the others come along
   (their own saves don't change). Whatever chapter each of you is in, a guest
   is pulled into the host's story and put next to the host behind a black
-  screen, with no question asked: a guest in Chapter 1, or in a mission of
+  screen (in a free seat if they sit in a wagon, stagecoach, boat or train),
+  with no question asked: a guest in Chapter 1, or in a mission of
   their own, has that mission stopped first (their saves are untouched; when
   they go back to their own story they're told to load their last save to
   carry on with it). The one exception is the epilogue: if the host plays

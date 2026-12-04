@@ -77,6 +77,18 @@ namespace RDR2Coop.Net
             return ArriveStep.Land;   // (a full vehicle, or its copy never came: beside the host as before)
         }
 
+        /// <summary>Just into the host's story (HostWorld's restore, a live catch-up, back after a dropped link): the party
+        /// moves us behind the black screen when we're not next to the host, or when they sit in a wagon, coach, boat or
+        /// train we're not in (the seat). Else the screen just comes back. Before, HostWorld put us beside the host once,
+        /// in one blocking tick, on the ground by their vehicle, and lifted its fade over the host's cutscene.</summary>
+        public static bool PlaceOnJoin(float distance, bool hostSeated, bool inHostVehicle) =>
+            StoryPull.NeedsPlacing(distance) || (hostSeated && !inHostVehicle);
+
+        /// <summary>The party has this long to take the placing after a join; then HostWorld does it itself, the old way
+        /// (a guest on their own, or whose party can't run: never left behind or black).</summary>
+        public const int JoinPlaceMs = 6000;
+        public static bool PlaceByHostWorld(long sinceMs) => sinceMs >= JoinPlaceMs;
+
         /// <summary>After the host jumped (HostJump): to them now, behind the black screen, once they're up and not in a
         /// cutscene or loading of their own (that one takes us along anyway), unless we're next to them already.</summary>
         public static bool FollowJump(bool jumped, bool hostHidden, bool hostDown, float distance) =>

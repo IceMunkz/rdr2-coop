@@ -69,6 +69,7 @@ static class NetTests
         Run("story travel: a host who jumps far with no fade seen (respawn, a mission's move) takes the guests along; riding, a train or a lag doesn't count", HostJumpRules);
         Run("story travel: respawned by your own game away from the host, back to them after its fade-in; DownState's unfaded move off for guests", RespawnRules);
         Run("story travel: the host's sleep or time skip goes to the guests at once; the clock running, a pause or a lag doesn't", ClockSkipRules);
+        Run("story join: into the host's story you're put next to them the party's way, into their vehicle's seat too; HostWorld only if the party doesn't", StoryJoinRules);
         Run("story character: a host playing the other man (the epilogue) is refused plainly, never written live, tried again when they change", StoryCharacterRules);
         Run("appearance round trip, signature notices changes", AppearanceRoundTrip);
         Run("wear: water wets, it dries, stand-ins dressed again only on real changes", WearRules);
@@ -5887,6 +5888,19 @@ static class NetTests
         Check(Together.Guests(new byte[] { 1 }, 1, solo).Count == 0, "alone: nobody");
         Check(GuestTogether.FarM == Authority.LeaveRadius && StoryPull.NextToM <= GuestTogether.BackM, "far is where the host's world ends; back is a bit more than next to them");
     }
+    static void StoryJoinRules()
+    {
+        Check(StoryTravel.PlaceOnJoin(500f, false, false) && StoryTravel.PlaceOnJoin(StoryPull.NextToM + 1f, false, false), "joined far from the host (another chapter, the snow, a dropped link): moved to them");
+        Check(!StoryTravel.PlaceOnJoin(5f, false, false), "the restore spawned us next to them: the screen just comes back");
+        Check(StoryTravel.PlaceOnJoin(5f, true, false), "next to them, but they sit in a wagon, coach or train: into a free seat, not left on the road");
+        Check(!StoryTravel.PlaceOnJoin(5f, true, true), "in their vehicle already: nothing");
+        Check(StoryTravel.PlaceOnJoin(800f, true, true), "far (a stale seat): moved");
+        Check(!StoryTravel.PlaceByHostWorld(0) && !StoryTravel.PlaceByHostWorld(StoryTravel.JoinPlaceMs - 1), "the party has its few seconds to take the placing");
+        Check(StoryTravel.PlaceByHostWorld(StoryTravel.JoinPlaceMs), "not taken (on our own, a mini-game): HostWorld places us itself, never left black");
+        Check(StoryTravel.JoinPlaceMs < StoryPull.HoldPartyMs && StoryTravel.JoinPlaceMs >= 3000, "short next to the party's hold, long enough for a tick or two of it");
+        Check(!StoryPull.HoldParty(false, false, false, -1, 0), "while the party places us it isn't held (HostWorld passes placing only once it does it itself)");
+    }
+
     static void StoryCharacterRules()
     {
         uint arthur = GoodsCatalog.Joaat("player_zero"), john = GoodsCatalog.Joaat("player_three");

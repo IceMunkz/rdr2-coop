@@ -13,6 +13,15 @@ the server's relay.py together with the mod.
     world into your game: your own story comes back. A host who then loads a save with your
     character is asked again by itself (before, one refusal lasted the whole session). Why the
     two characters can't share a world yet, and the options: docs/epilogue.md.
+  - Joining the host's story (or coming back after a dropped connection) puts you next to the
+    host the same way their fast travel does: behind the black screen with a line saying so,
+    waiting for their interior to load, kept black through their cutscene, and into a free
+    seat of the wagon, stagecoach, boat or train they sit in. Before, the join moved you once,
+    froze the game while the ground loaded, landed you on the road beside their vehicle, and
+    lifted its fade over their cutscene. A guest back after a dropped connection is placed at
+    once even mid-mission (before: the 10-second countdown). If the party can't do it within
+    6 s (you're on your own, the host's game doesn't bring guests), the join does it the old
+    way, so you're never left black.
 - In-game UI overhaul (not yet seen in game: the layout is untested by eye):
   - Party list (top right) and the co-op menu's Players tab show a card per player: a health
     bar, HOST / YOU, what's up with them (DOWN with how to revive, paused, away, loading, in a
