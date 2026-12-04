@@ -16,3 +16,5 @@ node_modules/
 bug-sync/.wrangler/
 rooms-server/.wrangler/
 .wrangler/
+server/free-world.txt
+server/free-world.txt.tmp

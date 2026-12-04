@@ -150,6 +150,7 @@ static class NetTests
         Run("free world record: reports, offer, took, owner for everyone; a refusal, a lapse, the owner leaving", FreeWorldRecordHandover);
         Run("free world record: culled, destroyed and stale; kept ones put back near a player; claims; mission entities", FreeWorldRecordLasting);
         Run("free world record: spawn order sent, ids leased, the world file round trip", FreeWorldRecordRankAndFile);
+        Run("free world relay: ids at join, positions to the referee, offers routed, a leaver's things offered before the roster, a rebind keeps its own", FreeWorldRelayRecord);
         Run("law: crime and lawmen hashes are the game's own names", LawHashes);
         Run("law: who gets charged with what", LawCharges);
         Run("law: notice text round trip, bad text refused", LawNoticeText);
@@ -6561,9 +6562,9 @@ static class NetTests
         Check(First(r.Handle(Protocol.Hello("B", false, "b"), b), PacketType.Welcome, b).HostId == 0, "nobody is promoted when someone leaves");
         Check(lines.Exists(l => l.Contains("a player in the free world")), "the join line says free world");
         t += 9.5;
-        Check(All(r.Expire(), PacketType.FreeWorld, b).Count == 0, "not yet");
+        Check(FwTo(r.Expire(), b, FwKind.Clock).Count == 0, "not yet");
         t += 1;
-        var tick = All(r.Expire(), PacketType.FreeWorld, b);
+        var tick = All(r.Expire(), PacketType.FreeWorld, b).Where(p => FreeWorldWire.KindOf(p.Body) == FwKind.Clock).ToList();
         Check(tick.Count == 1 && FreeWorldWire.ReadClock(tick[0].Body, out sec) && sec == 6 * 3600 + 315, "every 10 s, at the game's rate: " + sec);
         r.Handle(Protocol.FreeWorldPacket(FreeWorldWire.Clock(1)), b);   // a game can't set the server's clock
         Check(r.ClockSeconds == 6 * 3600 + 315, "the clock is the server's");
@@ -6878,5 +6879,59 @@ static class NetTests
         Check(back.Count == 2 && back.Get(300).Owner == 0 && back.Get(300).Kind == FwEntityKind.Horse && back.Get(302).Position.X == -3.25f
               && back.Get(302).ExpiresAt == 1000 + Lasting.VehicleS, "entries back, dormant; junk lines skipped");
         Check(new WorldRecord().Load("not a world file\nclock 5", 0) == -1 && new WorldRecord().Load(null, 0) == -1, "not one: nothing read");
+    }
+
+    static System.Collections.Generic.List<byte[]> FwTo(System.Collections.Generic.List<(byte[] data, System.Net.IPEndPoint to)> output, System.Net.IPEndPoint to, FwKind kind) =>
+        All(output, PacketType.FreeWorld, to).Where(p => p.From == 0 && FreeWorldWire.KindOf(p.Body) == kind).Select(p => p.Body).ToList();
+
+    static void FreeWorldRelayRecord()
+    {
+        double t = 100;
+        var r = new Relay("pw", () => t, null, null, freeWorld: true);
+        var a = Addr("10.0.0.1", 1); var b = Addr("10.0.0.2", 2);
+        var ch = r.Handle(Protocol.Hello("A", false, "b"), a);
+        var joined = r.Handle(Protocol.Auth(First(ch, PacketType.Challenge, a).Nonce, "pw"), a);
+        var ids = FwTo(joined, a, FwKind.Ids);
+        ushort first = 0;
+        Check(ids.Count == 2 && FreeWorldWire.ReadIds(ids[0], out first, out _), "two id blocks with the Welcome");
+        Join(r, b, "B");
+        r.Handle(Protocol.State(At(1, 0)), a); r.Handle(Protocol.State(At(1, 30)), b);
+        ushort e1 = (ushort)(first + 1), e2 = (ushort)(first + 2);
+        var o = r.Handle(Protocol.FreeWorldPacket(Report(FwE(e1, 10), FwE(e2, -190, FwEntityKind.Human, FwEntityFlags.Dead))), a);
+        Check(o.TrueForAll(x => !x.to.Equals(b)), "a report is the server's, never forwarded");
+        Check(r.World.Get(e1) != null && r.World.Get(e1).Owner == 1, "the record has it, player 1's");
+        var st = r.Handle(Protocol.State(At(2, -200)), a);
+        Check(First(st, PacketType.State, b) != null, "positions still forwarded");
+        t += 1;
+        r.Handle(Protocol.FreeWorldPacket(Report(FwE(e1, 10), FwE(e2, -190, FwEntityKind.Human, FwEntityFlags.Dead))), a);
+        var ex = r.Expire();
+        var offers = FwTo(ex, b, FwKind.Offer);
+        Check(offers.Count == 1 && FreeWorldWire.ReadOffer(offers[0], out var of) && of[0].Key == e1 && of[0].Value == 1, "the referee offers it to the player near it");
+        var took = r.Handle(Protocol.FreeWorldPacket(FreeWorldWire.IdList(FwKind.Took, new[] { e1 })), b);
+        Check(FwTo(took, a, FwKind.Owner).Count == 1 && FwTo(took, b, FwKind.Owner).Count == 1 && r.World.Get(e1).Owner == 2, "took: both told");
+        // Player 2 leaves while player 1 is near its entity: offered, and before the roster that says 2 is gone.
+        r.Handle(Protocol.State(At(3, 5)), a);
+        var bye = r.Handle(Protocol.Bye(), b);
+        int offerAt = bye.FindIndex(x => x.to.Equals(a) && x.data[4] == (byte)PacketType.FreeWorld && FreeWorldWire.KindOf(x.data.Skip(7).ToArray()) == FwKind.Offer);
+        int rosterAt = bye.FindIndex(x => x.to.Equals(a) && x.data[4] == (byte)PacketType.Roster);
+        Check(offerAt >= 0 && rosterAt > offerAt, "the leaver's entity offered, before the roster");
+        // Player 1 comes back from a new port (a NAT rebind): its own entities stay its own, fresh ids come.
+        var a2 = Addr("10.0.0.1", 9);
+        t += 3;
+        ch = r.Handle(Protocol.Hello("A", false, "b"), a2);
+        joined = r.Handle(Protocol.Auth(First(ch, PacketType.Challenge, a2).Nonce, "pw"), a2);
+        Check(First(joined, PacketType.Welcome, a2).MyId == 1 && r.World.Get(e2).Owner == 1 && FwTo(joined, a2, FwKind.Ids).Count == 2, "rebound: same id, still owns its body, more ids");
+        // The world file through the relay.
+        string text = r.SaveWorld();
+        Check(text != null && text.Contains("e " + e2 + " "), "the body is in the world file");
+        var back = new Relay("pw", () => t, null, null, freeWorld: true);
+        back.LoadWorld(text);
+        Check(back.World.Get(e2) != null && back.World.Get(e2).Owner == 0 && Math.Abs(back.ClockSeconds - r.ClockSeconds) <= 1, "read back: dormant, the clock too");
+        var story = new Relay("pw", () => t, null);
+        Check(story.World == null && story.SaveWorld() == null, "story co-op keeps no record");
+        story.LoadWorld(text);
+        const string twin = "rdr2coop-world 1\nclock 21605\ne 300 3 0 2882343476 1.50 0.00 0.00 90.0 3600\ne 302 4 1 2882343476 -3.25 0.00 0.00 90.0 21600\n";
+        var tw = new WorldRecord();
+        Check(tw.Load(twin, 0) == 21605 && tw.Save(21605, 0) == twin, "the same world file as relay.py's (server/test_relay.py has this one too)");
     }
 }

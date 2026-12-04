@@ -642,7 +642,8 @@ namespace RDR2Coop.Mod
         // choice is saved, so the next start goes straight back there.
         BuiltInServer StartOwnServer(string password)
         {
-            var b = BuiltInServer.Start(_hostPort, password, _upnpOn, _roomName, _public && _listServer.Length > 0 ? _listServer : null, out string why, _freeWorldServer);   // no rendezvous (upstream's HostRendezvous) in a community build: see Connect
+            var b = BuiltInServer.Start(_hostPort, password, _upnpOn, _roomName, _public && _listServer.Length > 0 ? _listServer : null, out string why, _freeWorldServer,
+                                       Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_iniPath)), "RDR2Coop.world.txt"));   // no rendezvous (upstream's HostRendezvous) in a community build: see Connect; the world file beside the settings
             if (why != null) { Log(why); Say(why); }
             return b;
         }

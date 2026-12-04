@@ -56,6 +56,7 @@ namespace RDR2Coop.Net
         (IPAddress ip, string name, double until) _lostHost;   // the last host dropped while preferring the role
         // Free world (src/Net/FreeWorld.cs): no host role, older builds refused, the server's clock.
         readonly bool _freeWorld;
+        readonly WorldRecord _world;   // free world: the record and referee (src/Net/WorldRecord.cs); null in story co-op
         int _clockStart = WorldClock.DefaultStart;
         double _clockZero, _lastClockSent;
 
@@ -67,6 +68,7 @@ namespace RDR2Coop.Net
             _log = log ?? (_ => { });
             _freeWorld = freeWorld;
             _clockZero = _lastClockSent = clock();
+            if (freeWorld) _world = new WorldRecord(_log);
         }
 
         public int PlayerCount => _players.Count;
@@ -77,6 +79,30 @@ namespace RDR2Coop.Net
         public void SetClock(int seconds) { _clockStart = Math.Max(0, Math.Min(WorldClock.DaySeconds - 1, seconds)); _clockZero = _clock(); }
 
         byte[] ClockPacket(byte to) => Cat(Header(PacketType.FreeWorld, 0, to), FreeWorldWire.Clock(ClockSeconds));
+
+        /// <summary>Free world: the record (tests look into it), and the world file's text (what lasts, the clock).</summary>
+        public WorldRecord World => _world;
+        public string SaveWorld() => _world?.Save(ClockSeconds, _clock());
+        public void LoadWorld(string text)
+        {
+            if (_world == null) return;
+            int clock = _world.Load(text, _clock());
+            if (clock >= 0) SetClock(clock);
+            _log($"free world: {_world.Count} kept things read back" + (clock >= 0 ? $", the time {WorldClock.Format(clock)}" : ""));
+        }
+
+        // The record's messages as packets: to one player, or to everyone (Broadcast).
+        List<(byte[], IPEndPoint)> Out(WorldRecord.Sends sends)
+        {
+            var output = new List<(byte[], IPEndPoint)>();
+            foreach (var kv in sends)
+            {
+                var packet = Cat(Header(PacketType.FreeWorld, 0, kv.Key), kv.Value);
+                if (kv.Key == Broadcast) output.AddRange(ToAll(packet));
+                else { var p = _players.Values.FirstOrDefault(x => x.Id == kv.Key); if (p != null) output.Add((packet, p.Addr)); }
+            }
+            return output;
+        }
 
         static byte[] Header(PacketType t, byte sender, byte to) =>
             new byte[] { (byte)'R', (byte)'D', (byte)'C', (byte)'O', (byte)t, sender, to };
@@ -154,6 +180,12 @@ namespace RDR2Coop.Net
             player.Packets++;
             if (type == PacketType.Hello) return new List<(byte[], IPEndPoint)> { (Welcome(player), addr), (RosterPacket(), addr) };   // resend Welcome + Roster so dropped UDP Roster self-heals
             if (type == PacketType.Bye) return Drop(player, "left");
+            if (type == PacketType.FreeWorld) return _world == null ? None : Out(_world.OnMessage(player.Id, data.Skip(7).ToArray(), now));   // the record's, never forwarded
+            if (type == PacketType.State && _world != null)
+            {
+                var sp = Protocol.Read(data, data.Length);   // free world: the referee needs everyone's position
+                if (sp != null) _world.OnState(player.Id, sp.State.Position, sp.State.Flags, now);
+            }
             switch (type)
             {
                 case PacketType.State: case PacketType.World: case PacketType.Party: case PacketType.Appearance:
@@ -227,7 +259,7 @@ namespace RDR2Coop.Net
             if (stale != null)
             {
                 if (wasHost) stale.Role = Guest;   // no hand-over to someone else for the moment it takes to come back
-                Drop(stale, "replaced (it came back from a new address)");
+                Drop(stale, "replaced (it came back from a new address)", keepWorld: true);   // the same game: its entities stay its own
             }
             if (_players.Count >= MaxPlayers) return Reject(addr, "server full (4 players)");
             // The player set up as the host (PreferHost=Yes) gets the role back when it rejoins soon after
@@ -243,7 +275,12 @@ namespace RDR2Coop.Net
             _log($"{p.Name} joined as {(_freeWorld ? "a player in the free world" : p.Role == Host ? "host" : "guest")} (id {p.Id}) from {addr.Address}" + (p.Build.Length > 0 ? $", mod {p.Build}" : ", mod older than 0.9.0-beta.7"));
             var output = new List<(byte[], IPEndPoint)> { (Welcome(p), addr) };
             output.AddRange(ToAll(RosterPacket()));
-            if (_freeWorld) output.Add((ClockPacket(p.Id), addr));
+            if (_freeWorld)
+            {
+                output.Add((ClockPacket(p.Id), addr));
+                if (oldId != 0 && oldId != p.Id) output.AddRange(Out(_world.Leave(oldId, now)));   // came back under another id
+                output.AddRange(Out(_world.Join(p.Id, now)));   // its id blocks
+            }
             return output;
         }
 
@@ -258,10 +295,12 @@ namespace RDR2Coop.Net
             return _freeWorld ? Cat(welcome, new[] { FreeWorld.ModeFreeWorld }) : welcome;
         }
 
-        List<(byte[], IPEndPoint)> Drop(Player player, string why)
+        List<(byte[], IPEndPoint)> Drop(Player player, string why, bool keepWorld = false)
         {
             _players.Remove(player.Addr);
             _log($"{player.Name} (id {player.Id}) {why}");
+            // Free world: its entities go to whoever is near them, before the roster says it's gone (their copies are still there).
+            var handed = _world != null && !keepWorld ? Out(_world.Leave(player.Id, _clock())) : new List<(byte[], IPEndPoint)>();
             if (player.Role == Host && player.PreferHost) _lostHost = (player.Addr.Address, player.Name, _clock() + LostHostS);
             if (player.Role == Host && _players.Count > 0)
             {
@@ -270,7 +309,8 @@ namespace RDR2Coop.Net
                 next.Role = Host;
                 _log($"{next.Name} (id {next.Id}) is now the host");
             }
-            return ToAll(RosterPacket());
+            handed.AddRange(ToAll(RosterPacket()));
+            return handed;
         }
 
         public List<(byte[] data, IPEndPoint to)> Expire()
@@ -292,6 +332,7 @@ namespace RDR2Coop.Net
                 _lastClockSent = now;
                 output.AddRange(ToAll(ClockPacket(Broadcast)));
             }
+            if (_world != null) output.AddRange(Out(_world.Tick(now)));   // the referee, once a second
             return output;
         }
     }
@@ -315,10 +356,23 @@ namespace RDR2Coop.Net
         }
 
         // Throws SocketException when the port is taken.
-        public RelayHost(int port, string password, Action<string> log, string roomName = null, bool freeWorld = false)
+        readonly string _worldFile;   // free world: what lasts and the clock, read at start, written every minute and at the end
+        readonly Action<string> _log;
+        long _savedAtMs;
+        readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+        public const int SaveEveryMs = 60000;
+
+        public RelayHost(int port, string password, Action<string> log, string roomName = null, bool freeWorld = false, string worldFile = null)
         {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var clock = _clock;
+            _log = log ?? (_ => { });
             _relay = new Relay(password, () => clock.Elapsed.TotalSeconds, log, roomName, freeWorld);
+            if (freeWorld && !string.IsNullOrEmpty(worldFile))
+            {
+                _worldFile = worldFile;
+                try { if (System.IO.File.Exists(worldFile)) _relay.LoadWorld(System.IO.File.ReadAllText(worldFile)); }
+                catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException) { _log("free world: couldn't read the world file: " + e.Message); }
+            }
             _udp = new UdpClient(new IPEndPoint(IPAddress.Any, port)) { Client = { ReceiveTimeout = 1000 } };
             ServerLink.IgnoreConnectionResets(_udp);
             Port = ((IPEndPoint)_udp.Client.LocalEndPoint).Port;
@@ -342,6 +396,7 @@ namespace RDR2Coop.Net
                 catch (SocketException) { }      // timeout, or a reset we couldn't switch off
                 catch (ObjectDisposedException) { return; }
                 lock (_relay) output.AddRange(_relay.Expire());
+                if (_worldFile != null && _clock.ElapsedMilliseconds - _savedAtMs >= SaveEveryMs) { _savedAtMs = _clock.ElapsedMilliseconds; SaveWorld(); }
                 foreach (var (data, to) in output)
                 {
                     try { _udp.Send(data, data.Length, to); }
@@ -351,10 +406,25 @@ namespace RDR2Coop.Net
             }
         }
 
+        void SaveWorld()
+        {
+            string text;
+            lock (_relay) text = _relay.SaveWorld();
+            if (text == null) return;
+            try
+            {
+                System.IO.File.WriteAllText(_worldFile + ".tmp", text);
+                if (System.IO.File.Exists(_worldFile)) System.IO.File.Delete(_worldFile);
+                System.IO.File.Move(_worldFile + ".tmp", _worldFile);
+            }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException) { _log("free world: couldn't write the world file: " + e.Message); }
+        }
+
         public void Dispose()
         {
             _running = false;
             _udp.Close();
+            if (_worldFile != null) SaveWorld();
         }
     }
 }

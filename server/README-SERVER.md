@@ -46,6 +46,13 @@ are told to update. Story co-op rooms are unchanged. Nothing of it has been play
 see docs/free-world-design.md. In the game, `RunServer=Yes` with `FreeWorld=Yes`
 in RDR2Coop.ini runs the same from your own game.
 
+In a free world the server keeps a record of who runs each shared NPC, horse and
+wagon, hands them over as players move apart, and decides who may spawn people
+where players meet. Bodies, loose horses and wagons nobody is near are kept in a
+world file (`free-world.txt` beside relay.py, or `--world-file PATH`; in the
+game, `RDR2Coop.world.txt` beside RDR2Coop.ini), written every minute and when
+the server stops, with the time of day. Delete it for a fresh world.
+
 ## As a background service (Linux with systemd)
 
 ```

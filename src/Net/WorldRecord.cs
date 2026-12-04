@@ -221,7 +221,9 @@ namespace RDR2Coop.Net
         public Sends Join(byte id, double now)
         {
             var output = new Sends();
-            _players[id] = new Player { Id = id, HeardAt = now, AnchorSince = now };
+            // The same game back from a new address keeps what the record knew (its place, its entities); fresh blocks either way.
+            if (_players.TryGetValue(id, out var known)) known.HeardAt = now;
+            else _players[id] = new Player { Id = id, HeardAt = now, AnchorSince = now };
             for (int i = 0; i < StartBlocks; i++) Lease(id, now, output);
             return output;
         }
