@@ -385,7 +385,9 @@ namespace RDR2Coop.Mod
             // The host's world is on its way (HostWorld): it puts us next to the host behind a fade once it's in. No
             // countdown or move of ours meanwhile: a move now would land us in our own story's world (the snow, for a
             // save in Chapter 1) at the host's spot.
-            if (HostWorld.HoldsParty) { CancelArrive(); _countdown.Reset(); return; }
+            // (Show: an arrival dropped here left us frozen, and a black screen for the host's cutscene left us frozen
+            // without control or any black, till the host's world was in.)
+            if (HostWorld.HoldsParty) { CancelArrive(); Show(); _countdown.Reset(); return; }
             if (Activities.Busy) { CancelArrive(); Show(); _countdown.Reset(); return; }   // in a mini-game or activity: no fades or moves till it's over
             // The host's game went quiet (froze, closed, a very long load): never leave us black and frozen meanwhile.
             if (Together.HostGone(hostSilentMs))
@@ -517,8 +519,18 @@ namespace RDR2Coop.Mod
             }
             if (_hidden)
             {
-                // The cutscene or transition is over: join the host while it's still black, then show.
-                if (dist > JoinDistance) { BeginArrive(host, null); ArriveTick(name, host, stayCovered, now); return; }
+                // The cutscene or transition is over: join the host while it's still black, then show. Next to them but
+                // they sit in a wagon or train we're not in: into its free seat (StoryTravel.MoveAfterCover).
+                bool seated = StoryTravel.HostSeated(host) && !_down && Peds.Exists(_hostVehicle);
+                bool inIt = seated && PED.IS_PED_IN_VEHICLE(me.Handle, _hostVehicle, false);
+                bool onFoot = !me.IsOnMount && !PED.IS_PED_IN_ANY_VEHICLE(me.Handle, false);
+                bool seatHere = seated && !inIt && onFoot
+                                && Riding.FreePassengerSeat(VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(_hostVehicle), s => VEHICLE.GET_PED_IN_VEHICLE_SEAT(_hostVehicle, s) != 0) >= 0;
+                if (StoryTravel.MoveAfterCover(dist, seated, inIt, seatHere, onFoot))
+                {
+                    if (dist <= JoinDistance) CoopScript.Log($"together: {name}'s cutscene or loading is over and they sit in a vehicle {dist:0} m away: into its free seat");
+                    BeginArrive(host, null); ArriveTick(name, host, stayCovered, now); return;
+                }
                 Show();
                 return;
             }

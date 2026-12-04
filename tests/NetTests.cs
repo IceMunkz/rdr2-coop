@@ -5957,6 +5957,11 @@ static class NetTests
         Check(StoryTravel.PlaceByHostWorld(StoryTravel.JoinPlaceMs), "not taken (on our own, a mini-game): HostWorld places us itself, never left black");
         Check(StoryTravel.JoinPlaceMs < StoryPull.HoldPartyMs && StoryTravel.JoinPlaceMs >= 3000, "short next to the party's hold, long enough for a tick or two of it");
         Check(!StoryPull.HoldParty(false, false, false, -1, 0), "while the party places us it isn't held (HostWorld passes placing only once it does it itself)");
+        Check(StoryTravel.MoveAfterCover(StoryPull.NextToM + 1f, false, false, false, true) && StoryTravel.MoveAfterCover(500f, true, true, false, false), "after their cutscene, far: moved, as before");
+        Check(StoryTravel.MoveAfterCover(6f, true, false, true, true), "next to them, but the cutscene ended with them on the wagon: into its free seat, not left beside it");
+        Check(!StoryTravel.MoveAfterCover(6f, true, false, true, false), "on our horse or in our own wagon: we keep it");
+        Check(!StoryTravel.MoveAfterCover(6f, true, false, false, true), "no free seat (or no copy of it here): the screen just lifts");
+        Check(!StoryTravel.MoveAfterCover(6f, true, true, true, true) && !StoryTravel.MoveAfterCover(6f, false, false, true, true), "in it already, or they're on foot: nothing");
     }
 
     static void StoryCharacterRules()

@@ -42,6 +42,13 @@ the server's relay.py together with the mod.
     - black for the host with no word from them for 15 s: the black screen says so, and how
       to lift it ("no word from <host> for 20 s - F10 twice > Lift the black screen, or
       wait"), instead of "loading" for up to two minutes.
+  - A cutscene that ends with the host on a wagon, coach or train seat puts you in its free
+    seat even when you're standing right by it (before, only a guest more than 20 m off was
+    moved, and one beside it was left on the road as it drove off). Not when you're on your
+    own horse or in your own wagon.
+  - Never frozen without a black screen: while your game waits for the host's story (a
+    catch-up after a dropped connection), a move under way or a black screen for the host's
+    cutscene left you frozen with no control and nothing on screen till it came.
 - In-game UI overhaul (not yet seen in game: the layout is untested by eye):
   - Party list (top right) and the co-op menu's Players tab show a card per player: a health
     bar, HOST / YOU, what's up with them (DOWN with how to revive, paused, away, loading, in a

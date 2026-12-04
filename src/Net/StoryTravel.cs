@@ -84,6 +84,13 @@ namespace RDR2Coop.Net
         public static bool PlaceOnJoin(float distance, bool hostSeated, bool inHostVehicle) =>
             StoryPull.NeedsPlacing(distance) || (hostSeated && !inHostVehicle);
 
+        /// <summary>The host's cutscene or loading is over and we're still black: moved (behind the black) when we're not next
+        /// to them, or when they sit in a wagon, coach or train we're not in and our copy of it has a free seat (a cutscene
+        /// that ends with the host on the wagon left a guest standing beside it as it drove off). Only on foot: a guest on
+        /// a horse or in a vehicle of their own keeps it. Else the screen just lifts.</summary>
+        public static bool MoveAfterCover(float distance, bool hostSeated, bool inHostVehicle, bool seatHere, bool meOnFoot) =>
+            StoryPull.NeedsPlacing(distance) || (hostSeated && !inHostVehicle && seatHere && meOnFoot);
+
         /// <summary>The party has this long to take the placing after a join; then HostWorld does it itself, the old way
         /// (a guest on their own, or whose party can't run: never left behind or black).</summary>
         public const int JoinPlaceMs = 6000;
