@@ -4,6 +4,11 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- Story missions: a guest can't hurt the people a mission watches the killer of while they aren't fighting (mob1's
+  street kids, mudtown3's store owner, marston4's ranch hands, and others the mission map marks). A guest's shot
+  landed on the host's game credited to the guest's stand-in, so the death the mission watched for came from someone
+  it didn't expect; it could stall or fail the host's mission. Their copies can't be hurt on guests' screens either,
+  as for the mission's allies. Mission enemies are hit as before.
 - Companion play (`[Gameplay] CompanionPlay`, off by default): a guest keeps the companion they play for the whole
   fight. Before, one more ally joining the fight (or one dropping out) moved every guest to another companion, and
   each move stopped both companions where they stood while the mission waited for them.

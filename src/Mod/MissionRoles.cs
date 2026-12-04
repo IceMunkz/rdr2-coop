@@ -25,6 +25,8 @@ namespace RDR2Coop.Mod
 
         /// <summary>Ally or Enemy when the map is sure about this entity, else None.</summary>
         public static MissionRole Side(int handle) => _roles.TryGetValue(handle, out var r) ? MissionMap.Side(r) : MissionRole.None;
+        /// <summary>Everything the map says of this entity (Neutral, KillerChecked too), None when it isn't mapped.</summary>
+        public static MissionRole Role(int handle) => _roles.TryGetValue(handle, out var r) ? r : MissionRole.None;
         /// <summary>One of a running mission's or encounter's own people, horses, wagons or props (sent before bystanders).</summary>
         public static bool Known(int handle) => _roles.ContainsKey(handle);
         /// <summary>The mission's living allies (companion play picks from these).</summary>

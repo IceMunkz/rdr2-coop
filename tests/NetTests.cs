@@ -130,6 +130,7 @@ static class NetTests
         Run("transitions: the host's start, checkpoints, a fail when dead, the restart, a plain end, a late or other mission is a start", TransitionTrackerRules);
         Run("party hold: a member's own death waits only while the host is down or dead in (or just after) a story mission", PartyHoldRules);
         Run("mission map: entries, ranges, roles and cutscene names parsed, odd entries dropped; the table has mudtown3", MissionMapParsed);
+        Run("mission hits: guests can't hurt mapped allies or bystanders the mission checks the killer of; enemies always", MissionHitRules);
         Run("relay: a dropped host who prefers hosting gets the role back on rejoin, not on a first join", RelayPreferHostRejoin);
         Run("relay: 4-player stale-slot rebind, lost-host name check, and keepalive roster self-heal", RelayFourPlayerStaleRebind);
         Run("relay: a NAT rebind replaces the old seat (same id and role, no ghost); same-name players on one network still get in", RelayNatRebind);
@@ -4983,6 +4984,27 @@ static class NetTests
         Check(m[4].Role == MissionRole.None && m[4].Names[0] == "WAGON03X", "a prop with a cutscene name and no side");
         var mud = MissionMap.Slots("mudtown3");
         Check(mud != null && mud.Exists(s => s.Start == 194 && s.Role == MissionRole.Ally && Array.IndexOf(s.Names, "CS_Uncle") >= 0), "the table: Uncle in slot 194 of mudtown3 (as recorded in the game)");
+    }
+
+    static void MissionHitRules()
+    {
+        MissionRole ally = MissionRole.Ally, enemy = MissionRole.Enemy | MissionRole.KillerChecked, watched = MissionRole.Neutral | MissionRole.KillerChecked;
+        Check(MissionHit.ByMap(ally, false) == true && MissionHit.ByMap(ally | MissionRole.KillerChecked, false) == true, "a mapped ally is protected");
+        Check(MissionHit.ByMap(ally, true) == false, "an ally that turned on us isn't");
+        Check(MissionHit.ByMap(enemy, false) == false && MissionHit.ByMap(MissionRole.Enemy, false) == false, "a mapped enemy never is, fighting or not");
+        Check(MissionHit.ByMap(watched, false) == true, "a bystander the mission checks the killer of is protected");
+        Check(MissionHit.ByMap(watched, true) == false, "... until they fight us");
+        Check(MissionHit.ByMap(MissionRole.Neutral, false) == null && MissionHit.ByMap(MissionRole.None, false) == null
+              && MissionHit.ByMap(MissionRole.Ally | MissionRole.Enemy, false) == null, "a plain bystander, someone unmapped or a slot that changes side: the relationship decides");
+        Check(MissionHit.ByMap(MissionRole.KillerChecked, false) == null, "a killer check with no side: the relationship decides");
+        Check(MissionHit.Protected(MissionRole.None, false, true) && !MissionHit.Protected(MissionRole.None, false, false) && !MissionHit.Protected(MissionRole.None, true, true),
+              "unmapped: liked and calm is protected, disliked or fighting isn't");
+        Check(MissionHit.Protected(watched, false, false) && !MissionHit.Protected(enemy, false, true), "the map wins over the guess");
+        // The table: mob1's street kids (299, 9 of them) are watched bystanders, mudtown3's duellist an enemy.
+        var mob1 = MissionMap.Slots("mob1");
+        Check(mob1 != null && mob1.Exists(s => s.Start == 299 && MissionHit.ByMap(s.Role, false) == true), "the table: mob1 slot 299 is protected");
+        var mud3 = MissionMap.Slots("mudtown3");
+        Check(mud3 != null && mud3.Exists(s => s.Start == 218 && MissionHit.ByMap(s.Role, false) == false), "the table: mudtown3's duellist is fair game");
     }
 
     static void MissionTapeRecords()
