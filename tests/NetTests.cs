@@ -141,6 +141,15 @@ static class NetTests
         Run("free world: the server clock runs at the game's rate, wraps at midnight, HH:MM read", FreeWorldClock);
         Run("free world: no host role, older builds refused (only here), Welcome says free world, the clock at join and every 10 s", FreeWorldRelay);
         Run("story co-op rooms: Welcome as before, featureless builds still in, FreeWorld packets dropped", StoryRoomUnchanged);
+        Run("free world wire: ids, rank, offers, owners, entries, id lists round trip; junk refused, unknown kinds left out", FreeWorldWireKinds);
+        Run("free world: the game's id pool hands each id once, asks before it runs dry; gone near = destroyed", FreeWorldIdPool);
+        Run("free world: hand-over keeps it near the owner, gives it to the nearest linked player clearly nearer, waits 15 s", FreeWorldHandover);
+        Run("free world: what lasts (bodies, loose horses, wagons; never mission entities) and for how long", FreeWorldLasting);
+        Run("free world: spawn order: in a mission, then settled longest, then lowest id; away last", FreeWorldSpawnRank);
+        Run("free world: id blocks leased, retired, leased again only when quiet and unused", FreeWorldIdBlocks);
+        Run("free world record: reports, offer, took, owner for everyone; a refusal, a lapse, the owner leaving", FreeWorldRecordHandover);
+        Run("free world record: culled, destroyed and stale; kept ones put back near a player; claims; mission entities", FreeWorldRecordLasting);
+        Run("free world record: spawn order sent, ids leased, the world file round trip", FreeWorldRecordRankAndFile);
         Run("law: crime and lawmen hashes are the game's own names", LawHashes);
         Run("law: who gets charged with what", LawCharges);
         Run("law: notice text round trip, bad text refused", LawNoticeText);
@@ -6574,5 +6583,300 @@ static class NetTests
         Check(r.Handle(Protocol.FreeWorldPacket(FreeWorldWire.Clock(5)), b).Count == 0, "a FreeWorld packet goes nowhere");
         t += 30;
         Check(r.Expire().TrueForAll(o => o.data[4] != (byte)PacketType.FreeWorld), "no clock ticks");
+    }
+
+    static Vec3 V(float x, float y = 0) => new Vec3(x, y, 0);
+
+    static FwEntry FwE(ushort id, float x, FwEntityKind kind = FwEntityKind.Human, FwEntityFlags flags = FwEntityFlags.None, float y = 0) =>
+        new FwEntry { Id = id, Kind = kind, Flags = flags, Model = 0xABCD1234, Position = V(x, y), Heading = 90 };
+
+    static void FreeWorldWireKinds()
+    {
+        Check(FreeWorldWire.ReadIds(FreeWorldWire.Ids(512, 256), out ushort first, out ushort count) && first == 512 && count == 256, "ids");
+        Check(!FreeWorldWire.ReadIds(FreeWorldWire.Ids(0, 256), out _, out _) && !FreeWorldWire.ReadIds(FreeWorldWire.Ids(65500, 100), out _, out _), "id 0 and past 65535 refused");
+        Check(FreeWorldWire.ReadRank(FreeWorldWire.Rank(new byte[] { 3, 1, 2 }), out var order) && order.SequenceEqual(new byte[] { 3, 1, 2 }), "rank");
+        Check(!FreeWorldWire.ReadRank(new byte[] { 3, 5, 1 }, out _), "rank shorter than it says");
+        var offers = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<ushort, byte>> { new System.Collections.Generic.KeyValuePair<ushort, byte>(700, 2) };
+        Check(FreeWorldWire.ReadOffer(FreeWorldWire.Offer(offers), out var o) && o.Count == 1 && o[0].Key == 700 && o[0].Value == 2, "offer");
+        var ch = new System.Collections.Generic.List<FreeWorldWire.OwnerChange> { new FreeWorldWire.OwnerChange { Id = 700, Owner = 3, From = 2 } };
+        Check(FreeWorldWire.ReadOwner(FreeWorldWire.Owner(ch), out var oc) && oc[0].Id == 700 && oc[0].Owner == 3 && oc[0].From == 2, "owner");
+        var es = new System.Collections.Generic.List<FwEntry> { FwE(300, 12.5f, FwEntityKind.Horse), FwE(301, -40, FwEntityKind.Human, FwEntityFlags.Dead) };
+        var body = FreeWorldWire.Entries(FwKind.Report, es);
+        Check(body.Length == 2 + 2 * FwEntry.WireSize, "24 bytes an entry");
+        Check(FreeWorldWire.ReadEntries(body, FwKind.Report, out var back) && back.Count == 2 && back[0].Kind == FwEntityKind.Horse && back[0].Position.X == 12.5f
+              && back[1].Dead && back[1].Model == 0xABCD1234 && back[1].Heading == 90, "entries round trip");
+        Check(!FreeWorldWire.ReadEntries(body, FwKind.Restore, out _), "a report isn't a restore");
+        body[2 + 2] = 9;   // the first entry's kind: one a later build might send
+        Check(FreeWorldWire.ReadEntries(body, FwKind.Report, out back) && back.Count == 1 && back[0].Id == 301, "an unknown kind is left out, the rest count");
+        var nan = FreeWorldWire.Entries(FwKind.Report, new[] { FwE(5, float.NaN) });
+        Check(FreeWorldWire.ReadEntries(nan, FwKind.Report, out back) && back.Count == 0, "a position that isn't a number is left out");
+        Check(FreeWorldWire.Entries(FwKind.Report, Enumerable.Range(1, 80).Select(i => FwE((ushort)i, i)).ToList()).Length == 2 + 50 * FwEntry.WireSize, "at most 50 a packet");
+        Check(FreeWorldWire.Batches(Enumerable.Range(1, 120).ToList(), 50).Select(b => b.Count).SequenceEqual(new[] { 50, 50, 20 }), "batches");
+        Check(FreeWorldWire.ReadIdList(FreeWorldWire.IdList(FwKind.Took, new ushort[] { 1, 65535 }), FwKind.Took, out var ids) && ids.SequenceEqual(new ushort[] { 1, 65535 }), "id list");
+        Check(!FreeWorldWire.ReadIdList(FreeWorldWire.IdList(FwKind.Took, new ushort[] { 1 }), FwKind.Claim, out _), "took isn't claim");
+        var gone = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<ushort, GoneReason>> { new System.Collections.Generic.KeyValuePair<ushort, GoneReason>(9, GoneReason.Destroyed), new System.Collections.Generic.KeyValuePair<ushort, GoneReason>(10, (GoneReason)7) };
+        Check(FreeWorldWire.ReadGone(FreeWorldWire.Gone(gone), out var g) && g.Count == 1 && g[0].Key == 9 && g[0].Value == GoneReason.Destroyed, "gone; an unknown reason left out");
+        Check(FreeWorldWire.KindOf(FreeWorldWire.NeedIds()) == FwKind.NeedIds && FreeWorldWire.KindOf(new byte[0]) == 0, "kinds");
+    }
+
+    static void FreeWorldIdPool()
+    {
+        var pool = new IdPool();
+        Check(pool.Next() == 0 && pool.ShouldAsk(0) && !pool.ShouldAsk(1000), "empty: 0, ask once, not again at once");
+        pool.Add(256, 256); pool.Add(256, 256);
+        Check(pool.Remaining == 256 && pool.Blocks == 1, "a repeated block counts once");
+        Check(pool.Next() == 256 && pool.Next() == 257, "in order");
+        for (int i = 0; i < 254 - IdPool.AskBelow + 1; i++) pool.Next();
+        Check(pool.Remaining == IdPool.AskBelow - 1 && pool.ShouldAsk(10000), "below 64: ask");
+        Check(!pool.ShouldAsk(11000) && pool.ShouldAsk(13001), "again only after 3 s");
+        pool.Add(1024, 256);
+        while (pool.Remaining > 256) pool.Next();
+        Check(pool.Next() == 1024, "then the next block");
+        Check(FreeWorldRules.WhyGone(20) == GoneReason.Destroyed && FreeWorldRules.WhyGone(300) == GoneReason.Culled, "gone near: destroyed; far: culled");
+        pool.Clear();
+        Check(pool.Remaining == 0 && pool.Next() == 0, "cleared");
+    }
+
+    static Handover.Seat Seat(byte id, float x, bool away = false, float y = 0) => new Handover.Seat { Id = id, Position = V(x, y), Away = away };
+
+    static void FreeWorldHandover()
+    {
+        byte to;
+        var at = V(0);
+        Check(Handover.Decide(at, true, V(140), new[] { Seat(2, 10) }, -1000, 0, out to) == Handover.Verdict.Stay, "the owner within 150 m keeps it");
+        Check(Handover.Decide(at, true, V(160), new[] { Seat(2, -125) }, -1000, 0, out to) == Handover.Verdict.Stay, "a taker past 120 m doesn't take it");
+        Check(Handover.Decide(at, true, V(160), new[] { Seat(2, 119) }, -1000, 0, out to) == Handover.Verdict.Offer && to == 2, "160 m against 119 m: offered");
+        Check(Handover.Decide(at, true, V(155), new[] { Seat(2, 119) }, -1000, 0, out to) == Handover.Verdict.Stay, "155 against 119: not 40 m nearer");
+        Check(Handover.Decide(at, true, V(160), new[] { Seat(2, 10, true) }, -1000, 0, out to) == Handover.Verdict.Stay, "an away player takes nothing");
+        Check(Handover.Decide(at, true, V(300), new[] { Seat(2, -15) }, -1000, 0, out to) == Handover.Verdict.Offer, "315 m from the owner: linked");
+        Check(Handover.Decide(at, true, V(300), new[] { Seat(2, -30) }, -1000, 0, out to) == Handover.Verdict.Stay, "330 m from the owner: not linked");
+        Check(Handover.Decide(at, true, V(350), new[] { Seat(2, -50) }, -1000, 0, out to) == Handover.Verdict.Stay, "400 m from the owner: no copy to promote");
+        Check(Handover.Decide(at, true, V(200), new[] { Seat(2, 10) }, 0, 14, out to) == Handover.Verdict.Stay, "the 15 s cooldown");
+        Check(Handover.Decide(at, true, V(200), new[] { Seat(2, 10) }, 0, 15, out to) == Handover.Verdict.Offer, "after it");
+        Check(Handover.Decide(at, true, V(200), new[] { Seat(3, 50), Seat(2, -50), Seat(4, 20) }, -1000, 0, out to) == Handover.Verdict.Offer && to == 4, "the nearest");
+        Check(Handover.Decide(at, true, V(200), new[] { Seat(3, 50), Seat(2, -50) }, -1000, 0, out to) == Handover.Verdict.Offer && to == 2, "a tie: the lowest id");
+        Check(Handover.Decide(at, true, V(500), new Handover.Seat[0], -1000, 0, out to) == Handover.Verdict.Stay, "nobody to take it: the owner's game culls it in time");
+        Check(Handover.Decide(at, false, V(10), new[] { Seat(2, 100) }, 0, 1, out to) == Handover.Verdict.Offer && to == 2, "the owner gone: no cooldown, no margin");
+        Check(Handover.Decide(at, false, V(10), new[] { Seat(2, 130) }, 0, 1, out to) == Handover.Verdict.Orphan, "the owner gone and nobody within 120 m: orphaned");
+        Check(Handover.Decide(at, false, V(-300), new[] { Seat(2, 100) }, 0, 1, out to) == Handover.Verdict.Orphan, "nobody linked to the owner's last spot: orphaned");
+    }
+
+    static void FreeWorldLasting()
+    {
+        Check(Lasting.Of(FwEntityKind.Human, FwEntityFlags.Dead) && Lasting.Of(FwEntityKind.Animal, FwEntityFlags.Dead), "bodies");
+        Check(!Lasting.Of(FwEntityKind.Human, FwEntityFlags.None) && !Lasting.Of(FwEntityKind.Animal, FwEntityFlags.None), "living ambient life is made fresh");
+        Check(Lasting.Of(FwEntityKind.Horse, FwEntityFlags.None) && !Lasting.Of(FwEntityKind.Horse, FwEntityFlags.Ridden), "a loose horse, not one an NPC rides");
+        Check(Lasting.Of(FwEntityKind.Vehicle, FwEntityFlags.None), "wagons");
+        Check(!Lasting.Of(FwEntityKind.Vehicle, FwEntityFlags.Mission) && !Lasting.Of(FwEntityKind.Human, FwEntityFlags.Dead | FwEntityFlags.Mission), "never a mission's");
+        Check(Lasting.KeepS(FwEntityKind.Human, FwEntityFlags.Dead) == 1200 && Lasting.KeepS(FwEntityKind.Horse, FwEntityFlags.None) == 3600
+              && Lasting.KeepS(FwEntityKind.Vehicle, FwEntityFlags.Dead) == 6 * 3600, "20 min, 1 h, 6 h");
+    }
+
+    static void FreeWorldSpawnRank()
+    {
+        var seats = new[]
+        {
+            new SpawnRank.Seat { Id = 1, AnchorSince = 50 },
+            new SpawnRank.Seat { Id = 2, AnchorSince = 10 },
+            new SpawnRank.Seat { Id = 3, AnchorSince = 90, InMission = true },
+            new SpawnRank.Seat { Id = 4, AnchorSince = 0, Away = true },
+            new SpawnRank.Seat { Id = 5, AnchorSince = 10 },
+        };
+        var order = SpawnRank.Order(seats);
+        Check(order.SequenceEqual(new byte[] { 3, 2, 5, 1, 4 }), "mission, settled longest, lowest id, away last: " + string.Join(",", order));
+        Check(SpawnRank.Outranks(order, 2, 1) && !SpawnRank.Outranks(order, 1, 2) && SpawnRank.Outranks(order, 1, 9) && SpawnRank.Outranks(null, 1, 2), "outranks; unknown ids last, by id");
+    }
+
+    static void FreeWorldIdBlocks()
+    {
+        var b = new IdBlocks();
+        System.Func<int, bool> none = _ => false;
+        int a1 = b.Lease(1, 0, none), a2 = b.Lease(1, 0, none), c1 = b.Lease(2, 0, none);
+        Check(a1 == 1 && a2 == 2 && c1 == 3, "never-used blocks, lowest first");
+        Check(b.HeldBy(300, 1) && b.HeldByOther(300, 2) && !b.HeldByOther(300, 1) && !b.HeldByOther(5000, 2), "who holds which ids");
+        b.Lease(1, 1, none); b.Lease(1, 2, none);
+        Check(!b.HeldBy(256, 1) && b.HeldBy(512, 1), "a fourth block retires the oldest");
+        b.Touch(260, 100);
+        Check(b.Lease(2, 300, none) != 1, "a retired block isn't leased again while it was used in the last 5 min");
+        b.RetireAll(2, 400);
+        Check(!b.HeldByOther(768, 1), "a player's blocks retire when it leaves");
+        var fresh = new IdBlocks();
+        for (int i = 0; i < 255; i++) fresh.Lease((byte)(1 + i % 200), 0, none);
+        Check(fresh.Lease(1, 1, none) == -1, "all 255 in use or quiet: none");
+        for (int i = 1; i <= 200; i++) fresh.RetireAll((byte)i, 0);
+        Check(fresh.Lease(1, 100, none) == -1, "retired, but used in the last 5 min");
+        Check(fresh.Lease(1, 1000, x => x == 1 || x == 2) == 3, "after 5 min they come back, not those a record still uses");
+    }
+
+    static System.Collections.Generic.List<byte[]> For(WorldRecord.Sends sends, byte to, FwKind kind) =>
+        sends.Where(kv => kv.Key == to && FreeWorldWire.KindOf(kv.Value) == kind).Select(kv => kv.Value).ToList();
+
+    static byte[] Report(params FwEntry[] es) => FreeWorldWire.Entries(FwKind.Report, es);
+
+    static WorldRecord TwoPlayers(out double t)
+    {
+        t = 0;
+        var w = new WorldRecord();
+        w.Join(1, t); w.Join(2, t);
+        return w;
+    }
+
+    static void FreeWorldRecordHandover()
+    {
+        var w = TwoPlayers(out double t);
+        w.OnState(1, V(0), StateFlags.None, t); w.OnState(2, V(30), StateFlags.None, t);
+        w.OnMessage(1, Report(FwE(300, 10), FwE(301, 15)), t);
+        Check(w.Count == 2 && w.Get(300).Owner == 1, "reported: registered, owned by its reporter");
+        w.OnMessage(2, Report(FwE(310, 40)), t);
+        Check(w.Get(310) == null, "an id in another game's block isn't believed");
+        w.OnMessage(2, Report(FwE(300, 99)), t);
+        Check(w.Get(300).Position.X == 10, "another game can't move someone else's entity");
+        var s = w.Tick(++t);
+        Check(For(s, 2, FwKind.Offer).Count == 0, "both near: it stays");
+        // Player 1 rides off.
+        w.OnState(1, V(-200), StateFlags.None, ++t); w.OnState(2, V(30), StateFlags.None, t);
+        w.OnMessage(1, Report(FwE(300, 10), FwE(301, 15)), t);
+        s = w.Tick(t);
+        var offer = For(s, 2, FwKind.Offer);
+        Check(offer.Count == 2 && FreeWorldWire.ReadOffer(offer[0], out var o) && o[0].Value == 1, "offered to the player near them, from player 1");
+        Check(w.Get(300).Owner == 1, "still player 1's until it's taken");
+        Check(For(w.Tick(++t), 2, FwKind.Offer).Count == 0, "no second offer while one waits");
+        s = w.OnMessage(2, FreeWorldWire.IdList(FwKind.Took, new ushort[] { 300 }), t);
+        var owner = For(s, Protocol.Broadcast, FwKind.Owner);
+        Check(owner.Count == 1 && FreeWorldWire.ReadOwner(owner[0], out var oc) && oc[0].Id == 300 && oc[0].Owner == 2 && oc[0].From == 1 && w.Get(300).Owner == 2, "took: everyone told the new owner");
+        w.OnMessage(2, FreeWorldWire.IdList(FwKind.Refuse, new ushort[] { 301 }), t);
+        Check(w.Get(301).Owner == 1 && w.Get(301).OfferTo == 0, "refused: stays with its owner ...");
+        w.OnMessage(1, Report(FwE(300, 10), FwE(301, 15)), ++t);
+        Check(For(w.Tick(t), 2, FwKind.Offer).Count == 0, "... not offered again at once; the old owner's late report changes nothing");
+        Check(w.Get(300).Owner == 2, "still player 2's");
+        // Player 1 comes back: the 15 s cooldown holds it with player 2.
+        w.OnState(1, V(12), StateFlags.None, t); w.OnState(2, V(200), StateFlags.None, t);
+        w.OnMessage(2, Report(FwE(300, 10)), t);
+        Check(For(w.Tick(++t), 1, FwKind.Offer).Count(b => FreeWorldWire.ReadOffer(b, out var x) && x[0].Key == 300) == 0, "the cooldown");
+        t += 15;
+        w.OnMessage(2, Report(FwE(300, 10)), t);
+        w.OnMessage(1, Report(FwE(301, 15)), t);
+        Check(For(w.Tick(t), 1, FwKind.Offer).Count == 1, "after it, back to player 1");
+        // The offer lapses: it stays where it was (and is offered again, the rules being the same).
+        t += Handover.OfferTtlS;
+        w.OnMessage(2, Report(FwE(300, 10)), t);
+        w.OnMessage(1, Report(FwE(301, 15)), t);
+        s = w.Tick(t);
+        Check(w.Get(300).Owner == 2 && For(s, 1, FwKind.Offer).Count == 1, "unanswered: stays where it was");
+        // A report from the new owner commits its offer (its Took is on the way).
+        s = w.OnMessage(1, Report(FwE(300, 10), FwE(301, 15)), t);
+        Check(w.Get(300).Owner == 1 && For(s, Protocol.Broadcast, FwKind.Owner).Count == 1, "a report of the offered entity is a Took");
+        // The owner leaves: the nearest player gets its entities at once; nobody near: kept or forgotten.
+        w.OnState(2, V(40), StateFlags.None, t);
+        w.OnMessage(1, Report(FwE(300, 10), FwE(302, 900, FwEntityKind.Human, FwEntityFlags.Dead), FwE(303, 900)), t);
+        s = w.Leave(1, t);
+        Check(For(s, 2, FwKind.Offer).Count == 2 && w.Get(300).OfferTo == 2 && w.Get(301).OfferTo == 2, "left: offered to the player near them");
+        Check(w.Get(302).Owner == 0 && w.Get(303) == null, "far from everyone: the body kept, the living forgotten");
+        s = w.OnMessage(2, FreeWorldWire.IdList(FwKind.Took, new ushort[] { 300 }), t);
+        Check(w.Get(300).Owner == 2, "taken after its owner left");
+        // Eight offers a second to one game, at most.
+        var m = TwoPlayers(out t);
+        m.OnState(1, V(0), StateFlags.None, t); m.OnState(2, V(5), StateFlags.None, t);
+        var many = Enumerable.Range(0, 12).Select(i => FwE((ushort)(300 + i), i)).ToArray();
+        m.OnMessage(1, Report(many), t);
+        m.OnState(1, V(200), StateFlags.None, ++t);
+        m.OnMessage(1, Report(many), t);
+        Check(For(m.Tick(t), 2, FwKind.Offer).Count == Handover.MaxOffersPerPlayer, "eight this second");
+        Check(For(m.Tick(t + 1), 2, FwKind.Offer).Count == 4, "the rest the next");
+    }
+
+    static void FreeWorldRecordLasting()
+    {
+        var w = TwoPlayers(out double t);
+        w.OnState(1, V(0), StateFlags.None, t); w.OnState(2, V(5000), StateFlags.None, t);
+        w.OnMessage(1, Report(FwE(300, 10, FwEntityKind.Human, FwEntityFlags.Dead), FwE(301, 20, FwEntityKind.Horse), FwE(302, 30),
+                              FwE(303, 40, FwEntityKind.Vehicle), FwE(304, 50, FwEntityKind.Human, FwEntityFlags.Mission | FwEntityFlags.Dead)), t);
+        var gone = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<ushort, GoneReason>>
+        {
+            new System.Collections.Generic.KeyValuePair<ushort, GoneReason>(300, GoneReason.Culled),
+            new System.Collections.Generic.KeyValuePair<ushort, GoneReason>(302, GoneReason.Culled),
+            new System.Collections.Generic.KeyValuePair<ushort, GoneReason>(303, GoneReason.Destroyed),
+        };
+        w.OnMessage(1, FreeWorldWire.Gone(gone), t);
+        Check(w.Get(300).Owner == 0 && w.Get(302) == null && w.Get(303) == null, "culled: the body kept, the living forgotten; destroyed: forgotten");
+        w.OnMessage(2, FreeWorldWire.Gone(new[] { new System.Collections.Generic.KeyValuePair<ushort, GoneReason>(301, GoneReason.Destroyed) }), t);
+        Check(w.Get(301) != null, "only its owner can say it's gone");
+        // 301 and 304 aren't reported any more while player 1 reports others: stale after 5 s.
+        for (int i = 1; i <= 6; i++) { w.OnMessage(1, Report(FwE(305, 60)), t + i); w.Tick(t + i); }
+        Check(w.Get(301).Owner == 0 && w.Get(304) == null, "stale: the loose horse kept, the mission's body never");
+        // Restore: dormant 30 s, a player within 100 m.
+        t += 6;
+        Check(For(w.Tick(t), 1, FwKind.Restore).Count == 0, "not before 30 s (its old owner may still have it)");
+        t += 30;
+        w.OnState(1, V(500), StateFlags.None, t);
+        w.OnState(2, V(25), StateFlags.None, t);
+        w.OnMessage(1, Report(FwE(305, 500)), t);
+        var s = w.Tick(t);
+        var restore = For(s, 2, FwKind.Restore);
+        Check(restore.Count == 1 && FreeWorldWire.ReadEntries(restore[0], FwKind.Restore, out var back) && back.Count == 2
+              && back.Exists(e => e.Id == 300 && e.Dead) && back.Exists(e => e.Id == 301 && e.Kind == FwEntityKind.Horse), "put back by the player near them");
+        s = w.OnMessage(2, FreeWorldWire.IdList(FwKind.Took, new ushort[] { 300 }), t);
+        Check(w.Get(300).Owner == 2 && For(s, Protocol.Broadcast, FwKind.Owner).Count == 1, "restored: player 2's");
+        t += WorldRecord.RestoreTtlS;
+        w.OnMessage(2, Report(FwE(300, 10, FwEntityKind.Human, FwEntityFlags.Dead)), t);
+        w.OnMessage(1, Report(FwE(305, 500)), t);
+        w.Tick(t);
+        Check(w.Get(301).Owner == 0 && w.Get(301).OfferTo == 0, "an unanswered restore lapses");
+        Check(For(w.Tick(t + 1), 2, FwKind.Restore).Count == 0, "not at once");
+        w.OnState(2, V(25), StateFlags.None, t + 31);
+        Check(For(w.Tick(t + 31), 2, FwKind.Restore).Count == 1, "tried again after 30 s");
+        // Its old owner still had it: its report takes it back (the restore called off).
+        w.OnMessage(1, Report(FwE(301, 20, FwEntityKind.Horse), FwE(305, 500)), t + 31);
+        Check(w.Get(301).Owner == 1 && w.Get(301).OfferTo == 0, "the old owner's report: it had it all along");
+        // Claims.
+        var s2 = w.OnMessage(2, FreeWorldWire.IdList(FwKind.Claim, new ushort[] { 301 }), t + 32);
+        Check(w.Get(301).Owner == 2 && For(s2, Protocol.Broadcast, FwKind.Owner).Count == 1, "a claim (got on a copy horse) is committed at once");
+        // Expiry and the cap.
+        w.Leave(2, t + 40);
+        w.Leave(1, t + 40);
+        Check(w.Get(300).Owner == 0 && w.Get(301).Owner == 0, "everyone gone: kept");
+        w.Tick(t + 40 + Lasting.BodyS + 1);
+        Check(w.Get(300) == null && w.Get(301) != null, "a body goes after 20 min, a horse lasts longer");
+        var cap = new WorldRecord();
+        cap.Join(1, 0);
+        cap.OnState(1, V(0), StateFlags.None, 0);
+        for (int b = 0; b < 9; b++)
+            cap.OnMessage(1, Report(Enumerable.Range(0, 50).Select(i => FwE((ushort)(IdBlocks.First(1) + b * 50 + i), 99999 - i, FwEntityKind.Human, FwEntityFlags.Dead)).Where(e => e.Id >= 256 && e.Id < 768).ToArray()), 0);
+        cap.Leave(1, 1);
+        cap.Tick(2);
+        Check(cap.DormantCount <= WorldRecord.MaxDormant, "at most 400 kept: " + cap.DormantCount);
+    }
+
+    static void FreeWorldRecordRankAndFile()
+    {
+        var w = new WorldRecord();
+        var j = w.Join(1, 0);
+        Check(For(j, 1, FwKind.Ids).Count == 2, "two blocks at join");
+        w.Join(2, 0);
+        w.OnState(1, V(0), StateFlags.None, 0);
+        w.OnState(2, V(10), StateFlags.InMission, 0);
+        var s = w.Tick(1);
+        var rank = For(s, Protocol.Broadcast, FwKind.Rank);
+        Check(rank.Count == 1 && FreeWorldWire.ReadRank(rank[0], out var order) && order.SequenceEqual(new byte[] { 2, 1 }), "a player in a mission first");
+        Check(For(w.Tick(2), Protocol.Broadcast, FwKind.Rank).Count == 0, "not again while it's the same ...");
+        Check(For(w.Tick(6), Protocol.Broadcast, FwKind.Rank).Count == 1, "... except every 5 s");
+        w.OnState(2, V(10), StateFlags.None, 7);
+        w.OnState(1, V(400), StateFlags.None, 7);   // player 1 moved on: settled since now
+        Check(FreeWorldWire.ReadRank(For(w.Tick(11), Protocol.Broadcast, FwKind.Rank)[0], out order) && order.SequenceEqual(new byte[] { 2, 1 }), "then the one settled longest");
+        w.OnState(2, V(300), StateFlags.None, 12);
+        Check(FreeWorldWire.ReadRank(For(w.Tick(13), Protocol.Broadcast, FwKind.Rank)[0], out order) && order.SequenceEqual(new byte[] { 1, 2 }), "a rider moving on drops back, said at once");
+        Check(FreeWorldWire.ReadRank(For(w.Tick(40), Protocol.Broadcast, FwKind.Rank)[0], out order) && order.SequenceEqual(new byte[] { 1, 2 }), "both away: by the same order");
+        var need = w.OnMessage(1, FreeWorldWire.NeedIds(), 41);
+        Check(For(need, 1, FwKind.Ids).Count == 1 && FreeWorldWire.ReadIds(For(need, 1, FwKind.Ids)[0], out ushort f, out ushort c) && c == 256 && f % 256 == 0 && f >= 256, "another block when asked");
+        // The world file.
+        w.OnState(1, V(0), StateFlags.None, 50);
+        w.OnMessage(1, Report(FwE(300, 1.5f, FwEntityKind.Horse), FwE(301, 2, FwEntityKind.Human), FwE(302, -3.25f, FwEntityKind.Vehicle, FwEntityFlags.Dead)), 50);
+        string text = w.Save(6 * 3600 + 5, 50);
+        Check(text.StartsWith(WorldRecord.FileHeader) && text.Contains("clock 21605") && !text.Contains("e 301 "), "the clock and what lasts: " + text);
+        var back = new WorldRecord();
+        Check(back.Load(text + "e junk\ne 5 9 0 1 0 0 0 0 10\ne 6 1 0 1 nan 0 0 0 10\n", 1000) == 6 * 3600 + 5, "the clock back");
+        Check(back.Count == 2 && back.Get(300).Owner == 0 && back.Get(300).Kind == FwEntityKind.Horse && back.Get(302).Position.X == -3.25f
+              && back.Get(302).ExpiresAt == 1000 + Lasting.VehicleS, "entries back, dormant; junk lines skipped");
+        Check(new WorldRecord().Load("not a world file\nclock 5", 0) == -1 && new WorldRecord().Load(null, 0) == -1, "not one: nothing read");
     }
 }
