@@ -98,12 +98,31 @@ IN GAME
   is doing ("Pete95 joined", "you're down"...): one message at a time, the
   important ones first, and a question you answer with Y or N stays up while
   it asks. Nothing shows over the pause menu or the co-op menu, and only
-  questions show over a story cutscene. Messages=Subtitles under [Visuals]
+  questions show over a story cutscene. The keys a message asks for show
+  as key caps under it ([Y] go now). Messages=Subtitles under [Visuals]
   in RDR2Coop.ini puts the messages back on the game's own line at the
   bottom, as before.
 
+  ON YOUR SCREEN (new, not yet seen in game: the layout may need tuning)
+  - The first time you join a game, and the first time you host, a welcome
+    card says in five lines how story co-op works and shows the keys that
+    matter. Enter closes it. Help > Show the welcome card again brings it
+    back; Welcome=No under [Visuals] never shows it.
+  - The party list, top right (F10): a card per player with a health bar,
+    HOST / YOU, what's up with them (DOWN, paused, away, loading, in a
+    cutscene...), how they travel, how far and which way, and their signal
+    (good, uneven, slow, lost). A partner who goes down or is lost turns
+    orange and pops the list up.
+  - The status line, above it: "With Arthur - 3 of 4" or "Hosting - 2 of 4",
+    and first, in orange, what needs you: a partner down, no word from the
+    host, nearing the 300 m limit. It hides in the pause menu, cutscenes and
+    menus. StatusLine=Alerts under [Visuals] shows only the orange part,
+    StatusLine=No never shows it.
+  - GameTextures=No under [Visuals] draws the co-op panels as plain dark
+    boxes instead of the game's ink textures, if one looks wrong.
+
   KEYS (change them under [Keys] in RDR2Coop.ini; the co-op menu lists them
-  too: More > Keys)
+  too: Help > Keys)
     F10 ........ who's here, for a few seconds (the list top right)
     F10 twice .. the co-op menu
     T .......... chat to everyone (Enter sends, Esc cancels)
@@ -116,7 +135,8 @@ IN GAME
   THE CO-OP MENU (F10 twice; Q and E switch tabs, Enter picks, F10 closes)
     Players  Who's here: everyone's health, who's down, how far and which
              way. Then: Invite a friend (host: your join code), Friends join
-             your missions (host: see MISSIONS below), Emote, Ping where I'm
+             your missions (host: see MISSIONS below), Lift the black screen
+             (a guest, while one is up), Emote, Ping where I'm
              looking, Give money to a partner, Watch <name> (while you're
              down) and Take a seat at the host's poker table (near it).
              Rows that don't apply right now aren't shown.
@@ -124,11 +144,21 @@ IN GAME
              the code you used, after you hosted your own or were refused),
              Join with a code, Host your own game here (after joining
              someone else's), and the co-op games on your home network.
-    Settings Your name and the everyday on/off settings of RDR2Coop.ini
-             (slow motion, group pause, trading, votes, name tags, chat...).
-             Enter changes one; it's saved to the file and works at once
-             (your name, UPnP and PreferHost at your next join or host).
-    More     The keys, and things you rarely need.
+    Settings Your name and the everyday settings of RDR2Coop.ini, in groups:
+             Connection, Playing the story together, The shared world, On your
+             screen, Tools. Each shows its value on the right; the panel beside
+             it says what it does, what it is now and by default, when a change
+             counts and where it is in the file. Enter changes one; it's saved
+             to the file and works at once (your name, UPnP and PreferHost at
+             your next join or host).
+    Help     How-tos and fixes, with your own keys: what fits the moment
+             first, in orange under "Right now" (you're down, a partner is
+             down, your screen is black, you're near the 300 m edge, no word
+             from the host), then how story co-op works, keys, inviting and
+             joining, reviving, riding double, chat and pings, money and trade,
+             pausing, votes, an invisible partner, lag, logs, and Show the
+             welcome card again.
+    More     Things you rarely need.
 
   WHOSE STORY
   Everyone plays their own save, and the host's story is the one you share

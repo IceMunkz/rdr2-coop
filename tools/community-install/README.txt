@@ -44,7 +44,9 @@ INSTALL (a few minutes; everyone in the game does this)
    - host: adds a Windows Firewall rule for RDR2.exe on UDP port 27460.
 5. Start RDR2. The host loads a save first, then the others load theirs (the
    starter save is Story > Load Game > "Eastward Bound (7.2%)"). Press F10
-   twice for the co-op menu. A subtitle says when you've joined.
+   twice for the co-op menu. A message at the top says when you've joined,
+   and the first time a welcome card says how it works (Enter closes it).
+   The menu's Help tab (Q / E switch tabs) explains the rest, with your keys.
 6. Play. There's nothing to set up to be together: story co-op keeps 1-4
    players with the host. A guest plays in the host's story and is put next
    to the host. Roam up to 300 m from them; past that a 10-second countdown
@@ -115,7 +117,11 @@ IF SOMETHING GOES WRONG
   you (until the host's cutscene or loading is over).
 - No starter save added: RDR2 makes your profile folder the first time it
   runs. Start the game to the main menu once, quit, and run setup again.
-- Anything else: send scripts\RDR2Coop.log from your game folder.
+- A co-op panel looks wrong (a texture missing or odd): GameTextures=No under
+  [Visuals] in scripts\RDR2Coop.ini draws plain boxes instead. The status line
+  top right goes with StatusLine=No, the welcome card with Welcome=No.
+- Anything else: the co-op menu's Help tab has the common fixes; or send
+  scripts\RDR2Coop.log from your game folder.
 
 
 SECURITY CHECKS
