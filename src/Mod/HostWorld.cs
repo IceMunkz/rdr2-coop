@@ -57,11 +57,16 @@ namespace RDR2Coop.Mod
         /// <summary>MissionParty holds its mission countdown and moves: the host's world is on its way
         /// and we're placed next to the host by it (set every tick).</summary>
         public static bool HoldsParty { get; private set; }
+        /// <summary>The host plays another character than us (the epilogue's John, or Arthur): their story stays out of our
+        /// game while they do (StoryCharacter); we're still with them (MissionParty).</summary>
+        public static bool Refused { get; private set; }
+        uint _refusedHostPed;   // the host's ped model when refused: a change (another save loaded) tries again
+
         /// <summary>A join ends our own story mission (CoopScript's "load a save outside a mission" warning isn't needed).</summary>
 #if NET48
         public static bool EndsOwnMissions => false;   // no thread list in the SHDN build: a guest's own mission still blocks the join
 #else
-        public static bool EndsOwnMissions => On && !Sync.OwnMissionsAsGuest;
+        public static bool EndsOwnMissions => On && !Refused && !Sync.OwnMissionsAsGuest;
 #endif
 
         // host
@@ -115,7 +120,7 @@ namespace RDR2Coop.Mod
             bool inSession = connected && !link.IAmHost && link.Roster.Count > 1;
             GuestTick(link, inSession, now);
             // The party waits while the host's world is on its way (we're placed by it, not asked to ride over).
-            bool waiting = On && inSession && (!InHostStory || _reasking) && (_g == G.Off || _g == G.Asking);
+            bool waiting = On && !Refused && inSession && (!InHostStory || _reasking) && (_g == G.Off || _g == G.Asking);
             if (!waiting) _waitingSinceMs = -1; else if (_waitingSinceMs < 0) _waitingSinceMs = now;
             HoldsParty = StoryPull.HoldParty(Swapping, _placePending && InHostStory && inSession, waiting, _waitingSinceMs, now);
         }
@@ -246,6 +251,15 @@ namespace RDR2Coop.Mod
                 return;
             }
             if (_connectedMs < 0) _connectedMs = now;
+            if (Refused && !InHostStory)
+            {
+                if (link.HostId != _host) { Refused = false; _refusedHostPed = 0; }   // another host: try theirs
+                else if (_stateOf(_host) is PlayerState rs && StoryCharacter.Retry(_refusedHostPed, rs.PedModel))
+                {
+                    Refused = false; _refusedHostPed = 0;
+                    CoopScript.Log($"host world: {link.NameOf(_host)} plays another character now ({StoryCharacter.Name(rs.PedModel) ?? rs.PedModel.ToString("X8")}): asking for their story again");
+                }
+            }
             if (_g == G.Joined && _reaskDeferred != null && !HostOccupied())
             {
                 string why = _reaskDeferred; _reaskDeferred = null;
@@ -253,7 +267,7 @@ namespace RDR2Coop.Mod
                 return;
             }
             if (_g == G.Joined && _placePending) PlaceTick(link);
-            if (_g == G.Off && !InHostStory && now - _connectedMs > JoinAfterMs && CanJoin())
+            if (_g == G.Off && !InHostStory && !Refused && now - _connectedMs > JoinAfterMs && CanJoin())
             {
                 if (!Ready()) { CoopScript.Log("host world: this game's globals don't match the 1491.50 layout: staying in our own world"); On = false; return; }
                 StartAsking(link.HostId);
@@ -323,15 +337,10 @@ namespace RDR2Coop.Mod
             {
                 if (_g != G.Asking || _pending != null) return;   // late resent pieces after the world is complete
                 var w = _asm.Add(text);
+                // Another character's world (the host in the epilogue as John and we're Arthur, or the other way round):
+                // seen on the first piece, not after the whole transfer. Refused (StoryCharacter): we keep our own story.
+                if (_asm.Started && StoryCharacter.Mismatch(_asm.Model, (uint)MissionProbe.GInt(Model))) { Refuse(link, from, $"the host's world is another character's ({_asm.Model:X8}, ours {(uint)MissionProbe.GInt(Model):X8})"); return; }
                 if (w == null) return;
-                if (_asm.Model != (uint)MissionProbe.GInt(Model))
-                {
-                    CoopScript.Log($"host world: the host plays another character ({_asm.Model:X8}, we're {(uint)MissionProbe.GInt(Model):X8}): staying in our own world");
-                    CoopScript.Say($"Co-op: {link.NameOf(from)} plays a different character, so you stay in your own story for now");
-                    On = false;
-                    if (InHostStory) BeginLeave("the host plays another character"); else { _g = G.Off; _pending = null; }
-                    return;
-                }
                 _pending = w; _pendingOwn = false;
                 CoopScript.Log($"host world: {link.NameOf(from)}'s world is here (camp {(int)(uint)w[Camp - WorldLayout.First]}, ours {MissionProbe.GInt(Camp)})");
                 return;
@@ -346,6 +355,9 @@ namespace RDR2Coop.Mod
                 int campWas = (int)(uint)_world[Camp - WorldLayout.First];
                 var changed = WorldShare.Apply(text, _world);
                 if (changed == null) return;
+                // The host's story moved to the other man (the epilogue began, or they loaded a save with him): none of it
+                // goes into our game; our own story comes back.
+                if (StoryCharacter.Switched(changed, _world, (uint)MissionProbe.GInt(Model))) { Refuse(link, from, "the host's story moved to another character"); return; }
                 WriteLive(changed);
                 if ((int)(uint)_world[Camp - WorldLayout.First] != campWas) Reask(link, "the host's camp moved");
             }
@@ -360,6 +372,22 @@ namespace RDR2Coop.Mod
                 foreach (int c in bad.Take(8)) link.SendNotice(from, NoticeKind.WorldShare, "chunk " + c);
             }
             else if (text == "reswap") Reask(link, "the host's camp moved");
+        }
+
+        // The host's world is another character's: their story stays out of our game (or ours comes back, if theirs was
+        // in), said once, plainly. MissionParty keeps us with them all the same. Asked again when their character changes.
+        void Refuse(ServerLink link, byte from, string why)
+        {
+            uint hostPed = _stateOf(from) is PlayerState hs ? hs.PedModel : 0u;
+            var me = Game.Player.Character;
+            uint myPed = me != null && me.Exists() ? ENTITY.GET_ENTITY_MODEL(me.Handle) : 0u;
+            bool was = Refused;
+            Refused = true; _refusedHostPed = hostPed;
+            _asm.Reset();
+            CoopScript.Log($"host world: {why}: {link.NameOf(from)} plays {StoryCharacter.Name(hostPed) ?? "another character"}, we play {StoryCharacter.Name(myPed) ?? "ours"}: "
+                           + (InHostStory ? "taking our own story back" : "staying in our own story") + "; still with them (leash, fast travel, cutscenes)");
+            if (!was) Notify.Say(StoryCharacter.Refusal(link.NameOf(from), StoryCharacter.Name(hostPed), StoryCharacter.Name(myPed)), SayLevel.Important);
+            if (InHostStory) BeginLeave(null); else { _g = G.Off; _pending = null; }
         }
 
         // live: the world may be written live if the camp is the same (a blip); a camp move always restores.

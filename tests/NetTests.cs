@@ -69,6 +69,7 @@ static class NetTests
         Run("story travel: a host who jumps far with no fade seen (respawn, a mission's move) takes the guests along; riding, a train or a lag doesn't count", HostJumpRules);
         Run("story travel: respawned by your own game away from the host, back to them after its fade-in; DownState's unfaded move off for guests", RespawnRules);
         Run("story travel: the host's sleep or time skip goes to the guests at once; the clock running, a pause or a lag doesn't", ClockSkipRules);
+        Run("story character: a host playing the other man (the epilogue) is refused plainly, never written live, tried again when they change", StoryCharacterRules);
         Run("appearance round trip, signature notices changes", AppearanceRoundTrip);
         Run("wear: water wets, it dries, stand-ins dressed again only on real changes", WearRules);
         Run("emotes: a stand-in plays the scenario only while its player stands by it", EmoteWant);
@@ -5886,6 +5887,29 @@ static class NetTests
         Check(Together.Guests(new byte[] { 1 }, 1, solo).Count == 0, "alone: nobody");
         Check(GuestTogether.FarM == Authority.LeaveRadius && StoryPull.NextToM <= GuestTogether.BackM, "far is where the host's world ends; back is a bit more than next to them");
     }
+    static void StoryCharacterRules()
+    {
+        uint arthur = GoodsCatalog.Joaat("player_zero"), john = GoodsCatalog.Joaat("player_three");
+        Check(StoryCharacter.Name(arthur) == "Arthur" && StoryCharacter.Name(john) == "John", "the two story men by their ped models");
+        Check(StoryCharacter.Name(0) == null && StoryCharacter.Name(GoodsCatalog.Joaat("a_m_m_valtownfolk_01")) == null, "anything else (or a host who appears as another model): no name");
+        Check(StoryCharacter.Mismatch(0x1234, 0x5678) && !StoryCharacter.Mismatch(0x1234, 0x1234), "another character's world: refused; the same: taken");
+        Check(!StoryCharacter.Mismatch(0, 0x5678), "a transfer with no character in it (an older host): not refused on that");
+        var world = new ulong[WorldLayout.Total];
+        world[StoryCharacter.ModelGlobal - WorldLayout.First] = 0x5678;
+        Check(StoryCharacter.Switched(new System.Collections.Generic.List<int> { 500, StoryCharacter.ModelGlobal }, world, 0x1234),
+              "the host's stream moves their world to the other man (the epilogue began): not written into ours");
+        Check(!StoryCharacter.Switched(new System.Collections.Generic.List<int> { 500, 501 }, world, 0x1234), "a change that doesn't touch the character: written as always");
+        Check(!StoryCharacter.Switched(new System.Collections.Generic.List<int> { StoryCharacter.ModelGlobal }, world, 0x5678), "the character changed to ours: fine");
+        Check(!WorldLayout.IsOwn(StoryCharacter.ModelGlobal), "the character is the host's world's, not one of the guest's own slots (why mixing them is unsafe)");
+        string line = StoryCharacter.Refusal("Sam", "John", "Arthur");
+        Check(line.Contains("Sam plays John (the epilogue) and you play Arthur") && line.Contains("keep your own story") && line.Contains("take you along"),
+              "the line says who plays whom, that you keep your story, and that you still go along: " + line);
+        Check(StoryCharacter.Refusal("Sam", "Arthur", "John").Contains("Sam plays Arthur and you play John"), "the other way round: no epilogue word");
+        Check(StoryCharacter.Refusal("Sam", null, "Arthur").Contains("Sam plays a different character from you"), "not known: a plain line");
+        Check(StoryCharacter.Retry(john, arthur) && !StoryCharacter.Retry(john, john), "the host loaded a save with another man: asked again; the same: not");
+        Check(!StoryCharacter.Retry(0, arthur) && !StoryCharacter.Retry(john, 0), "refused with no model known, or none now: not asked again");
+    }
+
     static void StoryArriveRules()
     {
         Check(StoryTravel.AfterPlaced(0, false, true) == ArriveStep.Wait && StoryTravel.AfterPlaced(StoryTravel.GroundWaitMs - 1, false, true) == ArriveStep.Wait, "the ground not loaded yet: wait under the black screen");

@@ -116,6 +116,9 @@ IF SOMETHING GOES WRONG
   Tailscale, the guest must have accepted the host's Share link.
 - A guest stuck on a black screen: F10 twice > Lift the black screen frees
   you (until the host's cutscene or loading is over).
+- "<host> plays John (the epilogue) and you play Arthur": the two characters
+  can't share one story yet, so the guest keeps their own and is still taken
+  along. To share it, both load a save with the same character.
 - No starter save added: RDR2 makes your profile folder the first time it
   runs. Start the game to the main menu once, quit, and run setup again.
 - A co-op panel looks wrong (a texture missing or odd): GameTextures=No under

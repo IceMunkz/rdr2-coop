@@ -4,6 +4,15 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- Story co-op, staying together through one run of the host's story (not yet tried in game):
+  - The epilogue: when the host plays John and you play Arthur (or the other way round), your
+    game keeps your own story, and now says so plainly: who plays whom, that you're still taken
+    along (300 m leash, the host's fast travel, cutscenes and missions), and that a save with
+    the same character shares their story. It's decided on the first piece of the host's
+    world. A host whose story reaches the epilogue while you're in it no longer writes John's
+    world into your game: your own story comes back. A host who then loads a save with your
+    character is asked again by itself (before, one refusal lasted the whole session). Why the
+    two characters can't share a world yet, and the options: docs/epilogue.md.
 - In-game UI overhaul (not yet seen in game: the layout is untested by eye):
   - Party list (top right) and the co-op menu's Players tab show a card per player: a health
     bar, HOST / YOU, what's up with them (DOWN with how to revive, paused, away, loading, in a

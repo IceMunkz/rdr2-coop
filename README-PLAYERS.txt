@@ -169,7 +169,12 @@ IN GAME
   screen, with no question asked: a guest in Chapter 1, or in a mission of
   their own, has that mission stopped first (their saves are untouched; when
   they go back to their own story they're told to load their last save to
-  carry on with it). New and not yet tried in game: if a guest in Chapter 1
+  carry on with it). The one exception is the epilogue: if the host plays
+  John and you play Arthur (or the other way round), you keep your own story
+  and are told so, and you still go everywhere with the host (leash, fast
+  travel, cutscenes, missions). Load a save with the same character to share
+  theirs; when the host does, you're asked in again by yourself.
+  New and not yet tried in game: if a guest in Chapter 1
   still ends up stuck in the snow, load a save from the start of Chapter 2
   (setup adds one) and rejoin. A host in Chapter 1 is fine.
   Story co-op (new, not yet tried in game): 1-4 players locked to the host.
