@@ -25,18 +25,20 @@ namespace RDR2Coop.Net
         public const int AskMs = 10_000;
 
         long _askedAt = -1;
+        int _askMs = AskMs;
 
         public bool Asking => _askedAt >= 0;
 
         /// <summary>Seconds left, for the line on screen.</summary>
-        public int SecondsLeft(long now) => (int)((AskMs - (now - _askedAt) + 999) / 1000);
+        public int SecondsLeft(long now) => (int)((_askMs - (now - _askedAt) + 999) / 1000);
 
-        /// <summary>Each tick: true when it's time to go. Not wanted: the countdown is dropped.</summary>
-        public bool Tick(bool wanted, long now)
+        /// <summary>Each tick: true when it's time to go. Not wanted: the countdown is dropped. askMs: its length, taken
+        /// when it starts (a missed train's is shorter: StoryTravel's MissedRide).</summary>
+        public bool Tick(bool wanted, long now, int askMs = AskMs)
         {
             if (!wanted) { _askedAt = -1; return false; }
-            if (_askedAt < 0) { _askedAt = now; return false; }
-            if (now - _askedAt < AskMs) return false;
+            if (_askedAt < 0) { _askedAt = now; _askMs = askMs; return false; }
+            if (now - _askedAt < _askMs) return false;
             _askedAt = -1;
             return true;
         }
@@ -141,6 +143,12 @@ namespace RDR2Coop.Net
         /// game that froze or closed in a cutscene never ends it). Longer than any loading screen.</summary>
         public const int SilentMs = 120000;
         public static bool HostGone(long silentMs) => silentMs > SilentMs;
+
+        /// <summary>No word from the host this long while we're black for them: the black screen says so, and how to lift
+        /// it, instead of "loading" for two minutes (a host who quit to the menu, or whose game froze).</summary>
+        public const int QuietMs = 15000;
+        public static string QuietLine(long silentMs, string host, string menuKeys) =>
+            silentMs < QuietMs ? null : $"no word from {host} for {silentMs / 1000} s - {menuKeys} > Lift the black screen, or wait";
 
         // NoticeKind.Together, guest -> host.
         public const string Own = "own", With = "with";

@@ -69,6 +69,10 @@ static class NetTests
         Run("story travel: a host who jumps far with no fade seen (respawn, a mission's move) takes the guests along; riding, a train or a lag doesn't count", HostJumpRules);
         Run("story travel: respawned by your own game away from the host, back to them after its fade-in; DownState's unfaded move off for guests", RespawnRules);
         Run("story travel: the host's sleep or time skip goes to the guests at once; the clock running, a pause or a lag doesn't", ClockSkipRules);
+        Run("story travel: left on the platform by the host's train or coach you're boarded after 5 s; riding alongside, a host who drives or a slow start doesn't count", MissedRideRules);
+        Run("story session: the host back under a new id is the same host, their game starting again means a full catch-up and a move to them, a silent host is named on the black screen", StorySessionRules);
+        Run("story join: into the host's story you're put next to them the party's way, into their vehicle's seat too; HostWorld only if the party doesn't", StoryJoinRules);
+        Run("story character: a host playing the other man (the epilogue) is refused plainly, never written live, tried again when they change", StoryCharacterRules);
         Run("appearance round trip, signature notices changes", AppearanceRoundTrip);
         Run("wear: water wets, it dries, stand-ins dressed again only on real changes", WearRules);
         Run("emotes: a stand-in plays the scenario only while its player stands by it", EmoteWant);
@@ -5927,6 +5931,103 @@ static class NetTests
         Check(Together.Guests(new byte[] { 1 }, 1, solo).Count == 0, "alone: nobody");
         Check(GuestTogether.FarM == Authority.LeaveRadius && StoryPull.NextToM <= GuestTogether.BackM, "far is where the host's world ends; back is a bit more than next to them");
     }
+    static void MissedRideRules()
+    {
+        var coach = new PlayerState { VehicleId = 7, Seat = 1, Velocity = new Vec3(8f, 0f, 0f) };
+        var driving = new PlayerState { VehicleId = 7, Seat = -1, Flags = StateFlags.Driving, Velocity = new Vec3(8f, 0f, 0f) };
+        var onTrainFloor = new PlayerState { Velocity = new Vec3(15f, 0f, 0f) };
+        var riding = new PlayerState { Flags = StateFlags.Mounted, Velocity = new Vec3(12f, 0f, 0f) };
+        Check(MissedRide.HostPassenger(coach) && MissedRide.HostRidesOff(coach), "in a stagecoach or train seat someone else drives: a ride you can miss");
+        Check(!MissedRide.HostPassenger(driving) && !MissedRide.HostRidesOff(driving), "the host drives: they can stop for you, no boarding");
+        Check(MissedRide.HostRidesOff(onTrainFloor) && !MissedRide.HostPassenger(onTrainFloor), "standing on a moving train or boat: a ride you can miss too");
+        Check(!MissedRide.HostRidesOff(riding), "on their horse: not a ride you board");
+        Check(!MissedRide.HostRidesOff(new PlayerState { VehicleId = 7, Seat = 1, Flags = StateFlags.Dead }), "a dead host: no");
+        Check(Math.Abs(MissedRide.Speed(new PlayerState { Velocity = new Vec3(3f, 4f, -20f) }) - 5f) < 0.01f, "speed along the ground (a fall doesn't count)");
+
+        var m = new MissedRide();
+        Check(!m.Tick(true, 8f, true, true, 60f, 1000), "it pulls away: not yet (a moment's gap while boarding)");
+        Check(!m.Tick(true, 8f, true, true, 70f, 1000 + MissedRide.SeenMs - 1), "still under 2.5 s");
+        Check(m.Tick(true, 8f, true, true, 80f, 1000 + MissedRide.SeenMs), "2.5 s on: missed it");
+        m.Reset();
+        Check(!m.Tick(true, 8f, true, false, 80f, 0) && !m.Tick(true, 8f, true, false, 80f, 9000), "on a horse or in a wagon of our own (riding alongside on purpose): never");
+        Check(!m.Tick(true, 2f, true, true, 80f, 0) && !m.Tick(true, 2f, true, true, 80f, 9000), "standing at the platform, or creeping off: not yet");
+        Check(!m.Tick(true, 8f, true, true, MissedRide.LeftM, 0) && !m.Tick(true, 8f, true, true, MissedRide.LeftM, 9000), "within 40 m: still time to get on yourself");
+        Check(!m.Tick(true, 8f, false, true, 80f, 0) && !m.Tick(true, 8f, false, true, 80f, 9000), "no copy of it here, or full: boarding would land us by the track, so no");
+        Check(!m.Tick(false, 8f, true, true, 80f, 0) && !m.Tick(false, 8f, true, true, 80f, 9000), "the host isn't riding off: nothing");
+        Check(!m.Tick(true, 8f, true, true, 80f, 10000) && !m.Tick(true, 8f, true, false, 80f, 11000) && !m.Tick(true, 8f, true, true, 80f, 11000 + MissedRide.SeenMs - 1),
+              "mounted a moment: the 2.5 s start again");
+
+        var c = new ComeAlong();
+        c.Tick(true, 0, MissedRide.AskMs);
+        Check(c.SecondsLeft(0) == 5 && !c.Tick(true, MissedRide.AskMs - 1) && c.Tick(true, MissedRide.AskMs), "the boarding countdown is 5 s, kept to the end");
+        c.Tick(true, 100000);
+        Check(c.SecondsLeft(100000) == 10, "the next one (300 m) is 10 s again");
+        Check(MissedRide.AskMs < ComeAlong.AskMs && MissedRide.LeftM < GuestTogether.FarM, "sooner and nearer than the 300 m countdown");
+    }
+
+    static void StorySessionRules()
+    {
+        Check(StoryPull.SameHost("Sam", "Sam") && !StoryPull.SameHost("Sam", "Alex"), "the host back under a new player id, same name: the same host (no trip to our own story and back)");
+        Check(!StoryPull.SameHost(null, "Sam") && !StoryPull.SameHost("", ""), "no name known: a new host, as before");
+        Check(StoryPull.HostRestarted(600000, 2000), "their mod clock went back (a save loaded, back from the menu): their game started again");
+        Check(!StoryPull.HostRestarted(600000, 600000 - 40) && !StoryPull.HostRestarted(600000, 600000 - StoryPull.ClockBackMs), "a late packet is not a restart");
+        Check(!StoryPull.HostRestarted(2000, 600000), "a clock that went on (a loading screen with no states): no restart");
+        Check(!StoryPull.LiveCatchUp(true) && StoryPull.LiveCatchUp(false), "after their game started again: a full restore (maybe another save); after a link blip: live when the camp is the same");
+
+        var j = new HostJump();
+        j.Seen(new Vec3(0, 0, 0), 900000, 0);
+        Check(j.Seen(new Vec3(3000, 0, 0), 1500, 100) && j.Pending(100), "their mod started again somewhere else (another save): a jump, we go to them");
+        var k = new HostJump();
+        k.Seen(new Vec3(0, 0, 0), 900000, 0);
+        Check(!k.Seen(new Vec3(10, 0, 0), 1500, 100), "started again where they were: nothing to follow");
+
+        Check(Together.QuietLine(Together.QuietMs - 1, "Sam", "F10 twice") == null, "a short silence (a loading screen): the usual line");
+        string q = Together.QuietLine(42000, "Sam", "F10 twice");
+        Check(q != null && q.Contains("no word from Sam for 42 s") && q.Contains("F10 twice > Lift the black screen"), "a long one: said, with the way out: " + q);
+        Check(Together.QuietMs < Together.SilentMs, "said well before the screen lifts by itself");
+    }
+
+    static void StoryJoinRules()
+    {
+        Check(StoryTravel.PlaceOnJoin(500f, false, false) && StoryTravel.PlaceOnJoin(StoryPull.NextToM + 1f, false, false), "joined far from the host (another chapter, the snow, a dropped link): moved to them");
+        Check(!StoryTravel.PlaceOnJoin(5f, false, false), "the restore spawned us next to them: the screen just comes back");
+        Check(StoryTravel.PlaceOnJoin(5f, true, false), "next to them, but they sit in a wagon, coach or train: into a free seat, not left on the road");
+        Check(!StoryTravel.PlaceOnJoin(5f, true, true), "in their vehicle already: nothing");
+        Check(StoryTravel.PlaceOnJoin(800f, true, true), "far (a stale seat): moved");
+        Check(!StoryTravel.PlaceByHostWorld(0) && !StoryTravel.PlaceByHostWorld(StoryTravel.JoinPlaceMs - 1), "the party has its few seconds to take the placing");
+        Check(StoryTravel.PlaceByHostWorld(StoryTravel.JoinPlaceMs), "not taken (on our own, a mini-game): HostWorld places us itself, never left black");
+        Check(StoryTravel.JoinPlaceMs < StoryPull.HoldPartyMs && StoryTravel.JoinPlaceMs >= 3000, "short next to the party's hold, long enough for a tick or two of it");
+        Check(!StoryPull.HoldParty(false, false, false, -1, 0), "while the party places us it isn't held (HostWorld passes placing only once it does it itself)");
+        Check(StoryTravel.MoveAfterCover(StoryPull.NextToM + 1f, false, false, false, true) && StoryTravel.MoveAfterCover(500f, true, true, false, false), "after their cutscene, far: moved, as before");
+        Check(StoryTravel.MoveAfterCover(6f, true, false, true, true), "next to them, but the cutscene ended with them on the wagon: into its free seat, not left beside it");
+        Check(!StoryTravel.MoveAfterCover(6f, true, false, true, false), "on our horse or in our own wagon: we keep it");
+        Check(!StoryTravel.MoveAfterCover(6f, true, false, false, true), "no free seat (or no copy of it here): the screen just lifts");
+        Check(!StoryTravel.MoveAfterCover(6f, true, true, true, true) && !StoryTravel.MoveAfterCover(6f, false, false, true, true), "in it already, or they're on foot: nothing");
+    }
+
+    static void StoryCharacterRules()
+    {
+        uint arthur = GoodsCatalog.Joaat("player_zero"), john = GoodsCatalog.Joaat("player_three");
+        Check(StoryCharacter.Name(arthur) == "Arthur" && StoryCharacter.Name(john) == "John", "the two story men by their ped models");
+        Check(StoryCharacter.Name(0) == null && StoryCharacter.Name(GoodsCatalog.Joaat("a_m_m_valtownfolk_01")) == null, "anything else (or a host who appears as another model): no name");
+        Check(StoryCharacter.Mismatch(0x1234, 0x5678) && !StoryCharacter.Mismatch(0x1234, 0x1234), "another character's world: refused; the same: taken");
+        Check(!StoryCharacter.Mismatch(0, 0x5678), "a transfer with no character in it (an older host): not refused on that");
+        var world = new ulong[WorldLayout.Total];
+        world[StoryCharacter.ModelGlobal - WorldLayout.First] = 0x5678;
+        Check(StoryCharacter.Switched(new System.Collections.Generic.List<int> { 500, StoryCharacter.ModelGlobal }, world, 0x1234),
+              "the host's stream moves their world to the other man (the epilogue began): not written into ours");
+        Check(!StoryCharacter.Switched(new System.Collections.Generic.List<int> { 500, 501 }, world, 0x1234), "a change that doesn't touch the character: written as always");
+        Check(!StoryCharacter.Switched(new System.Collections.Generic.List<int> { StoryCharacter.ModelGlobal }, world, 0x5678), "the character changed to ours: fine");
+        Check(!WorldLayout.IsOwn(StoryCharacter.ModelGlobal), "the character is the host's world's, not one of the guest's own slots (why mixing them is unsafe)");
+        string line = StoryCharacter.Refusal("Sam", "John", "Arthur");
+        Check(line.Contains("Sam plays John (the epilogue) and you play Arthur") && line.Contains("keep your own story") && line.Contains("take you along"),
+              "the line says who plays whom, that you keep your story, and that you still go along: " + line);
+        Check(StoryCharacter.Refusal("Sam", "Arthur", "John").Contains("Sam plays Arthur and you play John"), "the other way round: no epilogue word");
+        Check(StoryCharacter.Refusal("Sam", null, "Arthur").Contains("Sam plays a different character from you"), "not known: a plain line");
+        Check(StoryCharacter.Retry(john, arthur) && !StoryCharacter.Retry(john, john), "the host loaded a save with another man: asked again; the same: not");
+        Check(!StoryCharacter.Retry(0, arthur) && !StoryCharacter.Retry(john, 0), "refused with no model known, or none now: not asked again");
+    }
+
     static void StoryArriveRules()
     {
         Check(StoryTravel.AfterPlaced(0, false, true) == ArriveStep.Wait && StoryTravel.AfterPlaced(StoryTravel.GroundWaitMs - 1, false, true) == ArriveStep.Wait, "the ground not loaded yet: wait under the black screen");

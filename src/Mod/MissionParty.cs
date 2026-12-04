@@ -94,6 +94,8 @@ namespace RDR2Coop.Mod
         TransitionMsg _transition;
         readonly TransitionTracker _transitions = new TransitionTracker();
         readonly HostJump _jump = new HostJump();   // the host moved far in one go with no fade we saw (StoryTravel)
+        readonly MissedRide _missed = new MissedRide();   // left on the platform by the host's train or coach (StoryTravel)
+        bool _missedSaid, _quietSaid;
         Vector3? _diedAt;      // where our own player died (a respawn is alive again far from it)
         long _respawnedMs = -1;
 
@@ -383,7 +385,9 @@ namespace RDR2Coop.Mod
             // The host's world is on its way (HostWorld): it puts us next to the host behind a fade once it's in. No
             // countdown or move of ours meanwhile: a move now would land us in our own story's world (the snow, for a
             // save in Chapter 1) at the host's spot.
-            if (HostWorld.HoldsParty) { CancelArrive(); _countdown.Reset(); return; }
+            // (Show: an arrival dropped here left us frozen, and a black screen for the host's cutscene left us frozen
+            // without control or any black, till the host's world was in.)
+            if (HostWorld.HoldsParty) { CancelArrive(); Show(); _countdown.Reset(); return; }
             if (Activities.Busy) { CancelArrive(); Show(); _countdown.Reset(); return; }   // in a mini-game or activity: no fades or moves till it's over
             // The host's game went quiet (froze, closed, a very long load): never leave us black and frozen meanwhile.
             if (Together.HostGone(hostSilentMs))
@@ -411,6 +415,9 @@ namespace RDR2Coop.Mod
             // Our own death plays out first (DownState brings us back down where we fell, or the game respawns us): a move
             // now moved a dead player, and the respawn then moved them again.
             if (meDead) { CancelArrive(); _countdown.Reset(); return; }
+            // Just into the host's story (HostWorld's restore or catch-up, or back after a dropped link): next to them our
+            // way, a free seat in their wagon or train included, black through their cutscene.
+            if (HostWorld.PlaceWanted) { HostWorld.TakePlace(); if (JoinPlace(name, host, dist, stayCovered, now)) return; }
             if (_arrive != Arrive.None) { ArriveTick(name, host, stayCovered, now); return; }   // being put next to the host, under the black
 
             // Respawned by our own game away from the host: straight back to them behind the black screen once the game's
@@ -454,19 +461,37 @@ namespace RDR2Coop.Mod
                 }
             }
 
+            // Left on the platform (MissedRide): the host rides off as a passenger (a stagecoach, a train seat) or stands on a
+            // moving train or boat while we're on foot: a shorter countdown, then into a free seat of it, or on board by
+            // their stand-in. Not on a horse or in a vehicle of our own (riding alongside on purpose).
+            bool missed = false;
+            if (!far && !_hidden && !hostHidden && !hostFailing && !_down && MissedRide.HostRidesOff(host) && dist > MissedRide.LeftM)
+            {
+                bool onFoot = !me.IsOnMount && !PED.IS_PED_IN_ANY_VEHICLE(me.Handle, false);
+                bool roomHere = onFoot && (MissedRide.HostPassenger(host)
+                    ? Peds.Exists(_hostVehicle) && Riding.FreePassengerSeat(VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(_hostVehicle), s => VEHICLE.GET_PED_IN_VEHICLE_SEAT(_hostVehicle, s) != 0) >= 0
+                    : Peds.Exists(_hostStandIn) && StoryTravel.StandInHere(Peds.Position(_hostStandIn).DistanceTo(CoopScript.ToGame(host.Position))));
+                missed = _missed.Tick(true, MissedRide.Speed(host), roomHere, onFoot, dist, now);
+            }
+            else _missed.Reset();
             // Far (past 300 m), in their mission or in free roam: a short countdown, then over to them (Y: now).
-            bool wanted = Together.AskToComeAlong(true, far, _hidden), go = _countdown.Tick(wanted, now) || (_goNow && wanted);
+            bool wanted = Together.AskToComeAlong(true, far || missed, _hidden);
+            bool go = _countdown.Tick(wanted, now, far ? ComeAlong.AskMs : MissedRide.AskMs) || (_goNow && wanted);
             _goNow = false;
             if (wanted && !go)
             {
                 if (_countdown.Asking && now - _lastSay > 1000)   // a kept line (Notify) while the countdown lasts: it ticks each second
                 {
                     _lastSay = now;
-                    Notify.Keep("follow", missionNow ? $"Co-op: going to {name}'s mission in {_countdown.SecondsLeft(now)} s.   Y: go now"
-                                                     : $"Co-op: too far from {name} - back with them in {_countdown.SecondsLeft(now)} s.   Y: go now", ttlMs: 1600);
+                    if (!far && !_missedSaid) { _missedSaid = true; CoopScript.Log($"together: {name} rides off as a passenger ({MissedRide.Speed(host):0} m/s, {dist:0} m from us on foot): boarding us in {MissedRide.AskMs / 1000} s"); }
+                    string ride = Peds.Exists(_hostVehicle) && TrainDrive.IsTrain(_hostVehicle) ? "train" : "ride";
+                    Notify.Keep("follow", !far ? $"Co-op: {name}'s {ride} is leaving without you - aboard in {_countdown.SecondsLeft(now)} s.   Y: go now"
+                                         : missionNow ? $"Co-op: going to {name}'s mission in {_countdown.SecondsLeft(now)} s.   Y: go now"
+                                         : $"Co-op: too far from {name} - back with them in {_countdown.SecondsLeft(now)} s.   Y: go now", ttlMs: 1600);
                 }
                 return;
             }
+            _missedSaid = false;
 
             if (!hostHidden && !hostFailing) _lifted = false;
             if ((hostHidden || hostFailing) && _lifted) return;   // lifted from the menu: this cutscene or loading leaves us be
@@ -486,21 +511,63 @@ namespace RDR2Coop.Mod
                 else if (recent == TransitionKind.Restart) { _line1 = $"{name} is restarting the mission"; _line2 = "you'll be with them at the checkpoint"; }
                 else if (recent == TransitionKind.Start) { _line1 = $"{name} is starting a mission"; _line2 = "you'll join them when it's loaded"; }
                 else { _line1 = $"{name} is loading"; _line2 = "you'll join them when it's done"; }
+                // No word from them for a while (quit to the menu, a frozen game): say so, and the way out.
+                string quiet = Together.QuietLine(hostSilentMs, name, MenuKeys);
+                if (quiet != null) { _line2 = quiet; if (!_quietSaid) { _quietSaid = true; CoopScript.Log($"together: black for {name}, no word from them for {hostSilentMs / 1000} s"); } }
+                else _quietSaid = false;
                 return;
             }
             if (_hidden)
             {
-                // The cutscene or transition is over: join the host while it's still black, then show.
-                if (dist > JoinDistance) { BeginArrive(host, null); ArriveTick(name, host, stayCovered, now); return; }
+                // The cutscene or transition is over: join the host while it's still black, then show. Next to them but
+                // they sit in a wagon or train we're not in: into its free seat (StoryTravel.MoveAfterCover).
+                bool seated = StoryTravel.HostSeated(host) && !_down && Peds.Exists(_hostVehicle);
+                bool inIt = seated && PED.IS_PED_IN_VEHICLE(me.Handle, _hostVehicle, false);
+                bool onFoot = !me.IsOnMount && !PED.IS_PED_IN_ANY_VEHICLE(me.Handle, false);
+                bool seatHere = seated && !inIt && onFoot
+                                && Riding.FreePassengerSeat(VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(_hostVehicle), s => VEHICLE.GET_PED_IN_VEHICLE_SEAT(_hostVehicle, s) != 0) >= 0;
+                if (StoryTravel.MoveAfterCover(dist, seated, inIt, seatHere, onFoot))
+                {
+                    if (dist <= JoinDistance) CoopScript.Log($"together: {name}'s cutscene or loading is over and they sit in a vehicle {dist:0} m away: into its free seat");
+                    BeginArrive(host, null); ArriveTick(name, host, stayCovered, now); return;
+                }
                 Show();
                 return;
             }
-            if (far)   // the countdown ran out
+            if (far || missed)   // the countdown ran out (or Y)
             {
                 Hide();
-                BeginArrive(host, missionNow ? $"Co-op: you're with {name} for their mission" : $"Co-op: back with {name}");
+                if (!far) CoopScript.Log($"together: boarding {name}'s ride ({dist:0} m off)");
+                BeginArrive(host, !far ? $"Co-op: aboard with {name}" : missionNow ? $"Co-op: you're with {name} for their mission" : $"Co-op: back with {name}");
                 ArriveTick(name, host, stayCovered, now);
             }
+        }
+
+        // Just into the host's story (StoryTravel.PlaceOnJoin): behind our black screen to the host, or into the seat of the
+        // vehicle they sit in, when we're not there already. The restore's fade (still out) gives way to our black screen
+        // with its line at once. True when the arrival started.
+        bool JoinPlace(string name, PlayerState host, float dist, bool stayCovered, long now)
+        {
+            var me = Game.Player.Character;
+            bool seated = StoryTravel.HostSeated(host) && !_down;
+            bool inIt = seated && Peds.Exists(_hostVehicle) && PED.IS_PED_IN_VEHICLE(me.Handle, _hostVehicle, false);
+            // Right by them: moved only for a free seat in our copy of their vehicle (no copy, or full: nothing to gain).
+            bool seatHere = seated && !inIt && Peds.Exists(_hostVehicle)
+                            && Riding.FreePassengerSeat(VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(_hostVehicle), s => VEHICLE.GET_PED_IN_VEHICLE_SEAT(_hostVehicle, s) != 0) >= 0;
+            bool faded = CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_OUT();
+            if (_arrive != Arrive.None || !StoryTravel.PlaceOnJoin(dist, seatHere, inIt))
+            {
+                CoopScript.Log($"together: in {name}'s story, {dist:0} m from them: " + (_arrive != Arrive.None ? "already on our way to them" : inIt ? "in their vehicle already" : "next to them already"));
+                if (faded) { if (_hidden) _alpha = 255f; CAM.DO_SCREEN_FADE_IN(800); }   // hidden for their cutscene: our black screen, with its line, stays
+                return false;
+            }
+            _countdown.Reset();
+            CoopScript.Log($"together: in {name}'s story: putting us next to them ({dist:0} m away{(seated ? ", they sit in a vehicle: a free seat in it" : "")})");
+            Hide();
+            if (faded) { _alpha = 255f; CAM.DO_SCREEN_FADE_IN(500); }   // no flash of the world between the two black screens
+            BeginArrive(host, $"Co-op: you're in {name}'s story, next to them");
+            ArriveTick(name, host, stayCovered, now);
+            return true;
         }
 
         // Next to the host, once our screen is black: placed at the host's spot as it is then, held still till the ground
@@ -660,7 +727,7 @@ namespace RDR2Coop.Mod
             _countdown.Reset();
             _goNow = false; _rejoinNow = false; _lifted = false;
             _transition = null;
-            _jump.Reset();
+            _jump.Reset(); _missed.Reset();
             _diedAt = null; _respawnedMs = -1;
             _guests.Clear();
             _solo.Clear();

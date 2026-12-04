@@ -52,7 +52,8 @@ INSTALL (a few minutes; everyone in the game does this)
    to the host. Roam up to 300 m from them; past that a 10-second countdown
    brings you back (Y: go now). The host's fast travel, sleep, cutscenes,
    loading screens and story missions take you along (into a free seat of
-   their wagon, stagecoach or boat if they sit in one).
+   their wagon, stagecoach or boat if they sit in one). Left on the platform
+   by their train or coach, you're put aboard after a 5-second countdown.
 
 Run setup again any time: Enter updates and keeps your settings, C switches
 between host and join, U uninstalls. Setup also lists itself in Windows
@@ -115,7 +116,11 @@ IF SOMETHING GOES WRONG
 - Can't connect: the host must be in the game with a save loaded. Over
   Tailscale, the guest must have accepted the host's Share link.
 - A guest stuck on a black screen: F10 twice > Lift the black screen frees
-  you (until the host's cutscene or loading is over).
+  you (until the host's cutscene or loading is over). After 15 s with no word
+  from the host, the black screen says so.
+- "<host> plays John (the epilogue) and you play Arthur": the two characters
+  can't share one story yet, so the guest keeps their own and is still taken
+  along. To share it, both load a save with the same character.
 - No starter save added: RDR2 makes your profile folder the first time it
   runs. Start the game to the main menu once, quit, and run setup again.
 - A co-op panel looks wrong (a texture missing or odd): GameTextures=No under

@@ -58,6 +58,10 @@ PLAYING TOGETHER
      in the browser; they still need your password to join. It drops off a
      few minutes after your game closes.
   If the host's game closes, the session ends for everyone until it's back.
+     A guest stays in the host's story for 30 seconds in case they're back
+     (it says so), then goes back to their own. When the host loads another
+     save or comes back from the menu, guests take their story again and are
+     put next to them by themselves ("<host>'s game started again").
   Dropped connection (new, not yet tried in game): a blip of up to 8 seconds
      carries on as if nothing happened. After that your game keeps trying by
      itself ("reconnecting to <host>... 12 s") and says "back with <host>"
@@ -166,10 +170,16 @@ IN GAME
   the player whose story you want to play hosts, and the others come along
   (their own saves don't change). Whatever chapter each of you is in, a guest
   is pulled into the host's story and put next to the host behind a black
-  screen, with no question asked: a guest in Chapter 1, or in a mission of
+  screen (in a free seat if they sit in a wagon, stagecoach, boat or train),
+  with no question asked: a guest in Chapter 1, or in a mission of
   their own, has that mission stopped first (their saves are untouched; when
   they go back to their own story they're told to load their last save to
-  carry on with it). New and not yet tried in game: if a guest in Chapter 1
+  carry on with it). The one exception is the epilogue: if the host plays
+  John and you play Arthur (or the other way round), you keep your own story
+  and are told so, and you still go everywhere with the host (leash, fast
+  travel, cutscenes, missions). Load a save with the same character to share
+  theirs; when the host does, you're asked in again by yourself.
+  New and not yet tried in game: if a guest in Chapter 1
   still ends up stuck in the snow, load a save from the start of Chapter 2
   (setup adds one) and rejoin. A host in Chapter 1 is fine.
   Story co-op (new, not yet tried in game): 1-4 players locked to the host.
@@ -184,6 +194,9 @@ IN GAME
     in a free seat with them.
   - When the host starts a story mission, you're brought to it the same
     way: a 10-second countdown, then next to them.
+  - Missed the host's train or stagecoach? Left on foot as it pulls away,
+    you get a 5-second countdown, then a seat on it (Y: now). Not when
+    you're riding alongside on a horse or in a wagon of your own.
   - If the game respawns you away from the host after a death, you're put
     back next to them as soon as its screen fades in.
   - Ever stuck on a black screen? F10 twice > Lift the black screen frees

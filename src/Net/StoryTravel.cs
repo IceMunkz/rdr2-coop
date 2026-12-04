@@ -77,6 +77,26 @@ namespace RDR2Coop.Net
             return ArriveStep.Land;   // (a full vehicle, or its copy never came: beside the host as before)
         }
 
+        /// <summary>Just into the host's story (HostWorld's restore, a live catch-up, back after a dropped link): the party
+        /// moves us behind the black screen when we're not next to the host, or when they sit in a wagon, coach, boat or
+        /// train we're not in (the seat; the caller passes hostSeated only when our copy of it has a free seat: right by
+        /// them, a move for no seat gains nothing). Else the screen just comes back. Before, HostWorld put us beside the host once,
+        /// in one blocking tick, on the ground by their vehicle, and lifted its fade over the host's cutscene.</summary>
+        public static bool PlaceOnJoin(float distance, bool hostSeated, bool inHostVehicle) =>
+            StoryPull.NeedsPlacing(distance) || (hostSeated && !inHostVehicle);
+
+        /// <summary>The host's cutscene or loading is over and we're still black: moved (behind the black) when we're not next
+        /// to them, or when they sit in a wagon, coach or train we're not in and our copy of it has a free seat (a cutscene
+        /// that ends with the host on the wagon left a guest standing beside it as it drove off). Only on foot: a guest on
+        /// a horse or in a vehicle of their own keeps it. Else the screen just lifts.</summary>
+        public static bool MoveAfterCover(float distance, bool hostSeated, bool inHostVehicle, bool seatHere, bool meOnFoot) =>
+            StoryPull.NeedsPlacing(distance) || (hostSeated && !inHostVehicle && seatHere && meOnFoot);
+
+        /// <summary>The party has this long to take the placing after a join; then HostWorld does it itself, the old way
+        /// (a guest on their own, or whose party can't run: never left behind or black).</summary>
+        public const int JoinPlaceMs = 6000;
+        public static bool PlaceByHostWorld(long sinceMs) => sinceMs >= JoinPlaceMs;
+
         /// <summary>After the host jumped (HostJump): to them now, behind the black screen, once they're up and not in a
         /// cutscene or loading of their own (that one takes us along anyway), unless we're next to them already.</summary>
         public static bool FollowJump(bool jumped, bool hostHidden, bool hostDown, float distance) =>
@@ -110,6 +130,47 @@ namespace RDR2Coop.Net
         public static bool StayCovered(bool hostHidden, bool hostFailing, bool lifted) => (hostHidden || hostFailing) && !lifted;
     }
 
+    /// <summary>A guest left on the platform: the host rides as a passenger (a stagecoach, a wagon someone else drives, a
+    /// train seat) or stands on a moving train or boat, and it's pulling away while the guest is on foot. A short
+    /// countdown (AskMs, Y: now) puts them in a free seat of it, or on board by the host's stand-in (the arrival's Seat
+    /// and on-board steps), instead of the 10 s countdown once it's 300 m off. Never for a guest on a horse or in a
+    /// vehicle of their own (riding alongside on purpose), nor for a host who drives (they can stop).</summary>
+    public sealed class MissedRide
+    {
+        /// <summary>This far from the host...</summary>
+        public const float LeftM = 40f;
+        /// <summary>...while their vehicle goes faster than a walk (m/s)...</summary>
+        public const float MovingMs = 4f;
+        /// <summary>...for this long (not a moment's gap while boarding): missed it.</summary>
+        public const int SeenMs = 2500;
+        /// <summary>The countdown before boarding: shorter than the 300 m one, the vehicle is getting away.</summary>
+        public const int AskMs = 5000;
+
+        long _since = -1;
+
+        /// <summary>The host sits in a vehicle someone else drives (a seat, not the reins).</summary>
+        public static bool HostPassenger(PlayerState host) =>
+            StoryTravel.HostSeated(host) && host.Seat >= 0 && (host.Flags & StateFlags.Driving) == 0 && !host.Dead;
+
+        /// <summary>The host rides off: as a passenger, or on foot on a moving train or boat.</summary>
+        public static bool HostRidesOff(PlayerState host) => HostPassenger(host) || StoryTravel.HostOnMovingFloor(host);
+
+        public static float Speed(PlayerState host) => (float)Math.Sqrt(host.Velocity.X * host.Velocity.X + host.Velocity.Y * host.Velocity.Y);
+
+        /// <summary>Every tick. hostRidesOff/hostSpeed: the host's ride (HostRidesOff); roomHere: our copy of their vehicle
+        /// is here with a free seat, or their stand-in is here on our copy of the train (else boarding would only land us
+        /// beside the track, and it'd go again); meOnFoot: not on a horse (ours or behind someone), not in any vehicle.
+        /// True once missed for SeenMs.</summary>
+        public bool Tick(bool hostRidesOff, float hostSpeed, bool roomHere, bool meOnFoot, float distance, long now)
+        {
+            if (!(hostRidesOff && hostSpeed > MovingMs && roomHere && meOnFoot && distance > LeftM)) { _since = -1; return false; }
+            if (_since < 0) _since = now;
+            return now - _since >= SeenMs;
+        }
+
+        public void Reset() => _since = -1;
+    }
+
     /// <summary>Watches the host's states for a jump: further than JumpM between two states, faster than anything rides.</summary>
     public sealed class HostJump
     {
@@ -132,7 +193,10 @@ namespace RDR2Coop.Net
         public bool Seen(Vec3 at, int timeMs, long now)
         {
             if (_has && timeMs == _lastMs) return false;
-            bool jumped = _has && IsJump(_last, _lastMs, at, timeMs);
+            // Their mod started again (the clock went back: a save loaded, back from the menu) somewhere else: a jump too,
+            // whatever the time between (a loading screen): we go to them. Before, a new start was never one.
+            bool restarted = _has && StoryPull.HostRestarted(_lastMs, timeMs) && Vec3.Distance(_last, at) > JumpM;
+            bool jumped = _has && (IsJump(_last, _lastMs, at, timeMs) || restarted);
             if (jumped) { _jumpedAt = now; LastM = Vec3.Distance(_last, at); }
             _has = true; _last = at; _lastMs = timeMs;
             return jumped;
@@ -147,7 +211,7 @@ namespace RDR2Coop.Net
         public void Reset() { _has = false; _jumpedAt = -1; }
 
         /// <summary>From one state (at fromMs, the host's clock) to the next: a jump. A clock that went back (their mod
-        /// started again) is no jump, just a new start.</summary>
+        /// started again) is no jump here, just a new start (Seen counts one far away as a jump).</summary>
         public static bool IsJump(Vec3 from, int fromMs, Vec3 to, int toMs)
         {
             float d = Vec3.Distance(from, to);

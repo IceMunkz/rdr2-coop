@@ -57,11 +57,22 @@ namespace RDR2Coop.Mod
         /// <summary>MissionParty holds its mission countdown and moves: the host's world is on its way
         /// and we're placed next to the host by it (set every tick).</summary>
         public static bool HoldsParty { get; private set; }
+        /// <summary>Just into the host's story (a restore, a live catch-up, back after a dropped link): MissionParty puts us
+        /// next to the host its own way (a seat in their wagon or train, their interior loaded, black through their
+        /// cutscene) and calls TakePlace. Set every tick. Not taken within StoryTravel.JoinPlaceMs: we do it ourselves.</summary>
+        public static bool PlaceWanted { get; private set; }
+        static bool _placeTaken;
+        public static void TakePlace() { _placeTaken = true; PlaceWanted = false; }
+        /// <summary>The host plays another character than us (the epilogue's John, or Arthur): their story stays out of our
+        /// game while they do (StoryCharacter); we're still with them (MissionParty).</summary>
+        public static bool Refused { get; private set; }
+        uint _refusedHostPed;   // the host's ped model when refused: a change (another save loaded) tries again
+
         /// <summary>A join ends our own story mission (CoopScript's "load a save outside a mission" warning isn't needed).</summary>
 #if NET48
         public static bool EndsOwnMissions => false;   // no thread list in the SHDN build: a guest's own mission still blocks the join
 #else
-        public static bool EndsOwnMissions => On && !Sync.OwnMissionsAsGuest;
+        public static bool EndsOwnMissions => On && !Refused && !Sync.OwnMissionsAsGuest;
 #endif
 
         // host
@@ -88,6 +99,8 @@ namespace RDR2Coop.Mod
         string _endOwn;                // this join ends our own story mission (its name), else null
         bool _ownEnded;                // ... ended (the swap's step 0)
         bool _placePending;            // in the host's story, to be put next to the host once its position is known
+        long _placeSinceMs;            // ... since (the party has StoryTravel.JoinPlaceMs to take it)
+        bool _placeFaded;              // ... and the restore's fade is kept out for it (the party's black screen takes over)
         long _waitingSinceMs = -1;     // when we started waiting for the host's world (the party holds meanwhile)
         SaveGuard _guard;              // set = we're (or may be) in someone else's story: saves guarded
         long _connectedMs = -1, _lastAskMs, _lastMissMs, _lastGuardMs, _lastChunkAskMs, _leaveFailedMs = -RetryLeaveMs;
@@ -95,6 +108,9 @@ namespace RDR2Coop.Mod
         int _swapStep, _leftRepeats;
         long _swapMs;
         byte _host;
+        string _hostName;              // the host's name while they're here: the same player back under a new id is no new host
+        int _hostClock;                // the host's mod clock in their last state (StoryPull.HostRestarted)
+        bool _hostClockSeen;
         readonly Func<byte, PlayerState?> _stateOf;
 
         public HostWorld(Func<byte, PlayerState?> stateOf) { _stateOf = stateOf; }
@@ -104,6 +120,13 @@ namespace RDR2Coop.Mod
         /// <summary>Every frame, connected or not, host or guest.</summary>
         public void Tick(ServerLink link, long now)
         {
+            PlaceWanted = false;
+            if (_placeTaken)
+            {
+                _placeTaken = false;
+                if (_placePending) CoopScript.Log("host world: the party puts us next to the host");
+                _placePending = false; _placeFaded = false;   // the screen is the party's now
+            }
             if (_g == G.Swapping || _g == G.Leaving) { HoldsParty = _g == G.Swapping; SwapTick(link, now); return; }
             GuardTick(now);
             CheckpointTick(now);
@@ -114,10 +137,14 @@ namespace RDR2Coop.Mod
             if (connected && link.IAmHost && !InHostStory && _g == G.Off) { HoldsParty = false; _waitingSinceMs = -1; HostTick(link, now); return; }
             bool inSession = connected && !link.IAmHost && link.Roster.Count > 1;
             GuestTick(link, inSession, now);
+            PlaceWanted = _placePending && InHostStory && inSession && _g == G.Joined;
+            // Never black for nothing: the fade kept out for the party's placing comes back once there's no placing to do.
+            if (_placeFaded && !PlaceWanted) { _placeFaded = false; CAM.DO_SCREEN_FADE_IN(800); CoopScript.Log("host world: no placing to do now: screen back"); }
             // The party waits while the host's world is on its way (we're placed by it, not asked to ride over).
-            bool waiting = On && inSession && (!InHostStory || _reasking) && (_g == G.Off || _g == G.Asking);
+            bool waiting = On && !Refused && inSession && (!InHostStory || _reasking) && (_g == G.Off || _g == G.Asking);
             if (!waiting) _waitingSinceMs = -1; else if (_waitingSinceMs < 0) _waitingSinceMs = now;
-            HoldsParty = StoryPull.HoldParty(Swapping, _placePending && InHostStory && inSession, waiting, _waitingSinceMs, now);
+            // (Held while we place ourselves: only once the party didn't, after StoryTravel.JoinPlaceMs.)
+            HoldsParty = StoryPull.HoldParty(Swapping, _placePending && InHostStory && inSession && StoryTravel.PlaceByHostWorld(now - _placeSinceMs), waiting, _waitingSinceMs, now);
         }
 
         // ---- host ----------------------------------------------------------------------------------------------
@@ -224,21 +251,57 @@ namespace RDR2Coop.Mod
                 if (now - _leaveFailedMs >= RetryLeaveMs && Idle()) BeginSwap(link, now);
                 return;
             }
+            if (want && _host != 0 && link.HostId == _host) _hostName = link.NameOf(_host);
             // Leaving: out of the host's session for DropGraceMs (the saves stay guarded meanwhile), or a new host.
             if (InHostStory && !want)
             {
-                if (_outSinceMs < 0) { _outSinceMs = now; CoopScript.Log($"host world: out of the host's session: staying in their story for {DropGraceMs / 1000} s in case it's a blip"); }
+                if (_outSinceMs < 0)
+                {
+                    _outSinceMs = now;
+                    CoopScript.Log($"host world: out of the host's session: staying in their story for {DropGraceMs / 1000} s in case it's a blip");
+                    CoopScript.Say($"Co-op: out of {_hostName ?? "the host"}'s game - you stay in their story for {DropGraceMs / 1000} s in case they're back");
+                }
                 if (now - _outSinceMs >= DropGraceMs) { _outSinceMs = -1; BeginLeave("out of the host's session"); }
                 return;
             }
-            if (_outSinceMs >= 0)
+            // The host's player back under a new id (their game or link started again): the same host, not a new one.
+            bool sameHostBack = InHostStory && link.HostId != _host && StoryPull.SameHost(_hostName, link.NameOf(link.HostId));
+            if (_outSinceMs >= 0 || sameHostBack)
             {
+                if (InHostStory && (link.HostId == _host || sameHostBack))
+                {
+                    // Their first state says whether their game started again meanwhile (a save loaded, back from the menu).
+                    if (!(_stateOf(link.HostId) is PlayerState back)) return;
+                    _outSinceMs = -1;
+                    bool restarted = sameHostBack || (_hostClockSeen && StoryPull.HostRestarted(_hostClock, back.TimeMs));
+                    if (link.HostId != _host) CoopScript.Log($"host world: {_hostName} is back as player {link.HostId} (was {_host}): the same host");
+                    _host = link.HostId; _hostClock = back.TimeMs; _hostClockSeen = true;
+                    // Next to the host now, whatever the catch-up waits for (their mission or cutscene: the stream goes on
+                    // meanwhile, and the sums fix what we missed): not a 10 s countdown in the middle of their mission.
+                    WantPlace(now, false);
+                    // Whatever changed meanwhile, in one catch-up: after their game started again a full restore (it may
+                    // be another save), else live when the camp is the same. Then next to the host.
+                    Reask(link, restarted ? "back in the host's session; their game started again (a save loaded?)" : "back in the host's session", StoryPull.LiveCatchUp(restarted));
+                    if (restarted) CoopScript.Say($"Co-op: {_hostName ?? link.NameOf(_host)}'s game started again - taking their story again");
+                    return;
+                }
                 _outSinceMs = -1;
-                // Whatever changed meanwhile, in one catch-up: live when the camp is the same, else a restore. Then next
-                // to the host (the user: "we should both start in the same place").
-                if (InHostStory && link.HostId == _host) { Reask(link, "back in the host's session", true); return; }
             }
             if (InHostStory && link.HostId != _host) { BeginLeave("the host changed"); return; }
+            // The host's game started again while we stayed in the session (a save loaded, back from the menu; the link
+            // held): their story again, in full, and next to them.
+            if (InHostStory && link.HostId == _host && _stateOf(_host) is PlayerState hc && hc.TimeMs != _hostClock)
+            {
+                bool restarted = _hostClockSeen && StoryPull.HostRestarted(_hostClock, hc.TimeMs);
+                // Mid catch-up or restore: the old clock is kept, so the restart is seen again once that's done.
+                if (!restarted || _g == G.Joined) { _hostClock = hc.TimeMs; _hostClockSeen = true; }
+                if (restarted && _g == G.Joined)
+                {
+                    WantPlace(now, false);
+                    Reask(link, "the host's game started again (a save loaded?)", StoryPull.LiveCatchUp(true));
+                    CoopScript.Say($"Co-op: {_hostName ?? link.NameOf(_host)}'s game started again - taking their story again");
+                }
+            }
             if (!want)
             {
                 _connectedMs = -1;
@@ -246,14 +309,23 @@ namespace RDR2Coop.Mod
                 return;
             }
             if (_connectedMs < 0) _connectedMs = now;
+            if (Refused && !InHostStory)
+            {
+                if (link.HostId != _host) { Refused = false; _refusedHostPed = 0; }   // another host: try theirs
+                else if (_stateOf(_host) is PlayerState rs && StoryCharacter.Retry(_refusedHostPed, rs.PedModel))
+                {
+                    Refused = false; _refusedHostPed = 0;
+                    CoopScript.Log($"host world: {link.NameOf(_host)} plays another character now ({StoryCharacter.Name(rs.PedModel) ?? rs.PedModel.ToString("X8")}): asking for their story again");
+                }
+            }
             if (_g == G.Joined && _reaskDeferred != null && !HostOccupied())
             {
                 string why = _reaskDeferred; _reaskDeferred = null;
                 Reask(link, why + " (the host's mission or cutscene is over now)", _reaskDeferredLive);
                 return;
             }
-            if (_g == G.Joined && _placePending) PlaceTick(link);
-            if (_g == G.Off && !InHostStory && now - _connectedMs > JoinAfterMs && CanJoin())
+            if (_g == G.Joined && _placePending) PlaceTick(link, now);
+            if (_g == G.Off && !InHostStory && !Refused && now - _connectedMs > JoinAfterMs && CanJoin())
             {
                 if (!Ready()) { CoopScript.Log("host world: this game's globals don't match the 1491.50 layout: staying in our own world"); On = false; return; }
                 StartAsking(link.HostId);
@@ -273,13 +345,14 @@ namespace RDR2Coop.Mod
                 // (a guest pressed Y a minute after joining and got the join-time snapshot instead, 30 Oct; the same
                 // again, 31 Oct). Nor before our own story's autosave: a guest rejoined 1 s after taking it back, so the game
                 // saved the host's story instead and the guard threw that away.
-                if (_pending != null && _reasking && StoryPull.CatchUpLive(_reaskLive, _world, _pending)) { CatchUp(link); return; }
+                if (_pending != null && _reasking && StoryPull.CatchUpLive(_reaskLive, _world, _pending)) { CatchUp(link, now); return; }
                 if (_pending != null && (_reasking ? Idle() : CanJoin()) && _askRecoverMs < 0 && _autosaveAt < 0) BeginSwap(link, now);
             }
         }
 
         void StartAsking(byte host, bool live = false)
         {
+            if (host != _host) _hostClockSeen = false;
             _reaskDeferred = null;
             _host = host; _asm.Reset(); _pending = null; _lastAskMs = 0; _lastDiffSeq = 0; _lastSumsSeq = uint.MaxValue;
             _reasking = InHostStory; _reaskLive = live && _reasking; _g = G.Asking;
@@ -287,21 +360,44 @@ namespace RDR2Coop.Mod
 
         // Back from a link blip in the same camp: the host's world written into our live globals, as the diffs we missed
         // would have been (they're written live all the time; only a camp move needs the restore). No black screen.
-        void CatchUp(ServerLink link)
+        void CatchUp(ServerLink link, long now)
         {
             var changed = WorldLayout.CatchUp(_world, _pending);
             WriteLive(changed);
             CoopScript.Log($"host world: caught up live with {link.NameOf(_host)}'s story ({changed.Count} values changed, same camp: no restore)");
             CoopScript.Say("Co-op: caught up with the host's story");
             _pending = null; _reasking = false; _reaskLive = false;
-            _placePending = true;
+            WantPlace(now, false);
             _g = G.Joined;
         }
 
-        // Joined (a restore before the host's position was known, or a live catch-up): next to the host, behind a fade,
-        // once we can be moved. Never mid mini-game or while the party has us hidden for the host's cutscene.
-        void PlaceTick(ServerLink link)
+        // To be put next to the host; faded: the restore's fade is kept out till then.
+        void WantPlace(long now, bool faded)
         {
+            _placePending = true; _placeSinceMs = now; _placeFaded = faded;
+        }
+
+        // Joined and not placed by the party within StoryTravel.JoinPlaceMs (on our own, the host's game doesn't bring
+        // guests, a mini-game): next to the host, behind a fade, once we can be moved, the old way. Never mid mini-game
+        // or while the party has us hidden for the host's cutscene.
+        void PlaceTick(ServerLink link, long now)
+        {
+            if (!StoryTravel.PlaceByHostWorld(now - _placeSinceMs)) return;   // the party's to do (MissionParty.JoinPlace)
+            if (_placeFaded)
+            {
+                // Still black from the restore: moved under it, then the screen comes back (no fade in and out again).
+                _placeFaded = false;
+                CoopScript.Log($"host world: the party didn't place us within {StoryTravel.JoinPlaceMs / 1000} s: placing us ourselves");
+                var p = Game.Player.Character;
+                if (_stateOf(_host) is PlayerState h0 && p != null && p.Exists() && !ENTITY.IS_ENTITY_DEAD(p.Handle) && !Activities.Busy)
+                {
+                    _placePending = false;
+                    float d0 = p.Position.DistanceTo(CoopScript.ToGame(h0.Position));
+                    if (StoryPull.NeedsPlacing(d0)) { MissionParty.MoveTo(h0, link.MyId); CoopScript.Log($"host world: put next to {link.NameOf(_host)} ({d0:0} m away)"); }
+                }
+                CAM.DO_SCREEN_FADE_IN(800);
+                return;
+            }
             if (!(_stateOf(_host) is PlayerState host)) return;
             var me = Game.Player.Character;
             if (me == null || !me.Exists() || ENTITY.IS_ENTITY_DEAD(me.Handle) || Activities.Busy || Cutscenes.Playing
@@ -323,15 +419,10 @@ namespace RDR2Coop.Mod
             {
                 if (_g != G.Asking || _pending != null) return;   // late resent pieces after the world is complete
                 var w = _asm.Add(text);
+                // Another character's world (the host in the epilogue as John and we're Arthur, or the other way round):
+                // seen on the first piece, not after the whole transfer. Refused (StoryCharacter): we keep our own story.
+                if (_asm.Started && StoryCharacter.Mismatch(_asm.Model, (uint)MissionProbe.GInt(Model))) { Refuse(link, from, $"the host's world is another character's ({_asm.Model:X8}, ours {(uint)MissionProbe.GInt(Model):X8})"); return; }
                 if (w == null) return;
-                if (_asm.Model != (uint)MissionProbe.GInt(Model))
-                {
-                    CoopScript.Log($"host world: the host plays another character ({_asm.Model:X8}, we're {(uint)MissionProbe.GInt(Model):X8}): staying in our own world");
-                    CoopScript.Say($"Co-op: {link.NameOf(from)} plays a different character, so you stay in your own story for now");
-                    On = false;
-                    if (InHostStory) BeginLeave("the host plays another character"); else { _g = G.Off; _pending = null; }
-                    return;
-                }
                 _pending = w; _pendingOwn = false;
                 CoopScript.Log($"host world: {link.NameOf(from)}'s world is here (camp {(int)(uint)w[Camp - WorldLayout.First]}, ours {MissionProbe.GInt(Camp)})");
                 return;
@@ -346,6 +437,9 @@ namespace RDR2Coop.Mod
                 int campWas = (int)(uint)_world[Camp - WorldLayout.First];
                 var changed = WorldShare.Apply(text, _world);
                 if (changed == null) return;
+                // The host's story moved to the other man (the epilogue began, or they loaded a save with him): none of it
+                // goes into our game; our own story comes back.
+                if (StoryCharacter.Switched(changed, _world, (uint)MissionProbe.GInt(Model))) { Refuse(link, from, "the host's story moved to another character"); return; }
                 WriteLive(changed);
                 if ((int)(uint)_world[Camp - WorldLayout.First] != campWas) Reask(link, "the host's camp moved");
             }
@@ -360,6 +454,22 @@ namespace RDR2Coop.Mod
                 foreach (int c in bad.Take(8)) link.SendNotice(from, NoticeKind.WorldShare, "chunk " + c);
             }
             else if (text == "reswap") Reask(link, "the host's camp moved");
+        }
+
+        // The host's world is another character's: their story stays out of our game (or ours comes back, if theirs was
+        // in), said once, plainly. MissionParty keeps us with them all the same. Asked again when their character changes.
+        void Refuse(ServerLink link, byte from, string why)
+        {
+            uint hostPed = _stateOf(from) is PlayerState hs ? hs.PedModel : 0u;
+            var me = Game.Player.Character;
+            uint myPed = me != null && me.Exists() ? ENTITY.GET_ENTITY_MODEL(me.Handle) : 0u;
+            bool was = Refused;
+            Refused = true; _refusedHostPed = hostPed;
+            _asm.Reset();
+            CoopScript.Log($"host world: {why}: {link.NameOf(from)} plays {StoryCharacter.Name(hostPed) ?? "another character"}, we play {StoryCharacter.Name(myPed) ?? "ours"}: "
+                           + (InHostStory ? "taking our own story back" : "staying in our own story") + "; still with them (leash, fast travel, cutscenes)");
+            if (!was) Notify.Say(StoryCharacter.Refusal(link.NameOf(from), StoryCharacter.Name(hostPed), StoryCharacter.Name(myPed)), SayLevel.Important);
+            if (InHostStory) BeginLeave(null); else { _g = G.Off; _pending = null; }
         }
 
         // live: the world may be written live if the camp is the same (a blip); a camp move always restores.
@@ -530,6 +640,7 @@ namespace RDR2Coop.Mod
         {
             if (why != null) CoopScript.Log($"host world: {why}: taking our own story back");
             _world = null; _reasking = false; _reaskLive = false; _placePending = false; _reaskDeferred = null; _asm.Reset();
+            if (_placeFaded) { _placeFaded = false; CAM.DO_SCREEN_FADE_IN(800); }
             try
             {
                 var bytes = File.ReadAllBytes(OwnFile);
@@ -550,6 +661,7 @@ namespace RDR2Coop.Mod
         /// <summary>The mod stopping (Insert) mid-restore: never leave the player frozen behind a black screen.</summary>
         public unsafe void OnAbort()
         {
+            if (_placeFaded) { _placeFaded = false; CAM.DO_SCREEN_FADE_IN(500); }
             if (!Swapping) return;
             if ((MissionProbe.GInt(Flags) & 32) != 0) *(int*)Ptr(Spawned) |= 4096;
             *(int*)Ptr(Flags) &= ~4096;
@@ -670,12 +782,15 @@ namespace RDR2Coop.Mod
                     CopyFlowToLive();
                     CoopScript.Log($"host world: restore finished in {t} ms (camp {MissionProbe.GInt(Camp)})");
                     if (_endOwn != null) { ClearEndedMission(); _endOwn = null; }
+                    _placeFaded = false;
                     if (!_pendingOwn)
                     {
-                        // Next to the host before the fade lifts; with no position yet, as soon as there is one.
-                        if (_stateOf(_host) is PlayerState host) MissionParty.MoveTo(host, link?.MyId ?? 0); else _placePending = true;
+                        // Next to the host by the party (MissionParty.JoinPlace: a free seat in their wagon or train, their
+                        // interior loaded, black through their cutscene), under this fade, kept out till then (never longer
+                        // than StoryTravel.JoinPlaceMs). With no position yet: as soon as there is one, the fade lifts now.
+                        WantPlace(now, _stateOf(_host).HasValue);
                     }
-                    CAM.DO_SCREEN_FADE_IN(800);
+                    if (!_placeFaded) CAM.DO_SCREEN_FADE_IN(800);
                     Swapping = false;
                     _pending = null;
                     if (_pendingOwn)

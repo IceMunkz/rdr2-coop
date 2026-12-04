@@ -43,11 +43,67 @@ namespace RDR2Coop.Net
 
         public static bool NeedsPlacing(float distanceToHost) => distanceToHost > NextToM;
 
+        /// <summary>The host back under another player id (their game or link started again, the server gave them a new
+        /// one): the same player by name, not a new host. Before, any id change took the guest's own story back, then the
+        /// host's again: two restores for one restart.</summary>
+        public static bool SameHost(string wasName, string nowName) => !string.IsNullOrEmpty(wasName) && wasName == nowName;
+
+        /// <summary>The host's mod clock (PlayerState.TimeMs) went back this much or more: their mod started again (a save
+        /// loaded, quit to the menu and back, a restart). A late packet is milliseconds old, never seconds.</summary>
+        public const int ClockBackMs = 5000;
+        public static bool HostRestarted(int lastMs, int nowMs) => nowMs < lastMs - ClockBackMs;
+
+        /// <summary>How a guest already in the host's story takes it again when the host is back: after the host's game
+        /// started again (perhaps another save) a full restore, the world's scripts started afresh; after a link blip,
+        /// live when the camp is the same (CatchUpLive).</summary>
+        public static bool LiveCatchUp(bool hostRestarted) => !hostRestarted;
+
         /// <summary>A guest already in the host's story takes it again (the camp moved, back after a blip) only once
         /// the host isn't in a mission, a cutscene or a fade: a chapter's end moves the camp mid-mission, and the restore
         /// blacked the guest out and restarted its scripts under the host's cutscene (from Erekle2909's fork).</summary>
         public static bool HostOccupied(StateFlags hostFlags) =>
             (hostFlags & (StateFlags.InMission | StateFlags.InCutscene | StateFlags.ScreenFaded)) != 0;
+    }
+
+    /// <summary>Who each player plays (Arthur, or John in the epilogue), and what a guest whose host plays the other man
+    /// gets. A guest's game takes the host's story through the restore (Mod/HostWorld.cs), and the world's player
+    /// character (Global_79) is the host's, not the guest's own (WorldLayout.Own keeps the guest's outfits, horse and
+    /// items: Arthur's on John, or John's on Arthur). Neither mix has ever been tried in a game, and a world with the
+    /// other man's scripts, camp and missions is where a crash or a stuck story would come from, so it's refused: the
+    /// guest keeps their own story and world, and is still locked to the host (the 300 m leash, the host's fast travel,
+    /// cutscenes and missions take them along). Refused for the host's character as it is: one who loads a save with
+    /// the guest's character is tried again (StoryPull.Retry). The options weighed: docs/epilogue.md.</summary>
+    public static class StoryCharacter
+    {
+        /// <summary>The save global with the player character's model (the "model" field of a world transfer).</summary>
+        public const int ModelGlobal = 79;
+
+        static readonly uint Arthur = GoodsCatalog.Joaat("player_zero"), John = GoodsCatalog.Joaat("player_three");
+
+        /// <summary>"Arthur" or "John" for a player's ped model, else null (another model, or a host who appears as one).</summary>
+        public static string Name(uint pedModel) => pedModel == 0 ? null : pedModel == Arthur ? "Arthur" : pedModel == John ? "John" : null;
+
+        /// <summary>A world transfer's character (0: an older host that sent none) against ours: the two stories can't mix.</summary>
+        public static bool Mismatch(uint worldModel, uint ours) => worldModel != 0 && worldModel != ours;
+
+        /// <summary>A change from the host's stream that moves their world to another character than ours (their story
+        /// reached the epilogue, or they loaded a save with the other man): not written into our game.</summary>
+        public static bool Switched(System.Collections.Generic.ICollection<int> changed, ulong[] world, uint ours) =>
+            changed != null && world != null && changed.Contains(ModelGlobal) && Mismatch((uint)world[ModelGlobal - WorldLayout.First], ours);
+
+        /// <summary>The on-screen line when the host's story is refused for the characters. Names come from the ped models
+        /// (null when not known: a plain line).</summary>
+        public static string Refusal(string host, string hostChar, string myChar)
+        {
+            string who = hostChar != null && myChar != null && hostChar != myChar
+                ? $"{host} plays {hostChar}{(hostChar == "John" ? " (the epilogue)" : "")} and you play {myChar}"
+                : $"{host} plays a different character from you";
+            return $"Co-op: {who}, so you keep your own story. You still play together: {host}'s fast travel, cutscenes and missions take you along. To share their story, load a save with the same character.";
+        }
+
+        /// <summary>Whether to ask for the host's story again after a refusal: the host's ped model changed since (they
+        /// loaded another save). refusedAt 0: refused with no model known, never asked again this session.</summary>
+        public static bool Retry(uint refusedAt, uint hostNow) => refusedAt != 0 && hostNow != 0 && hostNow != refusedAt;
     }
 
     /// <summary>The host's side: its story goes out only once its game has been settled (not busy: restarting a

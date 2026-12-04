@@ -18,6 +18,51 @@ the server's relay.py together with the mod.
 - Companion play (`[Gameplay] CompanionPlay`, off by default): a guest keeps the companion they play for the whole
   fight. Before, one more ally joining the fight (or one dropping out) moved every guest to another companion, and
   each move stopped both companions where they stood while the mission waited for them.
+- Story co-op, staying together through one run of the host's story (not yet tried in game):
+  - The epilogue: when the host plays John and you play Arthur (or the other way round), your
+    game keeps your own story, and now says so plainly: who plays whom, that you're still taken
+    along (300 m leash, the host's fast travel, cutscenes and missions), and that a save with
+    the same character shares their story. It's decided on the first piece of the host's
+    world. A host whose story reaches the epilogue while you're in it no longer writes John's
+    world into your game: your own story comes back. A host who then loads a save with your
+    character is asked again by itself (before, one refusal lasted the whole session). Why the
+    two characters can't share a world yet, and the options: docs/epilogue.md.
+  - Joining the host's story (or coming back after a dropped connection) puts you next to the
+    host the same way their fast travel does: behind the black screen with a line saying so,
+    waiting for their interior to load, kept black through their cutscene, and into a free
+    seat of the wagon, stagecoach, boat or train they sit in. Before, the join moved you once,
+    froze the game while the ground loaded, landed you on the road beside their vehicle, and
+    lifted its fade over their cutscene. A guest back after a dropped connection is placed at
+    once even mid-mission (before: the 10-second countdown). If the party can't do it within
+    6 s (you're on your own, the host's game doesn't bring guests), the join does it the old
+    way, so you're never left black.
+  - Missing the host's train or stagecoach: when the host rides off as a passenger (a coach,
+    a train seat, a wagon someone else drives) or stands on a moving train or boat, and you're
+    left on foot 40 m behind for 2.5 s, a 5-second countdown ("<host>'s train is leaving
+    without you - aboard in 5 s. Y: go now") puts you in a free seat of it, or on board by
+    the host. Before, you waited for the 300 m countdown. Never when you're on a horse or in a
+    wagon of your own (riding alongside), when the host drives (they can stop), or when the
+    vehicle isn't here or is full (you'd only land beside the track).
+  - Staying together across a session:
+    - the host loading another save or coming back from the menu (their co-op clock starts
+      again): you take their story again in full (a restore, as it may be another save, not
+      a live patch of it) and are put next to them, with "<host>'s game started again"; the
+      same host back under a new player id is the same host, no longer a trip to your own
+      story and back (two restores);
+    - a host who starts again somewhere else counts as a jump: you're taken to them at once
+      (before, a restart was never one, and you waited for the 300 m countdown);
+    - out of the host's game (they quit, or the link dropped): "you stay in their story for
+      30 s in case they're back" on screen, not only in the log;
+    - black for the host with no word from them for 15 s: the black screen says so, and how
+      to lift it ("no word from <host> for 20 s - F10 twice > Lift the black screen, or
+      wait"), instead of "loading" for up to two minutes.
+  - A cutscene that ends with the host on a wagon, coach or train seat puts you in its free
+    seat even when you're standing right by it (before, only a guest more than 20 m off was
+    moved, and one beside it was left on the road as it drove off). Not when you're on your
+    own horse or in your own wagon.
+  - Never frozen without a black screen: while your game waits for the host's story (a
+    catch-up after a dropped connection), a move under way or a black screen for the host's
+    cutscene left you frozen with no control and nothing on screen till it came.
 - In-game UI overhaul (not yet seen in game: the layout is untested by eye):
   - Party list (top right) and the co-op menu's Players tab show a card per player: a health
     bar, HOST / YOU, what's up with them (DOWN with how to revive, paused, away, loading, in a
