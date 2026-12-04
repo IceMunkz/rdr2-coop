@@ -29,6 +29,7 @@ static class NetTests
         Run("co-op menu: four tabs, each row in its own, the keys list", CoopMenuTabs);
         Run("F10 > Settings: rows read like the mod reads the file; slow motion cycles; text kept to one line", SettingsRowRules);
         Run("text fitting: widths by letter, cut with ..., wrapped by width, long words split", TextFitRules);
+        Run("player cards: down, paused, away, loading, activity; travel; distance; signal from what arrives", PlayerCardRules);
         Run("name tags: ~codes~ out, long names cut, smaller further away", NameTagText);
         Run("honor on name tags: the game's 16 steps, labels, the notice round trip, junk refused", HonorOnTags);
         Run("nemesis tags: round trip, cleaned, under a notice's size, ranks and whose nemesis from enRage's lines", NemesisTags);
@@ -2629,6 +2630,63 @@ static class NetTests
         Check(chars.All(l => l.Length <= 5) && string.Concat(chars).Replace(" ", "") == "aaaabbbbbbbbbbbbcc", "by characters too: " + string.Join("|", chars));
         Check(TextFit.WrapChars("Ann and Bob", 46).Count == 1 && TextFit.WrapChars(null, 10).Count == 1, "short and empty");
         Check(Math.Abs(TextFit.RightX("abc", 1000f, 0.3f) + TextFit.Width("abc", 0.3f) - 1000f) < 0.01f, "right-aligned text ends at the edge");
+    }
+
+    static void PlayerCardRules()
+    {
+        var me = new Vec3(100, 200, 50);
+        PlayerCard Card(PlayerState? s, long heard = 100, float jitter = 10f, bool host = false, bool you = false, bool paused = false, string doing = null, bool train = false, string riding = null) =>
+            PlayerCard.Make(new PlayerFacts { Name = "Sam", Host = host, You = you, State = s, Me = me, HeardAgoMs = you ? -1 : heard, JitterMs = jitter,
+                                              Paused = paused, Doing = doing, OnTrain = train, RidingWith = riding, ReviveKey = "F7" });
+        var st = new PlayerState { Position = new Vec3(100, 440, 50), Health = 204 };
+        var c = Card(st, host: true);
+        Check(c.Name == "Sam" && c.Tag == "host" && Math.Abs(c.Health - 0.8f) < 0.01f && c.State == "" && c.Travel == "on foot", "a plain card");
+        Check(c.Where == "240 m N" && c.WhereTone == CardTone.Normal && c.Signal == "good" && c.SignalTone == CardTone.Good, "where and signal: " + c.Where + " " + c.Signal);
+        Check(c.Line() == "Sam (host)   80%   on foot   240 m N", "the one-line form: " + c.Line());
+        Check(c.Details() == "on foot  -  240 m N  -  signal good", "the menu's second line: " + c.Details());
+        var mine = Card(new PlayerState { Position = me, Health = 255 }, you: true, host: true);
+        Check(mine.Tag == "you, host" && mine.Where == "" && mine.Signal == "" && mine.Line() == "Sam (you, host)   100%   on foot", "our own card: " + mine.Line());
+        Check(Card(null).State == "joining..." && Card(null).Health < 0f && Card(null).Travel == "", "no state yet");
+        var down = st; down.Flags = StateFlags.Downed;
+        var dc = Card(down);
+        Check(dc.State == "DOWN" && dc.StateTone == CardTone.Alert && dc.Hint == "hold F7 next to them" && dc.Worst == CardTone.Alert, "a partner down: how to help");
+        Check(Card(down, you: true).State == "you're down" && Card(down, you: true).Hint.Contains("revive"), "we're down");
+        down.Flags = StateFlags.Downed | StateFlags.Dead;
+        Check(Card(down).State == "dead", "dead beats down");
+        Check(Card(st, paused: true).State == "paused" && Card(st, paused: true).StateTone == CardTone.Notice, "paused (the group pause)");
+        Check(Card(st, heard: 25000).State == "away" && Card(st, heard: 25000).Signal.StartsWith("lost 25") && Card(st, heard: 25000).SignalTone == CardTone.Alert, "silent long: away, signal lost");
+        Check(Card(st, heard: 3000).Signal == "slow" && Card(st, heard: 3000).State == "", "a few seconds late: slow");
+        Check(Card(st, heard: 6000).Signal == "lost 6 s" && Card(st, jitter: 90f).Signal == "uneven", "lost, uneven");
+        var cut = st; cut.Flags = StateFlags.InCutscene;
+        Check(Card(cut, heard: 30000).State == "in a cutscene" && Card(cut, heard: 30000).Signal == "quiet" && Card(cut, heard: 30000).SignalTone == CardTone.Quiet, "a cutscene explains the silence");
+        var fade = st; fade.Flags = StateFlags.ScreenFaded;
+        Check(Card(fade).State == "loading", "faded: loading");
+        Check(Card(st, doing: "is fishing").State == "fishing" && Card(st, doing: "~r~is <b>fishing").State == "bfishing", "an activity, cleaned: " + Card(st, doing: "~r~is <b>fishing").State);
+        var mission = st; mission.Flags = StateFlags.InMission;
+        Check(Card(mission).State == "in a mission", "in a story mission");
+        var horse = st; horse.Flags = StateFlags.Mounted;
+        Check(Card(horse).Travel == "on horseback", "horse");
+        var wagon = st; wagon.VehicleId = 5; wagon.Seat = -1;
+        Check(Card(wagon).Travel == "driving", "driving");
+        wagon.Seat = 1;
+        Check(Card(wagon).Travel == "riding along" && Card(wagon, train: true).Travel == "on a train", "passenger, train");
+        wagon.Seat = -1;
+        Check(Card(wagon, train: true).Travel == "driving a train", "the engineer");
+        var behind = st; behind.RidingWith = 3;
+        Check(Card(behind, riding: "Ann").Travel == "behind Ann" && Card(behind).Travel == "riding double", "riding double");
+        var swim = st; swim.Pose = PoseFlags.Swimming;
+        Check(Card(swim).Travel == "swimming", "swimming");
+        var far = st; far.Position = new Vec3(100, 2700, 50);
+        Check(Card(far).Where == "far, 2.5 km N" && Card(far).WhereTone == CardTone.Notice, "far away: " + Card(far).Where);
+        var unknown = st; unknown.Health = 0;
+        Check(Card(unknown).Health < 0f && !Card(unknown).Line().Contains("%"), "older builds send no health");
+        Check(PlayerCard.CleanName("~e~Evil\n<font>" + new string('x', 30)) == "eEvilfont" + new string('x', 11) && PlayerCard.CleanName("~~") == "?", "names cleaned");
+        var a = PlayerCard.Make(new PlayerFacts { Name = "zed", State = st, Me = me });
+        var b = PlayerCard.Make(new PlayerFacts { Name = "Amy", State = st, Me = me });
+        var h = PlayerCard.Make(new PlayerFacts { Name = "Host", Host = true, State = st, Me = me });
+        var y = PlayerCard.Make(new PlayerFacts { Name = "Me", You = true, State = st, Me = me });
+        var order = PlayerCard.Order(new[] { (a, false, false), (h, false, true), (b, false, false), (y, true, false) });
+        Check(order.Select(o => o.Name).SequenceEqual(new[] { "Me", "Host", "Amy", "zed" }), "us, the host, then by name");
     }
 
     static void NameTagText()

@@ -21,7 +21,7 @@ using Screen = RDR2.UI.Screen;
 
 namespace RDR2Coop.Mod
 {
-    public class CoopScript : Script
+    public partial class CoopScript : Script   // the UI's side: CoopHud.cs
     {
         sealed class Remote
         {
@@ -718,7 +718,7 @@ namespace RDR2Coop.Mod
                 _owned.DropGuest(id, _clock.ElapsedMilliseconds);   // its migration loans end (its mirror's Clear hands the peds back)
                 _remotes[id].Puppet?.Delete();
                 SlowMo.Forget(id);
-                _honor.Forget(id);
+                _honor.Forget(id); Activities.Forget(id);
                 Blips.Remove(ref _remotes[id].FarBlip);
                 _remotes.Remove(id);
             }
@@ -1313,8 +1313,7 @@ namespace RDR2Coop.Mod
             _revive.Tick(_link, me, _down.IsDown, id => _remotes.TryGetValue(id, out var vr) && vr.HasLast ? vr.Last : (PlayerState?)null,
                          id => _remotes.TryGetValue(id, out var vp) ? vp.Puppet : null, now);
             Trace("tick: party list");
-            _partyList.Tick(_link, id => _remotes.TryGetValue(id, out var pl) && pl.HasLast ? pl.Last : (PlayerState?)null, me, _down.IsDown, now,
-                            !_browser.IsOpen);   // not drawn while the co-op menu is open (it lists them): it sat over the menu's corner
+            _partyList.Tick(() => PlayerCards(me, now), MaxPlayers, now, !_browser.IsOpen);   // not drawn while the co-op menu is open (it lists them): it sat over the menu's corner
             Kills.Tick(_link, bubble || owner == myId, me.Handle, puppets, now);
             _scoreboard.Tick(_link, now, _contests.Showing);   // the contest panel has the slot while it shows
             _contests.Tick(_link, myPos, now);

@@ -4,6 +4,13 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- In-game UI overhaul (not yet seen in game: the layout is untested by eye):
+  - Party list (top right) and the co-op menu's Players tab show a card per player: a health
+    bar, HOST / YOU, what's up with them (DOWN with how to revive, paused, away, loading, in a
+    cutscene, fishing...), how they travel (on foot, on horseback, driving, riding along, on a
+    train, behind a partner), how far and which way, and their signal (good, uneven, slow,
+    lost: how their positions arrive; there's no true ping in protocol 14). Down or lost
+    partners turn orange and pop the list up.
 - Story co-op is locked to the host: 1-4 players move with them. A guest roams up to 300 m;
   past that a 10-second countdown brings them back (Y: now). The host's fast travel, sleep,
   cutscenes, loading screens and story missions take everyone along. "Go off on my own" and

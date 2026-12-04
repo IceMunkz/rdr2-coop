@@ -39,7 +39,7 @@ namespace RDR2Coop.Mod
     {
         public static readonly List<MenuExtra> Extras = new List<MenuExtra>();
         public static Func<string> Status;   // one line under the title: hosting, in whose game, or connecting
-        public static Func<IList<(string text, bool alert)>> People;   // the Players tab's top: one line per player
+        public static Func<IList<PlayerCard>> People;   // the Players tab's top: one card per player (src/Net/PlayerCard.cs)
 
         enum Mode { Closed, List, Password, Search, Code }
         const int KeyboardPassword = 2;   // KTEXTTYPE_PASSWORD
@@ -342,7 +342,7 @@ namespace RDR2Coop.Mod
         // Layout on the 1280x720 grid, in the game's own pause-menu style: a framed panel on its ink texture, the game's
         // title and body fonts, tabs along the top, the list on the left, what the chosen row does on the right, and
         // the keys along the bottom. Colours: near-black panel, cream text, dimmer grey for the secondary, Rockstar red.
-        const float X0 = 110f, Y0 = 56f, W = 1060f, H = 608f, Pad = 30f, RowH = 30f, ListW = 560f, PersonH = 26f;
+        const float X0 = 110f, Y0 = 56f, W = 1060f, H = 608f, Pad = 30f, RowH = 30f, ListW = 560f, PersonH = 42f;
         static readonly Color Cream = Color.FromArgb(255, 237, 233, 223), Text = Color.FromArgb(255, 220, 216, 206),   // bone
                               Dim = Color.FromArgb(255, 148, 143, 134), Faint = Color.FromArgb(255, 104, 100, 94),     // ash
                               Red = Color.FromArgb(255, 176, 26, 24), Back = Color.FromArgb(238, 10, 9, 8),             // Rockstar red, ink
@@ -423,18 +423,14 @@ namespace RDR2Coop.Mod
             float ly = top + 20f;
             if (Tabs[_tab] == CoopMenu.Players)
             {
-                IList<(string text, bool alert)> people = null;
+                IList<PlayerCard> people = null;
                 try { people = People?.Invoke(); } catch (Exception e) { CoopScript.Log("menu people: " + e.Message); }
                 if (people != null && people.Count > 0)
                 {
                     Ui.TextAt("WHO'S HERE", X0 + Pad + 14f, ly - 2f, 0.26f, Faint, Ui.TitleFont);
                     ly += 22f;
-                    foreach (var p in people.Take(4))
-                    {
-                        Ui.TextAt(p.text.Length > 60 ? p.text.Substring(0, 58) + "..." : p.text, X0 + Pad + 14f, ly, 0.32f, p.alert ? Alert : Text, Ui.BodyFont);
-                        ly += PersonH;
-                    }
-                    ly += 6f;
+                    foreach (var p in people.Take(4)) { Person(p, X0 + Pad + 14f, ly, ListW - 28f); ly += PersonH; }
+                    ly += 2f;
                     Ui.Box(X0 + Pad, ly, ListW, 1f, RuleC);
                     ly += 16f;
                 }
@@ -486,6 +482,23 @@ namespace RDR2Coop.Mod
                 Ui.TextAt(keys[i].what, fx, fy + 1f, 0.30f, Dim, Ui.BodyFont);
                 fx -= 26f;
             }
+        }
+
+        // One player's card in the Players tab: a health bar, the name with HOST / YOU, what's up with them on the right
+        // (orange when they're down or lost), and under the name how they travel, where, and their signal.
+        static void Person(PlayerCard p, float x, float y, float w)
+        {
+            bool alert = p.Worst == CardTone.Alert;
+            if (p.Health >= 0f) Ui.Bar(x, y + 10f, 40f, 5f, p.Health, p.StateTone == CardTone.Alert ? Alert : Theme.Health, Theme.BarBack);
+            else Ui.Box(x, y + 12f, 40f, 1f, Faint);
+            float nx = x + 52f;
+            Ui.TextAt(p.Name, nx, y, 0.34f, alert ? Alert : Cream, Ui.BodyFont);
+            float tagX = nx + Ui.Width(p.Name, 0.34f) + 10f;
+            if (p.Tag.Length > 0) Ui.TextAt(p.Tag.ToUpperInvariant(), tagX, y + 5f, 0.22f, p.Tag.Contains("host") ? Red : Dim, Ui.TitleFont);
+            string state = p.State.Length > 0 ? p.State : p.Health >= 0f ? PlayerCard.Percent(p.Health) : "";
+            if (state.Length > 0) Ui.TextRight(state, x + w, y + 1f, 0.30f, PartyList.ToneColor(p.StateTone == CardTone.Normal ? CardTone.Quiet : p.StateTone));
+            string under = p.Hint != null ? p.Hint + (p.Where.Length > 0 ? "  -  " + p.Where : "") : p.Details();
+            Ui.TextAt(Ui.Fit(under, w - 52f, 0.27f), nx, y + 21f, 0.27f, p.Hint != null ? Alert : p.SignalTone == CardTone.Alert ? Alert : Dim, Ui.BodyFont);
         }
 
         // The chosen row's title and what it does.
