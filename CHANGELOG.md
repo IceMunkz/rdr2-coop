@@ -4,6 +4,11 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- Free roam is everyone's own game: the host's sleeping, shops, camp and fast travel no longer
+  black out and freeze a guest close by. Only the host's story mission does that (and a
+  cutscene when you stand right next to them). When the host fast travels away from a guest
+  who was with them, the guest sees "<host> travelled 1.2 km away. Y: go to them" for 20 s.
+  The host's missions still bring guests along with the 10-second countdown, as before.
 - From Erekle2909's fork (beta.21, from players' logs): a guest now waits 10 s of silence
   before leaving the session (was 8 s) and the server 15 s (was 10 s), so a link that goes
   quiet for a few seconds rides it out; their logs had guests dropped 25-45 s after joining.

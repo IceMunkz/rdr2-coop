@@ -58,6 +58,7 @@ static class NetTests
         Run("together: the mission countdown, N stays, Y goes now, no 5-minute hold", ComeAlongRules);
         Run("together: a guest is with the host by default, goes off and rejoins from the menu, rides back, host alone, new host", GuestTogetherRules);
         Run("together: asked only for the host's missions, left alone in free roam, a silent host, the notice, the host's guest list", TogetherRules);
+        Run("free roam: the host's fades are theirs alone; fast travel away from us asks 'Y: go to them'", FreeRoamTogether);
         Run("appearance round trip, signature notices changes", AppearanceRoundTrip);
         Run("wear: water wets, it dries, stand-ins dressed again only on real changes", WearRules);
         Run("emotes: a stand-in plays the scenario only while its player stands by it", EmoteWant);
@@ -5665,6 +5666,43 @@ static class NetTests
         Check(Together.Guests(new byte[] { 1 }, 1, solo).Count == 0, "alone: nobody");
         Check(GuestTogether.FarM == Authority.LeaveRadius && StoryPull.NextToM <= GuestTogether.BackM, "far is where the host's world ends; back is a bit more than next to them");
     }
+    static void FreeRoamTogether()
+    {
+        // In the host's mission: their cutscenes and fades cover us, as before.
+        Check(Together.Covers(true, false, true, 200f) && Together.Covers(false, true, true, 200f), "in their mission: cutscene or fade, we go black with them");
+        Check(!Together.Covers(false, false, true, 5f), "in their mission, nothing on: nothing covers us");
+        // Free roam: sleeping, a shop, camp or fast travel are theirs alone; a cutscene only right next to them.
+        Check(!Together.Covers(false, true, false, 5f), "free roam: their fade (sleep, shop, fast travel) never covers us, even close by");
+        Check(Together.Covers(true, false, false, Together.SceneWithM) && !Together.Covers(true, false, false, Together.SceneWithM + 1f), "free roam: their cutscene only right next to them");
+
+        var near = new Vec3(0, 0, 0);
+        var t = new TravelOffer();
+        Check(!t.Tick(new Vec3(10, 0, 0), near, false, 0), "the first position: nothing to compare");
+        Check(!t.Tick(new Vec3(10, 0, 0), near, false, 16), "the same position a tick later: nothing");
+        Check(!t.Tick(new Vec3(14, 0, 0), near, false, 500) && !t.Open(500), "riding on: no offer");
+        Check(t.Tick(new Vec3(2000, 0, 0), near, false, 600) && t.Open(600), "they jumped 2 km from beside us: offered");
+        Check(Math.Abs(t.Distance - 2000f) < 0.01f, "how far they are now");
+        Check(t.Open(600 + TravelOffer.OfferMs - 1) && !t.Open(600 + TravelOffer.OfferMs), "the offer stands 20 s");
+        Check(t.Take(1000) && !t.Open(1000) && !t.Take(1001), "Y takes it once");
+
+        t = new TravelOffer();
+        t.Tick(new Vec3(0, 0, 0), near, false, 0);
+        Check(!t.Tick(new Vec3(300, 0, 0), near, false, 15000), "300 m after 15 s of silence: a ride, not a jump");
+        Check(!t.Tick(new Vec3(3000, 0, 0), new Vec3(5000, 0, 0), false, 15100), "we were far from them already: no offer");
+        Check(!t.Tick(new Vec3(9000, 0, 0), new Vec3(5000, 0, 0), true, 15200), "in their mission: the countdown's job, no offer");
+
+        t = new TravelOffer();
+        t.Tick(new Vec3(0, 0, 0), near, false, 0);
+        t.Tick(new Vec3(1000, 0, 0), near, false, 100);
+        Check(t.Open(100), "offered");
+        t.Tick(new Vec3(1000, 0, 0), new Vec3(1005, 0, 0), false, 2000);
+        Check(!t.Open(2000), "we reached them ourselves: the offer goes");
+        t.Tick(new Vec3(5000, 0, 0), new Vec3(1005, 0, 0), false, 2100);
+        Check(t.Open(2100), "they jump again: asked again");
+        t.Forget();
+        Check(!t.Open(2100) && !t.Tick(new Vec3(9000, 0, 0), near, false, 2200), "a new host: nothing remembered");
+    }
+
     static void OnlineRoomIsNotExtra()
     {
         var json = System.Text.Encoding.UTF8.GetBytes("{\"rooms\":[{\"name\":\"Anu\",\"ip\":\"10.0.0.9\",\"port\":27460,\"players\":1,\"max\":4,\"version\":13}]}");
