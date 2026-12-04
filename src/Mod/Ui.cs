@@ -225,6 +225,25 @@ namespace RDR2Coop.Mod
         [DllImport("user32.dll")] static extern bool EmptyClipboard();
         [DllImport("user32.dll")] static extern IntPtr SetClipboardData(uint format, IntPtr mem);
         [DllImport("user32.dll")] static extern bool CloseClipboard();
+        [DllImport("user32.dll")] static extern IntPtr GetClipboardData(uint format);
+
+        // The text on the Windows clipboard (a join code a friend sent, copied from the chat), or null when there's
+        // none or Windows wouldn't give it (another program holds the clipboard; some Proton setups).
+        public static string PasteText()
+        {
+            const uint UnicodeText = 13;
+            if (!OpenClipboard(IntPtr.Zero)) return null;
+            try
+            {
+                IntPtr mem = GetClipboardData(UnicodeText);
+                if (mem == IntPtr.Zero) return null;
+                IntPtr p = GlobalLock(mem);
+                if (p == IntPtr.Zero) return null;
+                try { return Marshal.PtrToStringUni(p); }
+                finally { GlobalUnlock(mem); }
+            }
+            finally { CloseClipboard(); }
+        }
         [DllImport("kernel32.dll")] static extern IntPtr GlobalAlloc(uint flags, UIntPtr bytes);
         [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr mem);
         [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr mem);

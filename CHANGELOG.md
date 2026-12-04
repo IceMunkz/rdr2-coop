@@ -4,6 +4,11 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- Joining by code when the game's on-screen keyboard won't type ':' (a player's report): the co-op menu's Join tab has
+  Join with the copied code, which reads the code from the Windows clipboard (copied from a chat, even inside a longer
+  message), so nothing has to be typed. Typing it, spaces (or ; , \) now stand in for ':' and '/':
+  "100.101.102.103 27460 password" works, and the keyboard box and its error say so. The code is never logged.
+  A name search no longer hides the Join with a code row.
 - The host's mission card on guests' screens after a failed mission restarts at its checkpoint: the title comes with
   the objective again. Before, the objective line already up was taken for the last mission's, and a checkpoint that
   set the same line again showed guests the title alone after every retry.

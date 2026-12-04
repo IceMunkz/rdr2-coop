@@ -25,7 +25,10 @@ INSTALL (a few minutes; everyone in the game does this)
      100.101.102.103:27460/Ab3dE7fG9hJ2kL4m (copied to your clipboard; on
      your own IP the address part is shown in the co-op menu, F10 twice).
      Send it to your friend privately.
-   - JOIN: paste the join code your host sent you.
+   - JOIN: paste the join code your host sent you. (In the game you can join
+     too: F10 twice / Join / Join with the copied code, after copying the code
+     from the chat. Typing it, the game's keyboard may not take : or / - use
+     spaces: 100.101.102.103 27460 password.)
 4. Setup does the rest by itself:
    - finds the game (Steam, Rockstar Games Launcher or Epic, on any drive);
    - waits for the game to close if it's running;

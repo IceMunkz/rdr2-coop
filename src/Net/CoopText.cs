@@ -114,9 +114,31 @@ namespace RDR2Coop.Net
     }
 
     // A host's join code, as the community installer makes it: address:port/password (the port may be left out).
+    // The game's on-screen keyboard won't type ':' for some players (Dec 2026 report), so a space, ';' or ',' does
+    // for it, and a space, '\' ';' or ',' for the '/': "100.101.102.103 27460 password" reads the same.
     public static class JoinCode
     {
-        static readonly Regex Code = new Regex(@"^\s*([A-Za-z0-9.\-]+|\[[0-9A-Fa-f:]+\])(?:\s*[:\s]\s*(\d{1,5}))?(?:\s*/\s*(\S+))?\s*$");
+        static readonly Regex Code = new Regex(@"^\s*([A-Za-z0-9.\-]+|\[[0-9A-Fa-f:]+\])(?:\s*[:;,\s]\s*(\d{1,5}))?(?:\s*[/\\;,\s]\s*(\S+))?\s*$");
+        // A whole code somewhere in pasted chat text ("here's my code: 100.101.102.103:27460/abc").
+        static readonly Regex InText = new Regex(@"(?<![\w.\-])((?:\d{1,3}\.){3}\d{1,3}|\[[0-9A-Fa-f:]+\]|[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+):(\d{1,5})/([^\s`""']+)");
+        static readonly char[] Quotes = { '`', '"', '\'' };
+
+        /// <summary>A code from the clipboard: the whole text as a code (quotes or backticks around it dropped), else the
+        /// first whole address:port/password inside it. False when there's none with a password.</summary>
+        public static bool FindIn(string text, int defaultPort, out string address, out int port, out string password)
+        {
+            string t = (text ?? "").Trim().Trim(Quotes).Trim();
+            // The whole text read as a code only when its address looks like one (a dot or an IPv6 colon), so copied chat
+            // like "hello there" isn't taken for the address "hello" and the password "there".
+            if (t.Length > 0 && t.Length <= 300 && t.IndexOf('\n') < 0 && TryParse(t, defaultPort, out address, out port, out password)
+                && password.Length > 0 && (address.IndexOf('.') > 0 || address.IndexOf(':') >= 0)) return true;
+            address = null; port = defaultPort; password = "";
+            var m = InText.Match(text ?? "");
+            if (!m.Success || !int.TryParse(m.Groups[2].Value, out port) || port < 1 || port > 65535) { port = defaultPort; return false; }
+            address = m.Groups[1].Value.Trim('[', ']');
+            password = m.Groups[3].Value;
+            return true;
+        }
 
         public static string Format(string address, int port, string password) =>
             (address ?? "") + ":" + port + (string.IsNullOrEmpty(password) ? "" : "/" + password);

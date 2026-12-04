@@ -70,6 +70,7 @@ namespace RDR2Coop.Mod
         string _filter = "";
         Room _picked;
         string _codePassword;   // a join code's password, for the room it named
+        Room _pasted;           // a room from the copied join code, joined on the next tick
         long _keyboardSince;
 
         public ServerBrowser(string listServer, Func<Room, bool> isOwn, Func<bool> canHost, Func<string> hostPassword,
@@ -126,6 +127,7 @@ namespace RDR2Coop.Mod
                         if (label != null) actions.Add(new Room { Name = label, Version = Protocol.Version, Max = 4, Extra = i });
                     }
                 }
+            actions.Add(new Room { Name = "Join with the copied code", Version = Protocol.Version, Max = 4, ByCode = true, Paste = true });
             actions.Add(new Room { Name = "Join with a code", Version = Protocol.Version, Max = 4, ByCode = true });
             try { if (_canHost()) actions.Add(new Room { Name = "Host your own game here", Version = Protocol.Version, Max = 4, HostHere = true }); }
             catch (Exception e) { errors++; CoopScript.Log($"menu row (host): {e.GetType().Name}: {e.Message}"); }
@@ -189,6 +191,23 @@ namespace RDR2Coop.Mod
                         Close(); RunAction(Extras[room.Extra].Act, $"extra {room.Extra}"); return true;
                     }
                     if (room.Update) { RunAction(_update, "update"); return true; }
+                    if (room.ByCode && room.Paste)
+                    {
+                        // The code from the clipboard: nothing to type (the game's keyboard won't type ':' for some players).
+                        string clip = null;
+                        try { clip = Ui.PasteText(); } catch (Exception e) { CoopScript.Log("browser: the clipboard: " + e.Message); }
+                        if (!JoinCode.FindIn(clip, ServerLink.DefaultPort, out string pa, out int pp, out _codePassword))
+                        {
+                            _message = string.IsNullOrWhiteSpace(clip)
+                                ? "Nothing copied. Copy the whole join code from the chat (Ctrl+C), come back and pick this again."
+                                : "What's copied isn't a join code. Copy the whole code, like 100.101.102.103:27460/password, and pick this again.";
+                            CoopScript.Log("browser: no join code on the clipboard");
+                            return true;
+                        }
+                        CoopScript.Log("browser: joining by the copied code");   // never the code: it holds the password
+                        _pasted = new Room { Name = pa, Address = pa, Port = pp, Version = Protocol.Version, Max = 4 };
+                        return true;
+                    }
                     if (room.ByCode)
                     {
                         _mode = Mode.Code;
@@ -212,6 +231,14 @@ namespace RDR2Coop.Mod
         public Room Tick(string fallbackPassword, out string password)
         {
             password = null;
+            if (_pasted != null)
+            {
+                var r = _pasted;
+                _pasted = null;
+                _mode = Mode.Closed;
+                password = _codePassword;
+                return r;
+            }
             if (_mode == Mode.List)
             {
                 PAD.DISABLE_ALL_CONTROL_ACTIONS(0);
@@ -257,6 +284,7 @@ namespace RDR2Coop.Mod
                 "Join with a code",
                 "Type the code your friend sent you, then Enter. Esc goes back.",
                 "It looks like 100.101.102.103:27460/password (letters and numbers exactly as sent).",
+                "Can't type : or / ? Use spaces: 100.101.102.103 27460 password. Or copy the code and pick Join with the copied code.",
             });
             int status = MISC.UPDATE_ONSCREEN_KEYBOARD();
             if (status == 1)
@@ -265,7 +293,8 @@ namespace RDR2Coop.Mod
                 string typed = MISC.GET_ONSCREEN_KEYBOARD_RESULT() ?? "";
                 if (!JoinCode.TryParse(typed, ServerLink.DefaultPort, out string address, out int port, out _codePassword) || _codePassword.Length == 0)
                 {
-                    _message = "That isn't a whole join code: it needs the address, the port and the password, like 100.101.102.103:27460/password.";
+                    _message = "That isn't a whole join code: it needs the address and the password, like 100.101.102.103:27460/password " +
+                               "(spaces work too: 100.101.102.103 27460 password). Or copy it and pick Join with the copied code.";
                     CoopScript.Log("browser: a join code that didn't read");
                     return null;
                 }
@@ -537,8 +566,11 @@ namespace RDR2Coop.Mod
         {
             if (r.Update) return ("Update", "Downloads the new version (only ones signed by the mod) and keeps your settings. Press Insert afterwards to load it.");
             if (r.Party) return ("Friends join your missions", CoopMenu.PartyHelp);
+            if (r.ByCode && r.Paste) return ("Join with the copied code", "Copy the join code your friend sent you (select it in the chat, Ctrl+C), " +
+                                                     "come back to the game and pick this: nothing to type.\n\nThe code can sit inside a longer message. You leave the game you're in now.");
             if (r.ByCode) return ("Join with a code", "Type the join code your friend sent you (from their setup, or their co-op menu / Invite a friend). " +
-                                                     "It looks like 100.101.102.103:27460/password.\n\nYou leave the game you're in now.");
+                                                     "It looks like 100.101.102.103:27460/password; if the game's keyboard won't type : or /, " +
+                                                     "use spaces: 100.101.102.103 27460 password.\n\nYou leave the game you're in now.");
             if (r.HostHere) return ("Host your own game", "Start your own co-op game on this PC: your story, your world. Friends join you with your join code (Players / Invite a friend).");
             if (r.Extra >= 0 && r.Extra < Extras.Count)
             {

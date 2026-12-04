@@ -2551,6 +2551,18 @@ static class NetTests
         Check(!JoinCode.TryParse("", 27460, out ad, out port, out pw) && !JoinCode.TryParse("86.12.34.56:99999/pw", 27460, out ad, out port, out pw)
               && !JoinCode.TryParse("not a code at all", 27460, out ad, out port, out pw) && !JoinCode.TryParse("...", 27460, out ad, out port, out pw), "not codes");
         Check(JoinCode.Format("86.12.34.56", 27460, "pw") == "86.12.34.56:27460/pw" && JoinCode.Format("1.2.3.4", 1, "") == "1.2.3.4:1", "written like the installer's");
+        // The game's keyboard won't type ':' for some players: spaces (or ; , \) stand in for ':' and '/'.
+        Check(JoinCode.TryParse("100.101.102.103 27460 Ab3dE7", 1, out ad, out port, out pw) && ad == "100.101.102.103" && port == 27460 && pw == "Ab3dE7", "spaces for : and /");
+        Check(JoinCode.TryParse("100.101.102.103;27461;pw", 1, out ad, out port, out pw) && port == 27461 && pw == "pw"
+              && JoinCode.TryParse("100.101.102.103,27461\\pw", 1, out ad, out port, out pw) && port == 27461 && pw == "pw", "; , and \\ as separators");
+        Check(JoinCode.TryParse("100.101.102.103 secret", 27460, out ad, out port, out pw) && port == 27460 && pw == "secret"
+              && JoinCode.TryParse("100.101.102.103 12345pw", 27460, out ad, out port, out pw) && port == 27460 && pw == "12345pw", "no port, a space before the password");
+        // Join with the copied code: the clipboard as it comes from a chat.
+        Check(JoinCode.FindIn("  `100.101.102.103:27460/Ab3dE7`\r\n", 1, out ad, out port, out pw) && ad == "100.101.102.103" && port == 27460 && pw == "Ab3dE7", "a code in backticks");
+        Check(JoinCode.FindIn("here's my code: 86.12.34.56:27461/s3cret  have fun", 1, out ad, out port, out pw) && ad == "86.12.34.56" && port == 27461 && pw == "s3cret", "a code inside a message");
+        Check(JoinCode.FindIn("line one\n100.101.102.103:27460/pw\nline three", 1, out ad, out port, out pw) && pw == "pw", "a code on a line of its own");
+        Check(!JoinCode.FindIn("hello there", 27460, out ad, out port, out pw) && !JoinCode.FindIn(null, 27460, out ad, out port, out pw) && !JoinCode.FindIn("", 27460, out ad, out port, out pw)
+              && !JoinCode.FindIn("86.12.34.56", 27460, out ad, out port, out pw) && !JoinCode.FindIn("see 1.2.3.4:99999/pw", 27460, out ad, out port, out pw), "not codes: chat, nothing, no password, a bad port");
         Check(JoinCode.TryParse(JoinCode.Format("86.12.34.56", 27460, "p@ss!"), 1, out ad, out port, out pw) && pw == "p@ss!" && port == 27460, "round trip");
         bool same;
         var locals = new[] { "127.0.0.1", "192.168.1.20", "100.101.102.103", "169.254.3.4" };

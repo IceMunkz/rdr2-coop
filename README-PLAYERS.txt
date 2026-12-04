@@ -45,7 +45,10 @@ PLAYING TOGETHER
      Public too). The Windows installer sets this up for you.
   Friends: paste the host's join code into the co-op setup, or in game press
      F10 twice for the co-op menu, open its Join tab (Q / E switch tabs) and
-     pick Join with a code. The same tab lists co-op games on your home
+     pick Join with the copied code (copy the code from the chat first:
+     nothing to type) or Join with a code. The game's keyboard may not type
+     : or / - use spaces instead: 100.101.102.103 27460 password. The same
+     tab lists co-op games on your home
      network (and games listed online, where the online list is on): pick one
      with the arrow keys (F searches by name), press Enter and type its
      password. The choice is saved, so next time you join it straight away.
@@ -146,7 +149,8 @@ IN GAME
              Rows that don't apply right now aren't shown.
     Join     Rejoin <host>'s game (the last friend's game you joined, with
              the code you used, after you hosted your own or were refused),
-             Join with a code, Host your own game here (after joining
+             Join with the copied code, Join with a code, Host your own
+             game here (after joining
              someone else's), and the co-op games on your home network.
     Settings Your name and the everyday settings of RDR2Coop.ini, in groups:
              Connection, Playing the story together, The shared world, On your
