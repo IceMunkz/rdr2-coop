@@ -50,7 +50,8 @@ def put(src, dst):   # the repo's text, with the line endings the packaged copy 
 put(os.path.join(root, 'RDR2Coop.ini'), os.path.join(out, n, 'files', 'scripts', 'RDR2Coop.ini'))
 put(os.path.join(root, 'tools', 'community-install', 'README.txt'), os.path.join(out, n, 'README.txt'))
 r = os.path.join(out, 'pkg', 'README-COMMUNITY-FIXES.txt')
-open(r, 'wb').write(re.sub(rb'0\.9\.0-beta\.[0-9]+(?:\.[0-9]+)*-community\.[0-9]+(?:-[0-9A-Za-z]+)*', v.encode(), open(r, 'rb').read()))
+readme = open(r, 'rb').read()   # read before opening it to write: that empties it
+open(r, 'wb').write(re.sub(rb'0\.9\.0-beta\.[0-9]+(?:\.[0-9]+)*-community\.[0-9]+(?:-[0-9A-Za-z]+)*', v.encode(), readme))
 for d in (os.path.join(out, n), os.path.join(out, 'pkg')):   # SHA256SUMS.txt: 'hash  rel\path', sorted, same line endings
     p = os.path.join(d, 'SHA256SUMS.txt'); old = open(p, 'rb').read() if os.path.exists(p) else b''
     nl = b'\r\n' if b'\r\n' in old else b'\n'; rows = []
