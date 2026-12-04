@@ -58,6 +58,11 @@ static class NetTests
         Run("together: the mission countdown, N stays, Y goes now, no 5-minute hold", ComeAlongRules);
         Run("together: a guest is with the host by default, goes off and rejoins from the menu, rides back, host alone, new host", GuestTogetherRules);
         Run("together: locked to the host, past 300 m brought back, a silent host, the notice, the host's guest list", TogetherRules);
+        Run("story travel: the arrival waits for the ground and the host's interior (3 s at most), black while the host's cutscene goes on", StoryArriveRules);
+        Run("story travel: brought to a host in a wagon, coach, boat or train seat you take a free passenger seat; on a moving train you land by their stand-in", StoryRideRules);
+        Run("story travel: a host who jumps far with no fade seen (respawn, a mission's move) takes the guests along; riding, a train or a lag doesn't count", HostJumpRules);
+        Run("story travel: respawned by your own game away from the host, back to them after its fade-in; DownState's unfaded move off for guests", RespawnRules);
+        Run("story travel: the host's sleep or time skip goes to the guests at once; the clock running, a pause or a lag doesn't", ClockSkipRules);
         Run("appearance round trip, signature notices changes", AppearanceRoundTrip);
         Run("wear: water wets, it dries, stand-ins dressed again only on real changes", WearRules);
         Run("emotes: a stand-in plays the scenario only while its player stands by it", EmoteWant);
@@ -5663,6 +5668,99 @@ static class NetTests
         Check(Together.Guests(new byte[] { 1 }, 1, solo).Count == 0, "alone: nobody");
         Check(GuestTogether.FarM == Authority.LeaveRadius && StoryPull.NextToM <= GuestTogether.BackM, "far is where the host's world ends; back is a bit more than next to them");
     }
+    static void StoryArriveRules()
+    {
+        Check(StoryTravel.AfterPlaced(0, false, true) == ArriveStep.Wait && StoryTravel.AfterPlaced(StoryTravel.GroundWaitMs - 1, false, true) == ArriveStep.Wait, "the ground not loaded yet: wait under the black screen");
+        Check(StoryTravel.AfterPlaced(100, true, false) == ArriveStep.Wait, "the host's interior not loaded yet: wait (a guest landed before its floor fell through)");
+        Check(StoryTravel.AfterPlaced(100, true, true) == ArriveStep.Land, "ground and interior there: land at once");
+        Check(StoryTravel.AfterPlaced(StoryTravel.GroundWaitMs, false, false) == ArriveStep.Land, "never more than 3 s: land on what there is");
+        Check(StoryTravel.StayCovered(true, false, false) && StoryTravel.StayCovered(false, true, false), "the host's cutscene or loading, or their failed mission, goes on: still black after the move");
+        Check(!StoryTravel.StayCovered(false, false, false), "the host is back: the screen lifts");
+        Check(!StoryTravel.StayCovered(true, true, true), "lifted from the menu: never black again for this one");
+    }
+
+    static void StoryRideRules()
+    {
+        var onFoot = new PlayerState { Position = new Vec3(0, 0, 0) };
+        var inWagon = new PlayerState { VehicleId = 12, Seat = 0 };
+        var behind = new PlayerState { VehicleId = 0, RidingWith = 3 };
+        Check(StoryTravel.HostSeated(inWagon) && !StoryTravel.HostSeated(onFoot) && !StoryTravel.HostSeated(new PlayerState { VehicleId = 4, RidingWith = 2 }), "seated: in a vehicle, not behind someone on a horse");
+        Check(!StoryTravel.HostSeated(behind), "behind a rider is not a vehicle seat");
+        var train = new PlayerState { Velocity = new Vec3(14f, 6f, 0f) };
+        var sprint = new PlayerState { Velocity = new Vec3(7f, 0f, 0f) };
+        var falling = new PlayerState { Velocity = new Vec3(1f, 0f, -30f) };
+        var galloping = new PlayerState { Flags = StateFlags.Mounted, Velocity = new Vec3(15f, 0f, 0f) };
+        Check(StoryTravel.HostOnMovingFloor(train), "on foot at a train's speed: on a train or a boat");
+        Check(!StoryTravel.HostOnMovingFloor(sprint) && !StoryTravel.HostOnMovingFloor(falling) && !StoryTravel.HostOnMovingFloor(galloping), "not a sprint, a fall or a gallop");
+        Check(!StoryTravel.HostOnMovingFloor(new PlayerState { VehicleId = 5, Velocity = new Vec3(20f, 0f, 0f) }), "in a seat it's the seat, not the floor");
+        Check(StoryTravel.StandInHere(3f) && !StoryTravel.StandInHere(StoryTravel.StandInNearM + 1f) && !StoryTravel.StandInHere(-1f), "their stand-in counts when it's where they are");
+
+        Check(StoryTravel.AfterPlaced(0, false, false, true, true, 0) == ArriveStep.Seat, "the copy of their wagon is here with a free seat: in at once, no ground needed");
+        Check(StoryTravel.AfterPlaced(500, true, true, true, false, -1) == ArriveStep.Wait, "their wagon's copy not here yet: wait under the black screen");
+        Check(StoryTravel.AfterPlaced(StoryTravel.RideWaitMs, true, true, true, false, -1) == ArriveStep.Land, "it never came: land beside them as before");
+        Check(StoryTravel.AfterPlaced(500, true, true, true, true, -1) == ArriveStep.Land, "full: land beside it at once");
+        Check(StoryTravel.AfterPlaced(500, true, true, false, false, -1, true, false) == ArriveStep.Wait, "on a moving train, their stand-in not here yet: wait");
+        Check(StoryTravel.AfterPlaced(500, true, true, false, false, -1, true, true) == ArriveStep.Land, "their stand-in is here: land by it");
+        Check(StoryTravel.AfterPlaced(StoryTravel.RideWaitMs, true, true, false, false, -1, true, false) == ArriveStep.Land, "it never came: land anyway");
+        Check(StoryTravel.AfterPlaced(500, false, true, false, false, -1, true, true) == ArriveStep.Wait, "still the ground first");
+        Check(StoryTravel.RideWaitMs >= StoryTravel.GroundWaitMs, "the vehicle wait covers the ground wait");
+        Check(Landing.Standable(100f, 99f) && !Landing.Standable(100f, 99f, StoryTravel.OnBoardDrop) && Landing.Standable(100f, 99.8f, StoryTravel.OnBoardDrop), "on board: no step down off the side of a train or boat");
+    }
+
+    static void HostJumpRules()
+    {
+        var a = new Vec3(0, 0, 0);
+        Check(!HostJump.IsJump(a, 1000, new Vec3(50, 0, 0), 1033), "50 m: no jump, whatever the speed");
+        Check(HostJump.IsJump(a, 1000, new Vec3(900, 400, 0), 1033), "a kilometre between two states: a jump");
+        Check(!HostJump.IsJump(a, 1000, new Vec3(90, 0, 0), 4000), "90 m in 3 s (a train, states lost on the way): no jump");
+        Check(HostJump.IsJump(a, 1000, new Vec3(150, 0, 0), 2000), "150 m in a second: faster than anything rides");
+        Check(!HostJump.IsJump(a, 50000, new Vec3(900, 0, 0), 100), "their clock went back (the mod started again): a new start, no jump");
+        var j = new HostJump();
+        Check(!j.Seen(a, 1000, 0) && !j.Pending(0), "the first state: nothing to compare");
+        Check(!j.Seen(new Vec3(1, 0, 0), 1033, 33), "a step: nothing");
+        Check(j.Seen(new Vec3(2000, 0, 0), 1066, 66) && j.Pending(66) && j.LastM > 1900f, "a jump: pending");
+        Check(!j.Seen(new Vec3(5000, 0, 0), 1066, 99), "the same state again (no new TimeMs) is skipped");
+        Check(j.Pending(66 + HostJump.KeepMs) && !j.Pending(67 + HostJump.KeepMs), "kept 5 s, then dropped");
+        j.Seen(new Vec3(9000, 0, 0), 2000, 2000);
+        j.Done();
+        Check(!j.Pending(2001), "followed (or their fade covered it): done");
+        j.Reset();
+        Check(!j.Seen(new Vec3(-9000, 0, 0), 2100, 2100), "after a reset (a new host) the first state starts afresh");
+        Check(StoryTravel.FollowJump(true, false, false, 500f) && StoryTravel.FollowJump(true, false, false, 100f), "far or within 300 m: with them now");
+        Check(!StoryTravel.FollowJump(true, false, false, StoryPull.NextToM), "already next to them: nothing");
+        Check(!StoryTravel.FollowJump(true, true, false, 500f) && !StoryTravel.FollowJump(true, false, true, 500f), "under their own fade, or down: not now");
+        Check(!StoryTravel.FollowJump(false, false, false, 500f), "no jump: the 300 m countdown as before");
+    }
+
+    static void RespawnRules()
+    {
+        var fell = new Vec3(100, 100, 10);
+        Check(!StoryTravel.Respawned(fell, new Vec3(101, 100, 10)), "brought back where we fell (DownState): no respawn");
+        Check(StoryTravel.Respawned(fell, new Vec3(900, 100, 10)), "alive again far away: the game respawned us");
+        Check(StoryTravel.AfterRespawn(0, true, 800f, false) == RespawnStep.Wait, "the game's own fade-in first");
+        Check(StoryTravel.AfterRespawn(StoryTravel.RespawnFadeMs, true, 800f, false) == RespawnStep.Go, "a fade-in that doesn't end: go anyway");
+        Check(StoryTravel.AfterRespawn(100, false, 800f, false) == RespawnStep.Go && StoryTravel.AfterRespawn(100, false, 120f, false) == RespawnStep.Go,
+              "screen back: to the host now, far or within 300 m, no countdown");
+        Check(StoryTravel.AfterRespawn(100, false, StoryPull.NextToM, false) == RespawnStep.Drop, "respawned next to them: nothing");
+        Check(StoryTravel.AfterRespawn(100, false, 800f, true) == RespawnStep.Drop, "the host's cutscene, loading or failed mission covers us: that takes us along");
+        Check(StoryTravel.AfterRespawn(StoryTravel.RespawnKeepMs + 1, true, 800f, false) == RespawnStep.Drop, "too long ago: the 300 m countdown's");
+        Check(StoryTravel.DownStateReturns(true, false) && !StoryTravel.DownStateReturns(true, true) && !StoryTravel.DownStateReturns(false, false),
+              "DownState's own unfaded move after a respawn: not for a guest the party brings back");
+    }
+
+    static void ClockSkipRules()
+    {
+        int noon = 12 * 3600;
+        Check(!ClockSkip.Jumped(noon, noon + 15, 500), "half a second: 15 game seconds on");
+        Check(!ClockSkip.Jumped(noon, noon, 60000), "a paused game or a mission holding the clock: no skip");
+        Check(!ClockSkip.Jumped(noon, noon + 300, 10000), "a lag: 10 s between readings, 5 game minutes on");
+        Check(ClockSkip.Jumped(noon, noon + 8 * 3600, 500), "slept 8 hours");
+        Check(ClockSkip.Jumped(22 * 3600, 6 * 3600, 500), "slept through midnight");
+        Check(!ClockSkip.Jumped(86400 - 5, 10, 500), "midnight passing by itself");
+        Check(ClockSkip.Jumped(noon, noon - 3600, 500), "a mission set the hour back");
+        Check(!ClockSkip.Jumped(noon, noon - 60, 500), "a small step back (a lag in reading): no skip");
+    }
+
     static void OnlineRoomIsNotExtra()
     {
         var json = System.Text.Encoding.UTF8.GetBytes("{\"rooms\":[{\"name\":\"Anu\",\"ip\":\"10.0.0.9\",\"port\":27460,\"players\":1,\"max\":4,\"version\":13}]}");
@@ -6196,6 +6294,8 @@ static class NetTests
         Check(!HorseAlongRules.ShouldBring(true, false, false, false, false, false, far) && !HorseAlongRules.ShouldBring(true, false, true, true, false, false, far), "gone or dead: left");
         Check(!HorseAlongRules.ShouldBring(true, false, true, false, true, false, far) && !HorseAlongRules.ShouldBring(true, false, true, false, false, true, far), "someone on it, or tied to something: left");
         Check(!HorseAlongRules.ShouldBring(true, false, true, false, false, false, HorseAlongRules.LeftBehindM), "near enough to whistle: left");
+        Check(HorseAlongRules.SameZone(500f, -1000f) && HorseAlongRules.SameZone(-5000f, -5200f), "same side of the sea: may be brought");
+        Check(!HorseAlongRules.SameZone(500f, -5000f) && !HorseAlongRules.SameZone(-5000f, 500f), "never across the sea to or from Guarma");
         var (dx, dy) = HorseAlongRules.Spot(0f);
         Check(dy < -3.5f && dx > 1f, $"facing north: behind (south) and to the right (east): {dx:0.0},{dy:0.0}");
         (dx, dy) = HorseAlongRules.Spot(90f);   // facing west

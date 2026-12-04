@@ -10,6 +10,38 @@ the server's relay.py together with the mod.
   N on the countdown are gone (playing apart in one world is for a planned server mode);
   F10 twice > "Lift the black screen" frees a guest stuck on a black screen. test6's free
   roam change (the host's fades leaving guests alone, the fast-travel offer) is undone.
+- Story co-op, arriving next to the host (after their cutscene, loading, fast travel or the 300 m
+  countdown): put where the host is once the screen is black (on a horse they were metres on
+  by then), held still till the ground and the host's interior (a saloon, a shop, a house)
+  have loaded, then landed on clear floor beside them, as the move into the host's story
+  already was: not on a table, wagon, roof or the host. Out of your own wagon first. While
+  the host's cutscene or loading still goes on you stay black till it ends (the screen came
+  back for a moment). The log says how long each arrival waited and where it landed.
+- Travelling together: brought to a host who sits in a wagon, stagecoach, boat or train seat
+  (after their fast travel, cutscene or loading, or the 300 m countdown), you're put in a free
+  passenger seat of it, never the reins; before, you landed on the road, the track or in the
+  water beside it and it went on without you. Up to 5 s under the black screen for it to
+  turn up; full, or never there, you land beside the host as before. A host standing on a
+  moving train or boat gets you landed by them on it, with no step off its side.
+- The host's jumps take guests along: when the host's game moves them far in one go with no
+  fade a guest saw (the respawn after the host's death, a mission's own move of the player, a
+  fast travel whose fade went by between two updates), guests go with them at once behind the
+  black screen, as for a fade. Before, a jump inside 300 m left a guest behind, and a longer one
+  waited for the 10-second countdown. (A jump: more than 80 m between two updates, faster than
+  60 m/s; a train tops out at 30.)
+- A guest the game respawns (everyone was down, or they bled out) away from the host goes
+  straight back to them behind the black screen once the game's fade-in is over, with no
+  countdown. Before, the co-op moved them beside the host 10 s later with no fade and no wait
+  for the ground there (or, respawned far off, out of the blue later on), and past 300 m the
+  countdown moved them again. Nothing moves a guest while they're dead any more.
+- Back in your own story after a session with a host in Guarma: Guarma's horizon and sea are
+  switched off again where you stand (only co-op's own moves set them, so they could stay on
+  over the mainland).
+- The host's sleep or time skip (or a mission setting the hour) reaches the guests at once, so
+  their clock is set while the host's fade still covers them, instead of the sky jumping up to
+  5 s after the black screen lifted. The log says each skip on both sides.
+- Your horse comes along (HorseComesAlong) never across the sea to or from Guarma: brought to a
+  host there, your mainland horse was put on the island and left there afterwards.
 - From Erekle2909's fork (beta.21, from players' logs): a guest now waits 10 s of silence
   before leaving the session (was 8 s) and the server 15 s (was 10 s), so a link that goes
   quiet for a few seconds rides it out; their logs had guests dropped 25-45 s after joining.

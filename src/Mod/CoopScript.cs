@@ -1253,7 +1253,12 @@ namespace RDR2Coop.Mod
 
             PlayerState? hostState = _remotes.TryGetValue(_link.HostId, out var hr) && hr.HasLast ? hr.Last : (PlayerState?)null;
             Trace("tick: party");
-            _party.Tick(_link, TableGames.Busy ? null : hostState, hr != null && hr.HasLast ? now - hr.HeardMs : 0, _missionProbe.Running, _down.IsDown, _browser.IsOpen || PickList.IsOpen, now);   // at a table: no fading or fetching us
+            // The host's stand-in here and our copy of the vehicle they sit in: a guest brought to them lands by the one
+            // (on a moving train or boat) or takes a seat in the other (a wagon, coach, boat or train seat).
+            int hostStandIn = !_link.IAmHost && hr?.Puppet != null && hr.Puppet.Exists ? hr.Puppet.Handle : 0;
+            int hostVehicle = !_link.IAmHost && hostState.HasValue ? VehicleFor(hostState.Value, _link.HostId, owner, myId) : 0;
+            _party.Tick(_link, TableGames.Busy ? null : hostState, hr != null && hr.HasLast ? now - hr.HeardMs : 0, _missionProbe.Running, _down.IsDown, _browser.IsOpen || PickList.IsOpen, now,   // at a table: no fading or fetching us
+                        hostStandIn, hostVehicle);
             Trace("tick: cutscenes");
             if (_link.IAmHost) _cutscenes.HostTick(_link, _owned, _missionProbe.Running ?? _missionProbe.Intro ?? MissionProbe.TestMission, _party.IsHosting, now);
             else _cutscenes.GuestTick(_party.WithHost && _party.Near, bubble ? BubbleMirror(_link.HostId) : _mirror, id => _remotes.TryGetValue(id, out var cr) && cr.Puppet != null && cr.Puppet.Exists ? cr.Puppet.Handle : 0, _link.HostId, now,
@@ -1308,7 +1313,7 @@ namespace RDR2Coop.Mod
             // (and the get-up timer with it); MissionParty says when we're back with them. Held still by a group pause:
             // the get-up timer waits too.
             if (!TableGames.Busy) _down.Tick(owner != myId, ownerPos, fight, ownerHidden || GroupPause.Frozen || _party.HoldOwnDeath, _link.NameOf(owner), partners, now,
-                                             _party.HoldOwnDeath, _party.UpWithHost);
+                                             _party.HoldOwnDeath, _party.UpWithHost, !_link.IAmHost && _party.WithHost);
             _spectate.Tick(_down.IsDown || me.IsDead, _link, id => _remotes.TryGetValue(id, out var sr) && sr.Puppet != null && sr.Puppet.Exists ? sr.Puppet.Handle : 0, now);
             _revive.Tick(_link, me, _down.IsDown, id => _remotes.TryGetValue(id, out var vr) && vr.HasLast ? vr.Last : (PlayerState?)null,
                          id => _remotes.TryGetValue(id, out var vp) ? vp.Puppet : null, now);

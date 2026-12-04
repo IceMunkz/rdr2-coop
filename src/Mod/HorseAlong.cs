@@ -27,6 +27,7 @@ namespace RDR2Coop.Mod
                     exists && ENTITY.IS_ENTITY_DEAD(horse), exists && PED._GET_RIDER_OF_MOUNT(horse, true) != 0,
                     exists && ENTITY.IS_ENTITY_ATTACHED(horse), distance);
                 if (!bring) return;
+                if (!HorseAlongRules.SameZone(Peds.Position(horse).Y, at.Y)) { CoopScript.Log($"horse: ours left where it is ({distance:0} m away, across the sea from Guarma)"); return; }
                 float heading = ENTITY.GET_ENTITY_HEADING(meH);
                 var (dx, dy) = HorseAlongRules.Spot(heading);
                 var spot = new Vector3(at.X + dx, at.Y + dy, at.Z);

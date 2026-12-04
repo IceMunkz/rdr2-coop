@@ -52,7 +52,10 @@ namespace RDR2Coop.Net
 
         /// <summary>Whether a floor found at `floor` (the first thing hit going down from ProbeTop) is somewhere to
         /// stand for a host whose floor is `hostFloor`.</summary>
-        public static bool Standable(float hostFloor, float? floor) =>
-            floor.HasValue && floor.Value <= hostFloor + MaxRise && floor.Value >= hostFloor - MaxDrop;
+        public static bool Standable(float hostFloor, float? floor) => Standable(hostFloor, floor, MaxDrop);
+
+        /// <summary>The same with a drop of at most maxDrop (on a moving train or boat: StoryTravel.OnBoardDrop).</summary>
+        public static bool Standable(float hostFloor, float? floor, float maxDrop) =>
+            floor.HasValue && floor.Value <= hostFloor + MaxRise && floor.Value >= hostFloor - maxDrop;
     }
 }
