@@ -57,7 +57,7 @@ static class NetTests
         Run("an online room is a room, not a feature row", OnlineRoomIsNotExtra);
         Run("together: the mission countdown, N stays, Y goes now, no 5-minute hold", ComeAlongRules);
         Run("together: a guest is with the host by default, goes off and rejoins from the menu, rides back, host alone, new host", GuestTogetherRules);
-        Run("together: asked only for the host's missions, left alone in free roam, a silent host, the notice, the host's guest list", TogetherRules);
+        Run("together: locked to the host, past 300 m brought back, a silent host, the notice, the host's guest list", TogetherRules);
         Run("appearance round trip, signature notices changes", AppearanceRoundTrip);
         Run("wear: water wets, it dries, stand-ins dressed again only on real changes", WearRules);
         Run("emotes: a stand-in plays the scenario only while its player stands by it", EmoteWant);
@@ -5651,12 +5651,10 @@ static class NetTests
 
     static void TogetherRules()
     {
-        Check(Together.AskToComeAlong(true, true, false, true), "far while the host is in a mission: asked to come along");
-        Check(!Together.AskToComeAlong(true, true, false, false), "far in free roam: no question, go where you like");
-        Check(!Together.AskToComeAlong(false, true, false, true), "on your own: never asked");
-        Check(!Together.AskToComeAlong(true, false, false, true) && !Together.AskToComeAlong(true, true, true, true), "near, or already behind the black screen: nothing to ask");
-        Check(Together.LeaveAlone(true, false, false) && !Together.LeaveAlone(true, true, false) && !Together.LeaveAlone(true, false, true) && !Together.LeaveAlone(false, false, false),
-              "only a far guest in free roam, not already covered, is left out of the host's fades");
+        // Story co-op is locked to the host (4 Dec): past 300 m the countdown brings a guest back, in a mission or not.
+        Check(Together.AskToComeAlong(true, true, false), "far from the host: brought back after the countdown");
+        Check(!Together.AskToComeAlong(false, true, false), "not with the host (their game doesn't bring guests, KeepTogether=No): never asked");
+        Check(!Together.AskToComeAlong(true, false, false) && !Together.AskToComeAlong(true, true, true), "within 300 m, or already behind the black screen: nothing to ask");
         Check(!Together.HostGone(Together.SilentMs) && Together.HostGone(Together.SilentMs + 1), "a silent host lets the black screen go after 2 minutes");
         Check(Together.ReadSolo(Together.Own) == true && Together.ReadSolo(Together.With) == false && Together.ReadSolo("later") == null && Together.ReadSolo(null) == null, "the notice's words");
         var solo = new System.Collections.Generic.HashSet<byte> { 3 };

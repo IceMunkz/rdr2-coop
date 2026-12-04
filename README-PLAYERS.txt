@@ -61,7 +61,7 @@ PLAYING TOGETHER
   Dropped connection (new, not yet tried in game): a blip of up to 8 seconds
      carries on as if nothing happened. After that your game keeps trying by
      itself ("reconnecting to <host>... 12 s") and says "back with <host>"
-     when it's in, with "Go off on my own" kept as you left it.
+     when it's in.
   Your horse (new, not yet tried in game): when co-op moves you on foot to
      the host (their mission, their story, a mission marker), your own horse
      comes too if it was left more than 120 m away. HorseComesAlong=No under
@@ -142,22 +142,21 @@ IN GAME
   carry on with it). New and not yet tried in game: if a guest in Chapter 1
   still ends up stuck in the snow, load a save from the start of Chapter 2
   (setup adds one) and rejoin. A host in Chapter 1 is fine.
+  Story co-op (new, not yet tried in game): 1-4 players locked to the host.
   Playing together needs nothing from you: a guest is always with the host.
-  - Close to the host, when they're in a cutscene or loading, your screen
-    goes black with a line saying what the host is doing (or the cutscene
-    plays in your game too), and you're put next to them when it ends.
-  - In free roam, go where you like: wander off hunting and nothing pulls
-    you back.
-  - When the host is in a story mission and you're far away, a 10-second
-    countdown says "going to <host>'s mission" and then puts you next to
-    them. Press N to stay where you are instead.
-  - To play apart for a while: F10 twice > Go off on my own. The host's
-    missions and cutscenes then leave you alone (you stay in their story).
-    F10 twice > Rejoin <host> puts you back next to them; riding back to the
-    host does it too. You're reminded when the host starts a mission.
-  - Ever stuck on a black screen? F10 twice > Go off on my own frees you
-    (it also lifts by itself if the host's game stops answering for 2
+  - Roam up to 300 m from the host: shops, hunting, a look round town. Past
+    that a 10-second countdown says "back with <host>" and puts you next to
+    them (Y: go now).
+  - When the host fast travels, sleeps, is in a cutscene or loading, your
+    screen goes black with a line saying what the host is doing (or the
+    cutscene plays in your game too), and you're put next to them when it
+    ends.
+  - When the host starts a story mission, you're brought to it the same
+    way: a 10-second countdown, then next to them.
+  - Ever stuck on a black screen? F10 twice > Lift the black screen frees
+    you (it also lifts by itself if the host's game stops answering for 2
     minutes).
+  Playing apart in a shared world is for a server mode of its own (planned).
   The host has nothing to switch. KeepTogether=No under [Gameplay] in the
   host's RDR2Coop.ini stops guests being brought along (for power users).
   Team votes (new, not yet tried in game): in the host's missions, skipping a

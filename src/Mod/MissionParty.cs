@@ -1,9 +1,14 @@
+// Story co-op, locked to the host (4 Dec): a guest roams at most 300 m from the host; past that a 10 s countdown ("going
+// back to <host> - Y: go now") puts them beside the host. The host's fades (fast travel, sleeping, a shop), cutscenes and
+// missions take everyone close by along. There's no way to play apart in a host's session any more (that's the free-world
+// server mode's job); [Gameplay] KeepTogether=No on the host is the one off switch.
 // Playing the host's story together (the rules: src/Net/Together.cs). Players don't manage anything: a guest in the
 // session is with the host. Their screen goes black while the host is in a cutscene or a faded transition (drawn by
 // the mod with a line saying why, bug #23: the game's own fade hid any text), and they're put next to the host when it
 // ends. Far from the host (hunting, say) a guest goes where they like in free roam; when the host is in a story mission
 // they get a short countdown ("going to <host>'s mission in 10 s - press N to stay here") and are put next to the host.
-// One co-op menu row lets a guest play apart ("Go off on my own" / "Rejoin <host>"); N on the countdown does the same.
+// (Until 4 Dec one co-op menu row let a guest play apart, "Go off on my own" / "Rejoin <host>", and N on the countdown
+// did the same; now the row only lifts a black screen that won't go.)
 // On their own they're reminded when the host starts a mission, and riding back to the host makes them with the host
 // again. The host has no switch to forget: [Gameplay] KeepTogether=No in the ini is the only off switch.
 // (Before: a "mission party" the host started and could switch off, a 30 s "going to the host" question whenever a
@@ -105,13 +110,20 @@ namespace RDR2Coop.Mod
                 return !Sync.KeepTogether ? "guests aren't brought to you (KeepTogether=No)"
                      : !_hosting ? "nobody else here yet" : _solo.Count == 0 ? $"{_guests.Count} with you" : $"{_guests.Count} with you, {_solo.Count} on their own";
             if (_host == 0) return "no host here";
-            return _countdown.Asking ? $"going to {link.NameOf(_host)}'s mission (N stays)" : _together.Status(link.NameOf(_host));
+            return _countdown.Asking ? $"going back to {link.NameOf(_host)}" : _together.Status(link.NameOf(_host));
         }
 
         // ---- the co-op menu row (guests) ---------------------------------------------------------------------------
 
-        public string MenuLabel(ServerLink link) => link == null || link.IAmHost || _host == 0 ? null : _together.MenuLabel(link.NameOf(_host));
-        public string MenuHelp(ServerLink link) => link == null || _host == 0 ? null : _together.MenuHelp(link.NameOf(_host));
+        // Story co-op is locked: the row is only there to lift a black screen that won't go (the way out "Go off on my own"
+        // used to be), or for a guest still on their own from an older build's choice.
+        public string MenuLabel(ServerLink link) => link == null || link.IAmHost || _host == 0 ? null
+            : _together.Solo ? _together.MenuLabel(link.NameOf(_host)) : _hidden || _arrive != Arrive.None ? LiftLabel : null;
+        public string MenuHelp(ServerLink link) => link == null || _host == 0 ? null
+            : _together.Solo ? _together.MenuHelp(link.NameOf(_host))
+            : $"Your screen back now, if it's stuck black. You stay with {link.NameOf(_host)}: their next cutscene or loading covers you again.";
+        const string LiftLabel = "Lift the black screen";
+        bool _lifted;   // the guest lifted the black screen: not again till the host's cutscene or loading is over
 
         public void MenuAct(ServerLink link)
         {
@@ -127,19 +139,14 @@ namespace RDR2Coop.Mod
                 Say($"Co-op: going back to {name}");
                 CoopScript.Log("together: rejoining the host");
             }
-            else GoSolo(link, name, "picked in the co-op menu");
-        }
-
-        void GoSolo(ServerLink link, string name, string why)
-        {
-            _together.GoSolo();
-            _countdown.Reset();
-            _rejoinNow = false;
-            CancelArrive();
-            Show();   // never left black or frozen: going off on your own is also the way out of a cover
-            SendChoice(link, _nowMs, true);
-            Say($"Co-op: you're on your own - {name}'s missions and cutscenes won't pull you in. {MenuKeys} > Rejoin {name} to go back");
-            CoopScript.Log($"together: on our own ({why})");
+            else if (_hidden || _arrive != Arrive.None)
+            {
+                _lifted = true;
+                CancelArrive(); Show();
+                Say($"Co-op: screen back - you're still with {name}");
+                CoopScript.Log("together: the guest lifted the black screen");
+            }
+            else Say($"Co-op: story co-op keeps everyone with {name} - stray past 300 m and you're brought back");
         }
 
         // Our choice to the host: the notice (repeated: the host counts us with them unless it says otherwise), and on a
@@ -159,7 +166,6 @@ namespace RDR2Coop.Mod
         public bool OnKey(System.Windows.Forms.Keys key, ServerLink link)
         {
             if (_host == 0 || !_countdown.Asking) return false;
-            if (key == System.Windows.Forms.Keys.N && _countdown.Stay()) { GoSolo(link, link.NameOf(_host), "N on the countdown"); return true; }
             if (key == System.Windows.Forms.Keys.Y && _countdown.GoNow()) { _goNow = true; return true; }
             return false;
         }
@@ -238,7 +244,7 @@ namespace RDR2Coop.Mod
 
         // hostState: the host's latest state (null if we have none yet); hostSilentMs: how long since we heard from the
         // host. mission: the story mission running in our own game (the host's transitions). down: we're down (DownState).
-        // menuOpen: the co-op menu is up: our black screen isn't drawn over it ("Go off on my own" is the way out of one).
+        // menuOpen: the co-op menu is up: our black screen isn't drawn over it ("Lift the black screen" is the way out of one).
         public void Tick(ServerLink link, PlayerState? hostState, long hostSilentMs, string mission, bool down, bool menuOpen, long now)
         {
             UpWithHost = false;
@@ -362,7 +368,7 @@ namespace RDR2Coop.Mod
                 return;
             }
             _goneSaid = false;
-            if (_together.Greet()) Say($"Co-op: you're with {name} - you'll go along into their missions ({MenuKeys} > Go off on my own to play apart)");
+            if (_together.Greet()) Say($"Co-op: story co-op with {name} - their fast travel, cutscenes and missions take you along, and past 300 m you're brought back");
 
             long sinceMission = _hostMissionMs < 0 ? -1 : now - _hostMissionMs;
             bool missionNow = sinceMission >= 0 && sinceMission < GuestTogether.MissionWindowMs;
@@ -385,21 +391,22 @@ namespace RDR2Coop.Mod
                 Say($"Co-op: you're with {name} again");
             }
 
-            // Far in free roam: go where you like (the host's fast travel, sleep or a shop's fade leave us be).
-            if (Together.LeaveAlone(far, _hidden, missionNow)) { _countdown.Reset(); return; }
-            // Far while the host is in a story mission: a short countdown, then over to them.
-            bool wanted = Together.AskToComeAlong(true, far, _hidden, missionNow), go = _countdown.Tick(wanted, now) || (_goNow && wanted);
+            // Far (past 300 m), in their mission or in free roam: a short countdown, then over to them (Y: now).
+            bool wanted = Together.AskToComeAlong(true, far, _hidden), go = _countdown.Tick(wanted, now) || (_goNow && wanted);
             _goNow = false;
             if (wanted && !go)
             {
                 if (_countdown.Asking && now - _lastSay > 1000)   // a kept line (Notify) while the countdown lasts: it ticks each second
                 {
                     _lastSay = now;
-                    Notify.Keep("follow", $"Co-op: going to {name}'s mission in {_countdown.SecondsLeft(now)} s.   N: stay here   Y: go now", ttlMs: 1600);
+                    Notify.Keep("follow", missionNow ? $"Co-op: going to {name}'s mission in {_countdown.SecondsLeft(now)} s.   Y: go now"
+                                                     : $"Co-op: too far from {name} - back with them in {_countdown.SecondsLeft(now)} s.   Y: go now", ttlMs: 1600);
                 }
                 return;
             }
 
+            if (!hostHidden && !hostFailing) _lifted = false;
+            if ((hostHidden || hostFailing) && _lifted) return;   // lifted from the menu: this cutscene or loading leaves us be
             if (hostHidden || hostFailing)
             {
                 Hide();
@@ -425,10 +432,10 @@ namespace RDR2Coop.Mod
                 Show();
                 return;
             }
-            if (far)   // the countdown ran out (only in a mission: LeaveAlone took free roam)
+            if (far)   // the countdown ran out
             {
                 Hide();
-                BeginArrive(host, $"Co-op: you're with {name} for their mission");
+                BeginArrive(host, missionNow ? $"Co-op: you're with {name} for their mission" : $"Co-op: back with {name}");
                 ArriveTick(name, now);
             }
         }
@@ -540,7 +547,7 @@ namespace RDR2Coop.Mod
             Show();
             _alpha = 0;
             _countdown.Reset();
-            _goNow = false; _rejoinNow = false;
+            _goNow = false; _rejoinNow = false; _lifted = false;
             _transition = null;
             _guests.Clear();
             _solo.Clear();

@@ -9,6 +9,9 @@
 //    A guest on their own is reminded when the host starts a mission, and is with the host again by themselves once
 //    they ride back to them;
 //  - nothing a host can switch off and forget: [Gameplay] KeepTogether=No in the ini is the only off switch.
+// Story co-op is locked to the host (the user, 4 Dec: "a 1-4 player LOCKED in coop that follows around the host"; free
+// roam apart goes to a server mode of its own): a guest strays at most FarM (300 m) from the host, in free roam too;
+// past it the same countdown brings them back (Y: now). No "N: stay here" and no "Go off on my own" any more.
 // Wire (protocol 14, no change): the old Invite/Accept/Decline/End still go out so older builds behave as before; the
 // guest's choice goes to the host as NoticeKind.Together "own"/"with" (older hosts ignore it). Pure: tested.
 using System.Collections.Generic;
@@ -130,12 +133,9 @@ namespace RDR2Coop.Net
 
     public static class Together
     {
-        /// <summary>A far guest, not already behind the black screen, is asked to come along only for the host's story
-        /// mission. In free roam they go where they like.</summary>
-        public static bool AskToComeAlong(bool with, bool far, bool covered, bool hostInMission) => with && far && !covered && hostInMission;
-
-        /// <summary>A far guest the host's fades and cutscenes leave alone: free roam (fast travel, sleeping, a shop).</summary>
-        public static bool LeaveAlone(bool far, bool covered, bool hostInMission) => far && !covered && !hostInMission;
+        /// <summary>A guest with the host, further than FarM and not already behind the black screen, gets the countdown
+        /// back to them: in the host's mission and in free roam alike (story co-op is locked to the host).</summary>
+        public static bool AskToComeAlong(bool with, bool far, bool covered) => with && far && !covered;
 
         /// <summary>The host has been silent this long while we're covered for them: the black screen lifts (a host
         /// game that froze or closed in a cutscene never ends it). Longer than any loading screen.</summary>

@@ -4,6 +4,12 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- Story co-op is locked to the host: 1-4 players move with them. A guest roams up to 300 m;
+  past that a 10-second countdown brings them back (Y: now). The host's fast travel, sleep,
+  cutscenes, loading screens and story missions take everyone along. "Go off on my own" and
+  N on the countdown are gone (playing apart in one world is for a planned server mode);
+  F10 twice > "Lift the black screen" frees a guest stuck on a black screen. test6's free
+  roam change (the host's fades leaving guests alone, the fast-travel offer) is undone.
 - From Erekle2909's fork (beta.21, from players' logs): a guest now waits 10 s of silence
   before leaving the session (was 8 s) and the server 15 s (was 10 s), so a link that goes
   quiet for a few seconds rides it out; their logs had guests dropped 25-45 s after joining.
