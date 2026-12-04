@@ -85,6 +85,22 @@ namespace RDR2Coop.Mod
             CoopScript.Log("up: " + why);
         }
 
+        // Our own mission cut to a cutscene while we're down (ReviveRules.UpForOwnScene): up, quietly. No move, no
+        // CLEAR_PED_TASKS and no control handed back as GetUp does: the scene has the player and gives control back
+        // itself when it ends (handing it back mid-scene could let the player walk off during it).
+        void UpForScene()
+        {
+            IsDown = false;
+            if (_handBacks > 1) CoopScript.Log($"down: our controls were handed back {_handBacks} times while down (a mission script sets them every frame): the inputs were blocked instead");
+            _handBacks = 0;
+            _clock.Stop();
+            var me = Me;
+            ENTITY.SET_ENTITY_INVINCIBLE(me.Handle, false);
+            if (Health < MaxHealth / 2) ENTITY.SET_ENTITY_HEALTH(me.Handle, MaxHealth / 2, 0);
+            Notify.Drop("down");
+            CoopScript.Log($"up: our mission cut to a cutscene ({MissionProbe.SceneLabel ?? "?"}) while we were down: up, the scene keeps the player");
+        }
+
         // The session is over or the mod stops: up if down, and the game's respawn back to normal (left held, a death
         // after a disconnect waited for a revive that could never come).
         public void Clear(string why)
@@ -117,6 +133,7 @@ namespace RDR2Coop.Mod
                 if (IsDown) GetUp(null, "mission failed");
                 return;
             }
+            if (ReviveRules.UpForOwnScene(IsDown, following, MissionProbe.StoryMission, MissionProbe.InMissionScene)) { UpForScene(); return; }
             var me = Me;
             int count = partners.Count;
             bool holdDeath = ReviveRules.HoldDeath(count, _letThrough);

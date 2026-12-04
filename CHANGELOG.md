@@ -4,6 +4,20 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- The host's mission card on guests' screens after a failed mission restarts at its checkpoint: the title comes with
+  the objective again. Before, the objective line already up was taken for the last mission's, and a checkpoint that
+  set the same line again showed guests the title alone after every retry.
+- Down when your own story mission cuts to a cutscene (your partner finished the fight): you're up at once and the
+  scene plays. Before, you were knocked back to the ground under the scene every half second until 10 s of calm had
+  passed, and a mission that waits for the player to be on their feet before its scene waited that long too.
+- Story missions: a guest can't hurt the people a mission watches the killer of while they aren't fighting (mob1's
+  street kids, mudtown3's store owner, marston4's ranch hands, and others the mission map marks). A guest's shot
+  landed on the host's game credited to the guest's stand-in, so the death the mission watched for came from someone
+  it didn't expect; it could stall or fail the host's mission. Their copies can't be hurt on guests' screens either,
+  as for the mission's allies. Mission enemies are hit as before.
+- Companion play (`[Gameplay] CompanionPlay`, off by default): a guest keeps the companion they play for the whole
+  fight. Before, one more ally joining the fight (or one dropping out) moved every guest to another companion, and
+  each move stopped both companions where they stood while the mission waited for them.
 - In-game UI overhaul (not yet seen in game: the layout is untested by eye):
   - Party list (top right) and the co-op menu's Players tab show a card per player: a health
     bar, HOST / YOU, what's up with them (DOWN with how to revive, paused, away, loading, in a

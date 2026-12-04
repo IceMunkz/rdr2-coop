@@ -594,13 +594,14 @@ namespace RDR2Coop.Mod
         }
 
         // Hurting a story mission's ally (or an ally's horse) fails the mission for everyone, so a guest's hits on
-        // allies are dropped, and their copies can't be hurt (EntityFlags.Protected). Only allies: mission enemies
-        // often aren't "hostile" yet (no hate, not fighting the host), and guests' shots used to do nothing to them (bug #8).
+        // allies are dropped, and their copies can't be hurt (EntityFlags.Protected). Only allies, and bystanders the
+        // mission checks the killer of (Net/MissionMap.cs, MissionHit): mission enemies often aren't "hostile" yet (no
+        // hate, not fighting the host), and guests' shots used to do nothing to them (bug #8).
         static bool MissionAlly(int ped, int me, bool hostile, out int rel)
         {
             rel = PED.GET_RELATIONSHIP_BETWEEN_PEDS(ped, me);
-            var mapped = MissionRoles.Side(ped);   // the mission map, when it's sure (MissionRoles.cs)
-            if (mapped != MissionRole.None) return mapped == MissionRole.Ally && !hostile;
+            bool? mapped = MissionHit.ByMap(MissionRoles.Role(ped), hostile);   // the mission map, when it's sure (MissionRoles.cs)
+            if (mapped.HasValue) return mapped.Value;
             return !hostile && (rel <= 2 || PED.IS_PED_GROUP_MEMBER(ped, PLAYER.GET_PLAYER_GROUP(PLAYER.PLAYER_ID()), false))
                    && (PED.IS_PED_HUMAN(ped) || PED._IS_THIS_MODEL_A_HORSE(ENTITY.GET_ENTITY_MODEL(ped)));
         }
@@ -612,8 +613,8 @@ namespace RDR2Coop.Mod
             if (_missionHitLogged.TryGetValue(ped, out bool was) && was == ally) return;
             if (_missionHitLogged.Count > 256) _missionHitLogged.Clear();
             _missionHitLogged[ped] = ally;
-            CoopScript.Log($"mission: guest hit on {ENTITY.GET_ENTITY_MODEL(ped):X8} (relationship {rel}, hostile {hostile}, map {MissionRoles.Side(ped)}, mission entity {ENTITY.IS_ENTITY_A_MISSION_ENTITY(ped)}): " +
-                           (ally ? "an ally, ignored" : hostile ? "applied, credited to us (the host)" : "applied, credited to the guest"));
+            CoopScript.Log($"mission: guest hit on {ENTITY.GET_ENTITY_MODEL(ped):X8} (relationship {rel}, hostile {hostile}, map {MissionRoles.Role(ped)}, mission entity {ENTITY.IS_ENTITY_A_MISSION_ENTITY(ped)}): " +
+                           (ally ? "an ally (or someone the mission checks the killer of), ignored" : hostile ? "applied, credited to us (the host)" : "applied, credited to the guest"));
         }
 
         // A guest hogtied their copy of one of our NPCs: tie up the real one

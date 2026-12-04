@@ -93,4 +93,31 @@ namespace RDR2Coop.Net
             return side == MissionRole.Ally || side == MissionRole.Enemy ? side : MissionRole.None;
         }
     }
+
+    /// <summary>Whether a guest may hurt one of the host's mission people (the host's OwnedWorld: a guest's hit is
+    /// dropped, and the person's copy on guests' screens can't be hurt, EntityFlags.Protected).</summary>
+    public static class MissionHit
+    {
+        /// <summary>What the mission map decides for someone (role: their slot's role, None when not mapped; hostile:
+        /// fighting us or a partner, or hating us): true protected, false fair game, null when the map doesn't say and
+        /// the game's relationship decides (Protected's guess).
+        /// A mapped ally is protected (hurting one fails the mission for everyone) until it turns on us. So is a mapped
+        /// bystander the mission checks the killer of ('nk' in the map: mob1's street kids, mudtown3's store owner,
+        /// marston4's ranch hands): a guest's shot landed on the host's game credited to the guest's stand-in, so a death
+        /// the mission watches for came from someone it doesn't expect, and could stall or fail the host's mission. A
+        /// mapped enemy never is.</summary>
+        public static bool? ByMap(MissionRole role, bool hostile)
+        {
+            if (hostile) return false;
+            var side = MissionMap.Side(role);
+            if (side == MissionRole.Ally) return true;
+            if (side == MissionRole.Enemy) return false;
+            if ((role & MissionRole.Neutral) != 0 && (role & MissionRole.KillerChecked) != 0) return true;
+            return null;
+        }
+
+        /// <summary>Protected from guests' hits. guessAlly: what the game's relationship says when the map doesn't (likes
+        /// or respects us, or in our group; a person or a horse).</summary>
+        public static bool Protected(MissionRole role, bool hostile, bool guessAlly) => ByMap(role, hostile) ?? (!hostile && guessAlly);
+    }
 }

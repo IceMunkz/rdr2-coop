@@ -72,7 +72,7 @@ namespace RDR2Coop.Mod
                 guests.Add(id);
             }
 
-            var want = Companion.Assign(guests, comps);
+            var want = Companion.Assign(guests, comps, _taken.ToDictionary(kv => kv.Key, kv => kv.Value.Ped));   // who plays whom stays put
             // Release what changed or went: a guest who left or went down, a companion the mission took back or lost.
             foreach (var kv in _taken.ToList())
             {

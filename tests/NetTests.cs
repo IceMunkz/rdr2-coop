@@ -130,6 +130,7 @@ static class NetTests
         Run("transitions: the host's start, checkpoints, a fail when dead, the restart, a plain end, a late or other mission is a start", TransitionTrackerRules);
         Run("party hold: a member's own death waits only while the host is down or dead in (or just after) a story mission", PartyHoldRules);
         Run("mission map: entries, ranges, roles and cutscene names parsed, odd entries dropped; the table has mudtown3", MissionMapParsed);
+        Run("mission hits: guests can't hurt mapped allies or bystanders the mission checks the killer of; enemies always", MissionHitRules);
         Run("relay: a dropped host who prefers hosting gets the role back on rejoin, not on a first join", RelayPreferHostRejoin);
         Run("relay: 4-player stale-slot rebind, lost-host name check, and keepalive roster self-heal", RelayFourPlayerStaleRebind);
         Run("relay: a NAT rebind replaces the old seat (same id and role, no ghost); same-name players on one network still get in", RelayNatRebind);
@@ -213,7 +214,7 @@ static class NetTests
         Run("adoption: same model nearest within reach, never another model or too far", AdoptionPick);
         Run("shop clerks: our own clerk stands for the owner's copy of it, once, only at the counter", ShopClerkMatch);
         Run("migration: grant to the nearest follower only when the owner stands back, cooldown, lapse, drop", MigrationRules);
-        Run("companion: guests by id take companions by handle, the same on every game", CompanionAssign);
+        Run("companion: guests by id take companions by handle; who plays whom stays put mid-fight", CompanionAssign);
         Run("talk gestures: the marker round trips, only on idle living NPCs, older reads ignore it", TalkGestureRules);
         Run("down clock: a group pause or our own pause menu doesn't count towards bleeding out", DownClockPostpone);
         Run("group pause: notices, silence, loads, leaving, the limit, play on, our own pause and hold", GroupPauseRules);
@@ -4299,6 +4300,20 @@ static class NetTests
               "lowest guest id takes the lowest handle, in order: " + string.Join(",", pairs));
         Check(Companion.Assign(new byte[] { 1, 2, 3 }, new[] { 9 }).Count == 1, "more guests than companions: one plays");
         Check(Companion.Assign(new byte[0], new[] { 9 }).Count == 0 && Companion.Assign(new byte[] { 1 }, new int[0]).Count == 0, "nobody, nothing");
+        // With the pairs already playing: nobody is moved to another companion mid-fight.
+        var now = new System.Collections.Generic.Dictionary<byte, int> { { 2, 17 }, { 5, 23 } };
+        pairs = Companion.Assign(new byte[] { 2, 5 }, new[] { 9, 17, 23 }, now);
+        Check(pairs.Count == 2 && pairs[0].Key == 2 && pairs[0].Value == 17 && pairs[1].Key == 5 && pairs[1].Value == 23,
+              "an ally with a lower handle joins the fight: both keep theirs: " + string.Join(",", pairs));
+        pairs = Companion.Assign(new byte[] { 2, 5 }, new[] { 9, 23 }, now);
+        Check(pairs.Count == 2 && pairs[0].Key == 2 && pairs[0].Value == 9 && pairs[1].Key == 5 && pairs[1].Value == 23,
+              "guest 2's companion drops out: guest 2 takes the free one, guest 5 keeps theirs: " + string.Join(",", pairs));
+        pairs = Companion.Assign(new byte[] { 5 }, new[] { 17, 23 }, now);
+        Check(pairs.Count == 1 && pairs[0].Key == 5 && pairs[0].Value == 23, "guest 2 left: guest 5 keeps theirs");
+        pairs = Companion.Assign(new byte[] { 2, 3, 5 }, new[] { 17, 23, 40 }, now);
+        Check(pairs.Count == 3 && pairs[1].Key == 3 && pairs[1].Value == 40, "a new guest takes the free companion: " + string.Join(",", pairs));
+        pairs = Companion.Assign(new byte[] { 2, 5 }, new[] { 17 }, new System.Collections.Generic.Dictionary<byte, int> { { 2, 17 }, { 5, 17 } });
+        Check(pairs.Count == 1 && pairs[0].Key == 2, "one companion is never played twice");
     }
 
 
@@ -4971,6 +4986,27 @@ static class NetTests
         Check(mud != null && mud.Exists(s => s.Start == 194 && s.Role == MissionRole.Ally && Array.IndexOf(s.Names, "CS_Uncle") >= 0), "the table: Uncle in slot 194 of mudtown3 (as recorded in the game)");
     }
 
+    static void MissionHitRules()
+    {
+        MissionRole ally = MissionRole.Ally, enemy = MissionRole.Enemy | MissionRole.KillerChecked, watched = MissionRole.Neutral | MissionRole.KillerChecked;
+        Check(MissionHit.ByMap(ally, false) == true && MissionHit.ByMap(ally | MissionRole.KillerChecked, false) == true, "a mapped ally is protected");
+        Check(MissionHit.ByMap(ally, true) == false, "an ally that turned on us isn't");
+        Check(MissionHit.ByMap(enemy, false) == false && MissionHit.ByMap(MissionRole.Enemy, false) == false, "a mapped enemy never is, fighting or not");
+        Check(MissionHit.ByMap(watched, false) == true, "a bystander the mission checks the killer of is protected");
+        Check(MissionHit.ByMap(watched, true) == false, "... until they fight us");
+        Check(MissionHit.ByMap(MissionRole.Neutral, false) == null && MissionHit.ByMap(MissionRole.None, false) == null
+              && MissionHit.ByMap(MissionRole.Ally | MissionRole.Enemy, false) == null, "a plain bystander, someone unmapped or a slot that changes side: the relationship decides");
+        Check(MissionHit.ByMap(MissionRole.KillerChecked, false) == null, "a killer check with no side: the relationship decides");
+        Check(MissionHit.Protected(MissionRole.None, false, true) && !MissionHit.Protected(MissionRole.None, false, false) && !MissionHit.Protected(MissionRole.None, true, true),
+              "unmapped: liked and calm is protected, disliked or fighting isn't");
+        Check(MissionHit.Protected(watched, false, false) && !MissionHit.Protected(enemy, false, true), "the map wins over the guess");
+        // The table: mob1's street kids (299, 9 of them) are watched bystanders, mudtown3's duellist an enemy.
+        var mob1 = MissionMap.Slots("mob1");
+        Check(mob1 != null && mob1.Exists(s => s.Start == 299 && MissionHit.ByMap(s.Role, false) == true), "the table: mob1 slot 299 is protected");
+        var mud3 = MissionMap.Slots("mudtown3");
+        Check(mud3 != null && mud3.Exists(s => s.Start == 218 && MissionHit.ByMap(s.Role, false) == false), "the table: mudtown3's duellist is fair game");
+    }
+
     static void MissionTapeRecords()
     {
         var lines = new System.Collections.Generic.List<string>();
@@ -5031,6 +5067,11 @@ static class NetTests
         Check(ReviveRules.HoldDeath(1, false), "a partner in the session holds the game's death back, whatever their state");
         Check(!ReviveRules.HoldDeath(0, false), "alone: the game's own death");
         Check(!ReviveRules.HoldDeath(2, true), "a death let through on purpose stays let through");
+        // Down when our own mission cuts to a scene (a partner finished the fight): up, the scene has the player.
+        Check(ReviveRules.UpForOwnScene(true, false, true, true), "the host down in its own mission's cutscene gets up");
+        Check(!ReviveRules.UpForOwnScene(false, false, true, true), "not down: nothing to do");
+        Check(!ReviveRules.UpForOwnScene(true, true, true, true), "a guest in the host's area: the mission party decides, not this");
+        Check(!ReviveRules.UpForOwnScene(true, false, false, true) && !ReviveRules.UpForOwnScene(true, false, true, false), "no story mission, or no scene: still down");
         Check(ReviveRules.IsDown(StateFlags.Downed) && ReviveRules.IsDown(StateFlags.Dead) && ReviveRules.IsDown(StateFlags.Dead | StateFlags.Mounted), "down or dead can't help");
         Check(!ReviveRules.IsDown(StateFlags.None) && !ReviveRules.IsDown(StateFlags.InCutscene | StateFlags.ScreenFaded | StateFlags.Mounted), "in a cutscene, loading or riding still counts as up");
         var h = ReviveRules.Helpers(new[] {
@@ -6470,6 +6511,11 @@ static class NetTests
         Check(src.Next("saloon1", "bad label", "", "x").Label == null, "a bad label isn't sent");
         var midway = new CardSource();
         Check(midway.Next("saloon1", "SAL1", "", "Find Lenny").Objective == "Find Lenny", "the mod started mid-mission: the line is current");
+        // A failed mission restarting at its checkpoint (the log: odriscolls1 ended, running again 10 s later): its line is its own.
+        Check(src.Next(null, null, null, "Kill the O'Driscolls") == null, "the mission failed: no card meanwhile");
+        Check(src.Next("saloon1", "SAL1", "A Quiet Time", "Kill the O'Driscolls").Objective == "Kill the O'Driscolls", "the same mission again: the line counts at once");
+        src.Next(null, null, null, "Kill the O'Driscolls");
+        Check(src.Next("odriscolls1", "ODR1", "Old Friends", "Kill the O'Driscolls").Objective == "", "another mission: the line there is still the last one's");
 
         // Guest: the title once, each objective once, the latest only.
         var w = new CardWatch();
