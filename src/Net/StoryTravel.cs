@@ -41,8 +41,8 @@ namespace RDR2Coop.Net
         public const int GroundWaitMs = 3000;
 
         /// <summary>The longest a guest waits for the copy of the host's vehicle (or their stand-in on a moving train)
-        /// to turn up here after a move.</summary>
-        public const int RideWaitMs = 4000;
+        /// to turn up here after a move: the area's copies come in nearest first, a coach's model has to load.</summary>
+        public const int RideWaitMs = 5000;
         /// <summary>On foot (not riding, not in a seat) and this fast: the host stands on something moving, a train or a
         /// boat (a sprint is about 7 m/s).</summary>
         public const float MovingFloorMs = 9f;
