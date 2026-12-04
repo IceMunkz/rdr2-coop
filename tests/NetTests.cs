@@ -5067,6 +5067,11 @@ static class NetTests
         Check(ReviveRules.HoldDeath(1, false), "a partner in the session holds the game's death back, whatever their state");
         Check(!ReviveRules.HoldDeath(0, false), "alone: the game's own death");
         Check(!ReviveRules.HoldDeath(2, true), "a death let through on purpose stays let through");
+        // Down when our own mission cuts to a scene (a partner finished the fight): up, the scene has the player.
+        Check(ReviveRules.UpForOwnScene(true, false, true, true), "the host down in its own mission's cutscene gets up");
+        Check(!ReviveRules.UpForOwnScene(false, false, true, true), "not down: nothing to do");
+        Check(!ReviveRules.UpForOwnScene(true, true, true, true), "a guest in the host's area: the mission party decides, not this");
+        Check(!ReviveRules.UpForOwnScene(true, false, false, true) && !ReviveRules.UpForOwnScene(true, false, true, false), "no story mission, or no scene: still down");
         Check(ReviveRules.IsDown(StateFlags.Downed) && ReviveRules.IsDown(StateFlags.Dead) && ReviveRules.IsDown(StateFlags.Dead | StateFlags.Mounted), "down or dead can't help");
         Check(!ReviveRules.IsDown(StateFlags.None) && !ReviveRules.IsDown(StateFlags.InCutscene | StateFlags.ScreenFaded | StateFlags.Mounted), "in a cutscene, loading or riding still counts as up");
         var h = ReviveRules.Helpers(new[] {

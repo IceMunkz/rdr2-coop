@@ -4,6 +4,9 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- Down when your own story mission cuts to a cutscene (your partner finished the fight): you're up at once and the
+  scene plays. Before, you were knocked back to the ground under the scene every half second until 10 s of calm had
+  passed, and a mission that waits for the player to be on their feet before its scene waited that long too.
 - Story missions: a guest can't hurt the people a mission watches the killer of while they aren't fighting (mob1's
   street kids, mudtown3's store owner, marston4's ranch hands, and others the mission map marks). A guest's shot
   landed on the host's game credited to the guest's stand-in, so the death the mission watched for came from someone
