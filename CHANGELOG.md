@@ -22,6 +22,13 @@ the server's relay.py together with the mod.
     once even mid-mission (before: the 10-second countdown). If the party can't do it within
     6 s (you're on your own, the host's game doesn't bring guests), the join does it the old
     way, so you're never left black.
+  - Missing the host's train or stagecoach: when the host rides off as a passenger (a coach,
+    a train seat, a wagon someone else drives) or stands on a moving train or boat, and you're
+    left on foot 40 m behind for 2.5 s, a 5-second countdown ("<host>'s train is leaving
+    without you - aboard in 5 s. Y: go now") puts you in a free seat of it, or on board by
+    the host. Before, you waited for the 300 m countdown. Never when you're on a horse or in a
+    wagon of your own (riding alongside), when the host drives (they can stop), or when the
+    vehicle isn't here or is full (you'd only land beside the track).
 - In-game UI overhaul (not yet seen in game: the layout is untested by eye):
   - Party list (top right) and the co-op menu's Players tab show a card per player: a health
     bar, HOST / YOU, what's up with them (DOWN with how to revive, paused, away, loading, in a

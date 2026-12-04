@@ -52,7 +52,8 @@ INSTALL (a few minutes; everyone in the game does this)
    to the host. Roam up to 300 m from them; past that a 10-second countdown
    brings you back (Y: go now). The host's fast travel, sleep, cutscenes,
    loading screens and story missions take you along (into a free seat of
-   their wagon, stagecoach or boat if they sit in one).
+   their wagon, stagecoach or boat if they sit in one). Left on the platform
+   by their train or coach, you're put aboard after a 5-second countdown.
 
 Run setup again any time: Enter updates and keeps your settings, C switches
 between host and join, U uninstalls. Setup also lists itself in Windows

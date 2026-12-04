@@ -122,6 +122,47 @@ namespace RDR2Coop.Net
         public static bool StayCovered(bool hostHidden, bool hostFailing, bool lifted) => (hostHidden || hostFailing) && !lifted;
     }
 
+    /// <summary>A guest left on the platform: the host rides as a passenger (a stagecoach, a wagon someone else drives, a
+    /// train seat) or stands on a moving train or boat, and it's pulling away while the guest is on foot. A short
+    /// countdown (AskMs, Y: now) puts them in a free seat of it, or on board by the host's stand-in (the arrival's Seat
+    /// and on-board steps), instead of the 10 s countdown once it's 300 m off. Never for a guest on a horse or in a
+    /// vehicle of their own (riding alongside on purpose), nor for a host who drives (they can stop).</summary>
+    public sealed class MissedRide
+    {
+        /// <summary>This far from the host...</summary>
+        public const float LeftM = 40f;
+        /// <summary>...while their vehicle goes faster than a walk (m/s)...</summary>
+        public const float MovingMs = 4f;
+        /// <summary>...for this long (not a moment's gap while boarding): missed it.</summary>
+        public const int SeenMs = 2500;
+        /// <summary>The countdown before boarding: shorter than the 300 m one, the vehicle is getting away.</summary>
+        public const int AskMs = 5000;
+
+        long _since = -1;
+
+        /// <summary>The host sits in a vehicle someone else drives (a seat, not the reins).</summary>
+        public static bool HostPassenger(PlayerState host) =>
+            StoryTravel.HostSeated(host) && host.Seat >= 0 && (host.Flags & StateFlags.Driving) == 0 && !host.Dead;
+
+        /// <summary>The host rides off: as a passenger, or on foot on a moving train or boat.</summary>
+        public static bool HostRidesOff(PlayerState host) => HostPassenger(host) || StoryTravel.HostOnMovingFloor(host);
+
+        public static float Speed(PlayerState host) => (float)Math.Sqrt(host.Velocity.X * host.Velocity.X + host.Velocity.Y * host.Velocity.Y);
+
+        /// <summary>Every tick. hostRidesOff/hostSpeed: the host's ride (HostRidesOff); roomHere: our copy of their vehicle
+        /// is here with a free seat, or their stand-in is here on our copy of the train (else boarding would only land us
+        /// beside the track, and it'd go again); meOnFoot: not on a horse (ours or behind someone), not in any vehicle.
+        /// True once missed for SeenMs.</summary>
+        public bool Tick(bool hostRidesOff, float hostSpeed, bool roomHere, bool meOnFoot, float distance, long now)
+        {
+            if (!(hostRidesOff && hostSpeed > MovingMs && roomHere && meOnFoot && distance > LeftM)) { _since = -1; return false; }
+            if (_since < 0) _since = now;
+            return now - _since >= SeenMs;
+        }
+
+        public void Reset() => _since = -1;
+    }
+
     /// <summary>Watches the host's states for a jump: further than JumpM between two states, faster than anything rides.</summary>
     public sealed class HostJump
     {

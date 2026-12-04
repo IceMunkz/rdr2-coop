@@ -190,6 +190,9 @@ IN GAME
     in a free seat with them.
   - When the host starts a story mission, you're brought to it the same
     way: a 10-second countdown, then next to them.
+  - Missed the host's train or stagecoach? Left on foot as it pulls away,
+    you get a 5-second countdown, then a seat on it (Y: now). Not when
+    you're riding alongside on a horse or in a wagon of your own.
   - If the game respawns you away from the host after a death, you're put
     back next to them as soon as its screen fades in.
   - Ever stuck on a black screen? F10 twice > Lift the black screen frees

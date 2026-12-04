@@ -69,6 +69,7 @@ static class NetTests
         Run("story travel: a host who jumps far with no fade seen (respawn, a mission's move) takes the guests along; riding, a train or a lag doesn't count", HostJumpRules);
         Run("story travel: respawned by your own game away from the host, back to them after its fade-in; DownState's unfaded move off for guests", RespawnRules);
         Run("story travel: the host's sleep or time skip goes to the guests at once; the clock running, a pause or a lag doesn't", ClockSkipRules);
+        Run("story travel: left on the platform by the host's train or coach you're boarded after 5 s; riding alongside, a host who drives or a slow start doesn't count", MissedRideRules);
         Run("story join: into the host's story you're put next to them the party's way, into their vehicle's seat too; HostWorld only if the party doesn't", StoryJoinRules);
         Run("story character: a host playing the other man (the epilogue) is refused plainly, never written live, tried again when they change", StoryCharacterRules);
         Run("appearance round trip, signature notices changes", AppearanceRoundTrip);
@@ -5888,6 +5889,40 @@ static class NetTests
         Check(Together.Guests(new byte[] { 1 }, 1, solo).Count == 0, "alone: nobody");
         Check(GuestTogether.FarM == Authority.LeaveRadius && StoryPull.NextToM <= GuestTogether.BackM, "far is where the host's world ends; back is a bit more than next to them");
     }
+    static void MissedRideRules()
+    {
+        var coach = new PlayerState { VehicleId = 7, Seat = 1, Velocity = new Vec3(8f, 0f, 0f) };
+        var driving = new PlayerState { VehicleId = 7, Seat = -1, Flags = StateFlags.Driving, Velocity = new Vec3(8f, 0f, 0f) };
+        var onTrainFloor = new PlayerState { Velocity = new Vec3(15f, 0f, 0f) };
+        var riding = new PlayerState { Flags = StateFlags.Mounted, Velocity = new Vec3(12f, 0f, 0f) };
+        Check(MissedRide.HostPassenger(coach) && MissedRide.HostRidesOff(coach), "in a stagecoach or train seat someone else drives: a ride you can miss");
+        Check(!MissedRide.HostPassenger(driving) && !MissedRide.HostRidesOff(driving), "the host drives: they can stop for you, no boarding");
+        Check(MissedRide.HostRidesOff(onTrainFloor) && !MissedRide.HostPassenger(onTrainFloor), "standing on a moving train or boat: a ride you can miss too");
+        Check(!MissedRide.HostRidesOff(riding), "on their horse: not a ride you board");
+        Check(!MissedRide.HostRidesOff(new PlayerState { VehicleId = 7, Seat = 1, Flags = StateFlags.Dead }), "a dead host: no");
+        Check(Math.Abs(MissedRide.Speed(new PlayerState { Velocity = new Vec3(3f, 4f, -20f) }) - 5f) < 0.01f, "speed along the ground (a fall doesn't count)");
+
+        var m = new MissedRide();
+        Check(!m.Tick(true, 8f, true, true, 60f, 1000), "it pulls away: not yet (a moment's gap while boarding)");
+        Check(!m.Tick(true, 8f, true, true, 70f, 1000 + MissedRide.SeenMs - 1), "still under 2.5 s");
+        Check(m.Tick(true, 8f, true, true, 80f, 1000 + MissedRide.SeenMs), "2.5 s on: missed it");
+        m.Reset();
+        Check(!m.Tick(true, 8f, true, false, 80f, 0) && !m.Tick(true, 8f, true, false, 80f, 9000), "on a horse or in a wagon of our own (riding alongside on purpose): never");
+        Check(!m.Tick(true, 2f, true, true, 80f, 0) && !m.Tick(true, 2f, true, true, 80f, 9000), "standing at the platform, or creeping off: not yet");
+        Check(!m.Tick(true, 8f, true, true, MissedRide.LeftM, 0) && !m.Tick(true, 8f, true, true, MissedRide.LeftM, 9000), "within 40 m: still time to get on yourself");
+        Check(!m.Tick(true, 8f, false, true, 80f, 0) && !m.Tick(true, 8f, false, true, 80f, 9000), "no copy of it here, or full: boarding would land us by the track, so no");
+        Check(!m.Tick(false, 8f, true, true, 80f, 0) && !m.Tick(false, 8f, true, true, 80f, 9000), "the host isn't riding off: nothing");
+        Check(!m.Tick(true, 8f, true, true, 80f, 10000) && !m.Tick(true, 8f, true, false, 80f, 11000) && !m.Tick(true, 8f, true, true, 80f, 11000 + MissedRide.SeenMs - 1),
+              "mounted a moment: the 2.5 s start again");
+
+        var c = new ComeAlong();
+        c.Tick(true, 0, MissedRide.AskMs);
+        Check(c.SecondsLeft(0) == 5 && !c.Tick(true, MissedRide.AskMs - 1) && c.Tick(true, MissedRide.AskMs), "the boarding countdown is 5 s, kept to the end");
+        c.Tick(true, 100000);
+        Check(c.SecondsLeft(100000) == 10, "the next one (300 m) is 10 s again");
+        Check(MissedRide.AskMs < ComeAlong.AskMs && MissedRide.LeftM < GuestTogether.FarM, "sooner and nearer than the 300 m countdown");
+    }
+
     static void StoryJoinRules()
     {
         Check(StoryTravel.PlaceOnJoin(500f, false, false) && StoryTravel.PlaceOnJoin(StoryPull.NextToM + 1f, false, false), "joined far from the host (another chapter, the snow, a dropped link): moved to them");
