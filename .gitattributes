@@ -1,0 +1,2 @@
+# Shell scripts run in bash, which chokes on CRLF: keep them LF in every checkout (core.autocrlf=true on Windows).
+*.sh text eol=lf
