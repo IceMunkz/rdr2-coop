@@ -4,6 +4,9 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- Companion play (`[Gameplay] CompanionPlay`, off by default): a guest keeps the companion they play for the whole
+  fight. Before, one more ally joining the fight (or one dropping out) moved every guest to another companion, and
+  each move stopped both companions where they stood while the mission waited for them.
 - In-game UI overhaul (not yet seen in game: the layout is untested by eye):
   - Party list (top right) and the co-op menu's Players tab show a card per player: a health
     bar, HOST / YOU, what's up with them (DOWN with how to revive, paused, away, loading, in a

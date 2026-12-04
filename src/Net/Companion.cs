@@ -14,12 +14,34 @@ namespace RDR2Coop.Net
     {
         // Guests by rising id take companions by rising handle; every game computes the same
         // pairs from the same inputs, so nothing about the pairing crosses the wire.
-        public static List<KeyValuePair<byte, int>> Assign(IReadOnlyList<byte> guests, IReadOnlyList<int> companions)
+        public static List<KeyValuePair<byte, int>> Assign(IReadOnlyList<byte> guests, IReadOnlyList<int> companions) =>
+            Assign(guests, companions, null);
+
+        // The same, keeping who already plays whom (the host's MissionCompanion passes its pairs): a guest keeps their
+        // companion while it's still one of the mission's fighters, and only guests without one take the free ones,
+        // by rising id and handle. Before, pairs went by position in the sorted lists: one more ally joining the fight
+        // with a lower handle, or one dropping out, moved every guest to another companion mid-fight, and each move
+        // cleared both peds' tasks (two companions standing idle while the mission waited for them).
+        public static List<KeyValuePair<byte, int>> Assign(IReadOnlyList<byte> guests, IReadOnlyList<int> companions, IReadOnlyDictionary<byte, int> current)
         {
             var g = new List<byte>(guests); g.Sort();
             var c = new List<int>(companions); c.Sort();
             var pairs = new List<KeyValuePair<byte, int>>(System.Math.Min(g.Count, c.Count));
-            for (int i = 0; i < g.Count && i < c.Count; i++) pairs.Add(new KeyValuePair<byte, int>(g[i], c[i]));
+            var used = new HashSet<int>();
+            var placed = new HashSet<byte>();
+            if (current != null)
+                foreach (byte id in g)
+                    if (current.TryGetValue(id, out int ped) && c.Contains(ped) && used.Add(ped)) { pairs.Add(new KeyValuePair<byte, int>(id, ped)); placed.Add(id); }
+            int next = 0;
+            foreach (byte id in g)
+            {
+                if (placed.Contains(id)) continue;
+                while (next < c.Count && used.Contains(c[next])) next++;
+                if (next >= c.Count) break;
+                used.Add(c[next]);
+                pairs.Add(new KeyValuePair<byte, int>(id, c[next]));
+            }
+            pairs.Sort((a, b) => a.Key.CompareTo(b.Key));
             return pairs;
         }
     }

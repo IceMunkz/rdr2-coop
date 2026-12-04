@@ -213,7 +213,7 @@ static class NetTests
         Run("adoption: same model nearest within reach, never another model or too far", AdoptionPick);
         Run("shop clerks: our own clerk stands for the owner's copy of it, once, only at the counter", ShopClerkMatch);
         Run("migration: grant to the nearest follower only when the owner stands back, cooldown, lapse, drop", MigrationRules);
-        Run("companion: guests by id take companions by handle, the same on every game", CompanionAssign);
+        Run("companion: guests by id take companions by handle; who plays whom stays put mid-fight", CompanionAssign);
         Run("talk gestures: the marker round trips, only on idle living NPCs, older reads ignore it", TalkGestureRules);
         Run("down clock: a group pause or our own pause menu doesn't count towards bleeding out", DownClockPostpone);
         Run("group pause: notices, silence, loads, leaving, the limit, play on, our own pause and hold", GroupPauseRules);
@@ -4299,6 +4299,20 @@ static class NetTests
               "lowest guest id takes the lowest handle, in order: " + string.Join(",", pairs));
         Check(Companion.Assign(new byte[] { 1, 2, 3 }, new[] { 9 }).Count == 1, "more guests than companions: one plays");
         Check(Companion.Assign(new byte[0], new[] { 9 }).Count == 0 && Companion.Assign(new byte[] { 1 }, new int[0]).Count == 0, "nobody, nothing");
+        // With the pairs already playing: nobody is moved to another companion mid-fight.
+        var now = new System.Collections.Generic.Dictionary<byte, int> { { 2, 17 }, { 5, 23 } };
+        pairs = Companion.Assign(new byte[] { 2, 5 }, new[] { 9, 17, 23 }, now);
+        Check(pairs.Count == 2 && pairs[0].Key == 2 && pairs[0].Value == 17 && pairs[1].Key == 5 && pairs[1].Value == 23,
+              "an ally with a lower handle joins the fight: both keep theirs: " + string.Join(",", pairs));
+        pairs = Companion.Assign(new byte[] { 2, 5 }, new[] { 9, 23 }, now);
+        Check(pairs.Count == 2 && pairs[0].Key == 2 && pairs[0].Value == 9 && pairs[1].Key == 5 && pairs[1].Value == 23,
+              "guest 2's companion drops out: guest 2 takes the free one, guest 5 keeps theirs: " + string.Join(",", pairs));
+        pairs = Companion.Assign(new byte[] { 5 }, new[] { 17, 23 }, now);
+        Check(pairs.Count == 1 && pairs[0].Key == 5 && pairs[0].Value == 23, "guest 2 left: guest 5 keeps theirs");
+        pairs = Companion.Assign(new byte[] { 2, 3, 5 }, new[] { 17, 23, 40 }, now);
+        Check(pairs.Count == 3 && pairs[1].Key == 3 && pairs[1].Value == 40, "a new guest takes the free companion: " + string.Join(",", pairs));
+        pairs = Companion.Assign(new byte[] { 2, 5 }, new[] { 17 }, new System.Collections.Generic.Dictionary<byte, int> { { 2, 17 }, { 5, 17 } });
+        Check(pairs.Count == 1 && pairs[0].Key == 2, "one companion is never played twice");
     }
 
 
