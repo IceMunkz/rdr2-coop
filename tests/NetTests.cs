@@ -62,6 +62,7 @@ static class NetTests
         Run("story travel: brought to a host in a wagon, coach, boat or train seat you take a free passenger seat; on a moving train you land by their stand-in", StoryRideRules);
         Run("story travel: a host who jumps far with no fade seen (respawn, a mission's move) takes the guests along; riding, a train or a lag doesn't count", HostJumpRules);
         Run("story travel: respawned by your own game away from the host, back to them after its fade-in; DownState's unfaded move off for guests", RespawnRules);
+        Run("story travel: the host's sleep or time skip goes to the guests at once; the clock running, a pause or a lag doesn't", ClockSkipRules);
         Run("appearance round trip, signature notices changes", AppearanceRoundTrip);
         Run("wear: water wets, it dries, stand-ins dressed again only on real changes", WearRules);
         Run("emotes: a stand-in plays the scenario only while its player stands by it", EmoteWant);
@@ -5745,6 +5746,19 @@ static class NetTests
         Check(StoryTravel.AfterRespawn(StoryTravel.RespawnKeepMs + 1, true, 800f, false) == RespawnStep.Drop, "too long ago: the 300 m countdown's");
         Check(StoryTravel.DownStateReturns(true, false) && !StoryTravel.DownStateReturns(true, true) && !StoryTravel.DownStateReturns(false, false),
               "DownState's own unfaded move after a respawn: not for a guest the party brings back");
+    }
+
+    static void ClockSkipRules()
+    {
+        int noon = 12 * 3600;
+        Check(!ClockSkip.Jumped(noon, noon + 15, 500), "half a second: 15 game seconds on");
+        Check(!ClockSkip.Jumped(noon, noon, 60000), "a paused game or a mission holding the clock: no skip");
+        Check(!ClockSkip.Jumped(noon, noon + 300, 10000), "a lag: 10 s between readings, 5 game minutes on");
+        Check(ClockSkip.Jumped(noon, noon + 8 * 3600, 500), "slept 8 hours");
+        Check(ClockSkip.Jumped(22 * 3600, 6 * 3600, 500), "slept through midnight");
+        Check(!ClockSkip.Jumped(86400 - 5, 10, 500), "midnight passing by itself");
+        Check(ClockSkip.Jumped(noon, noon - 3600, 500), "a mission set the hour back");
+        Check(!ClockSkip.Jumped(noon, noon - 60, 500), "a small step back (a lag in reading): no skip");
     }
 
     static void OnlineRoomIsNotExtra()

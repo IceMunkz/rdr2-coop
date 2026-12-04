@@ -37,6 +37,9 @@ the server's relay.py together with the mod.
 - Back in your own story after a session with a host in Guarma: Guarma's horizon and sea are
   switched off again where you stand (only co-op's own moves set them, so they could stay on
   over the mainland).
+- The host's sleep or time skip (or a mission setting the hour) reaches the guests at once, so
+  their clock is set while the host's fade still covers them, instead of the sky jumping up to
+  5 s after the black screen lifted. The log says each skip on both sides.
 - From Erekle2909's fork (beta.21, from players' logs): a guest now waits 10 s of silence
   before leaving the session (was 8 s) and the server 15 s (was 10 s), so a link that goes
   quiet for a few seconds rides it out; their logs had guests dropped 25-45 s after joining.
