@@ -147,10 +147,10 @@ IN GAME
   - Roam up to 300 m from the host: shops, hunting, a look round town. Past
     that a 10-second countdown says "back with <host>" and puts you next to
     them (Y: go now).
-  - When the host fast travels, sleeps, is in a cutscene or loading, your
-    screen goes black with a line saying what the host is doing (or the
-    cutscene plays in your game too), and you're put next to them when it
-    ends. If they sit in a wagon, stagecoach, boat or train seat, you're put
+  - When the host fast travels, sleeps, is in a cutscene or loading, or the
+    game moves them far (after they die, or in a mission), your screen goes
+    black with a line saying what the host is doing (or the cutscene plays
+    in your game too), and you're put next to them when it ends. If they sit in a wagon, stagecoach, boat or train seat, you're put
     in a free seat with them.
   - When the host starts a story mission, you're brought to it the same
     way: a 10-second countdown, then next to them.

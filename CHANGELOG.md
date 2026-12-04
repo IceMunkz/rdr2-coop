@@ -23,6 +23,12 @@ the server's relay.py together with the mod.
   water beside it and it went on without you. Up to 4 s under the black screen for it to
   turn up; full, or never there, you land beside the host as before. A host standing on a
   moving train or boat gets you landed by them on it, with no step off its side.
+- The host's jumps take guests along: when the host's game moves them far in one go with no
+  fade a guest saw (the respawn after the host's death, a mission's own move of the player, a
+  fast travel whose fade went by between two updates), guests go with them at once behind the
+  black screen, as for a fade. Before, a jump inside 300 m left a guest behind, and a longer one
+  waited for the 10-second countdown. (A jump: more than 80 m between two updates, faster than
+  60 m/s; a train tops out at 30.)
 - From Erekle2909's fork (beta.21, from players' logs): a guest now waits 10 s of silence
   before leaving the session (was 8 s) and the server 15 s (was 10 s), so a link that goes
   quiet for a few seconds rides it out; their logs had guests dropped 25-45 s after joining.

@@ -60,6 +60,7 @@ static class NetTests
         Run("together: locked to the host, past 300 m brought back, a silent host, the notice, the host's guest list", TogetherRules);
         Run("story travel: the arrival waits for the ground and the host's interior (3 s at most), black while the host's cutscene goes on", StoryArriveRules);
         Run("story travel: brought to a host in a wagon, coach, boat or train seat you take a free passenger seat; on a moving train you land by their stand-in", StoryRideRules);
+        Run("story travel: a host who jumps far with no fade seen (respawn, a mission's move) takes the guests along; riding, a train or a lag doesn't count", HostJumpRules);
         Run("appearance round trip, signature notices changes", AppearanceRoundTrip);
         Run("wear: water wets, it dries, stand-ins dressed again only on real changes", WearRules);
         Run("emotes: a stand-in plays the scenario only while its player stands by it", EmoteWant);
@@ -5702,6 +5703,31 @@ static class NetTests
         Check(StoryTravel.AfterPlaced(500, false, true, false, false, -1, true, true) == ArriveStep.Wait, "still the ground first");
         Check(StoryTravel.RideWaitMs >= StoryTravel.GroundWaitMs, "the vehicle wait covers the ground wait");
         Check(Landing.Standable(100f, 99f) && !Landing.Standable(100f, 99f, StoryTravel.OnBoardDrop) && Landing.Standable(100f, 99.8f, StoryTravel.OnBoardDrop), "on board: no step down off the side of a train or boat");
+    }
+
+    static void HostJumpRules()
+    {
+        var a = new Vec3(0, 0, 0);
+        Check(!HostJump.IsJump(a, 1000, new Vec3(50, 0, 0), 1033), "50 m: no jump, whatever the speed");
+        Check(HostJump.IsJump(a, 1000, new Vec3(900, 400, 0), 1033), "a kilometre between two states: a jump");
+        Check(!HostJump.IsJump(a, 1000, new Vec3(90, 0, 0), 4000), "90 m in 3 s (a train, states lost on the way): no jump");
+        Check(HostJump.IsJump(a, 1000, new Vec3(150, 0, 0), 2000), "150 m in a second: faster than anything rides");
+        Check(!HostJump.IsJump(a, 50000, new Vec3(900, 0, 0), 100), "their clock went back (the mod started again): a new start, no jump");
+        var j = new HostJump();
+        Check(!j.Seen(a, 1000, 0) && !j.Pending(0), "the first state: nothing to compare");
+        Check(!j.Seen(new Vec3(1, 0, 0), 1033, 33), "a step: nothing");
+        Check(j.Seen(new Vec3(2000, 0, 0), 1066, 66) && j.Pending(66) && j.LastM > 1900f, "a jump: pending");
+        Check(!j.Seen(new Vec3(5000, 0, 0), 1066, 99), "the same state again (no new TimeMs) is skipped");
+        Check(j.Pending(66 + HostJump.KeepMs) && !j.Pending(67 + HostJump.KeepMs), "kept 5 s, then dropped");
+        j.Seen(new Vec3(9000, 0, 0), 2000, 2000);
+        j.Done();
+        Check(!j.Pending(2001), "followed (or their fade covered it): done");
+        j.Reset();
+        Check(!j.Seen(new Vec3(-9000, 0, 0), 2100, 2100), "after a reset (a new host) the first state starts afresh");
+        Check(StoryTravel.FollowJump(true, false, false, 500f) && StoryTravel.FollowJump(true, false, false, 100f), "far or within 300 m: with them now");
+        Check(!StoryTravel.FollowJump(true, false, false, StoryPull.NextToM), "already next to them: nothing");
+        Check(!StoryTravel.FollowJump(true, true, false, 500f) && !StoryTravel.FollowJump(true, false, true, 500f), "under their own fade, or down: not now");
+        Check(!StoryTravel.FollowJump(false, false, false, 500f), "no jump: the 300 m countdown as before");
     }
 
     static void OnlineRoomIsNotExtra()

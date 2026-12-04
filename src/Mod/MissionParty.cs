@@ -89,6 +89,7 @@ namespace RDR2Coop.Mod
         bool _upAfter;         // the host's mission failed while we were held: DownState gets us up once we're with them
         TransitionMsg _transition;
         readonly TransitionTracker _transitions = new TransitionTracker();
+        readonly HostJump _jump = new HostJump();   // the host moved far in one go with no fade we saw (StoryTravel)
 
         /// <summary>Guest: kept with the host (the default): covered for their cutscenes, brought to their missions.</summary>
         public bool WithHost => _together.With;
@@ -343,6 +344,9 @@ namespace RDR2Coop.Mod
             bool hostDead = (host.Flags & StateFlags.Dead) != 0, hostDown = hostDead || (host.Flags & StateFlags.Downed) != 0;
             // A host who's down or dead isn't in a cutscene, whatever their screen shows: we stay free to revive them.
             bool hostHidden = (host.Flags & (StateFlags.InCutscene | StateFlags.ScreenFaded)) != 0 && !hostDown;
+            if (_jump.Seen(host.Position, host.TimeMs, now))
+                CoopScript.Log($"together: {name} jumped {_jump.LastM:0} m in one go ({(hostHidden ? "under their fade" : hostDown ? "down or dead" : "no fade seen")}; we're {dist:0} m from them now)");
+            if (hostHidden) _jump.Done();   // their fade takes us along by itself
 
             if (!_together.With)
             {
@@ -395,6 +399,22 @@ namespace RDR2Coop.Mod
                 _rejoinNow = false;
                 if (dist > JoinDistance && !hostFailing) { Hide(); BeginArrive(host, $"Co-op: you're with {name} again"); ArriveTick(name, host, stayCovered, now); return; }
                 Say($"Co-op: you're with {name} again");
+            }
+
+            // The host jumped with no fade we saw (the game's respawn, a mission's own move of the player, a fade that went
+            // by between two of their states): with them now, as for a fade, not after the countdown (or never, inside 300 m).
+            if (_jump.Pending(now) && !hostHidden && !hostDown)
+            {
+                _jump.Done();
+                if (StoryTravel.FollowJump(true, hostHidden, hostDown, dist) && !_hidden && !hostFailing)
+                {
+                    _countdown.Reset();
+                    CoopScript.Log($"together: going with {name} after their jump ({dist:0} m away)");
+                    Hide();
+                    BeginArrive(host, $"Co-op: with {name} again");
+                    ArriveTick(name, host, stayCovered, now);
+                    return;
+                }
             }
 
             // Far (past 300 m), in their mission or in free roam: a short countdown, then over to them (Y: now).
@@ -603,6 +623,7 @@ namespace RDR2Coop.Mod
             _countdown.Reset();
             _goNow = false; _rejoinNow = false; _lifted = false;
             _transition = null;
+            _jump.Reset();
             _guests.Clear();
             _solo.Clear();
             _hosting = false;

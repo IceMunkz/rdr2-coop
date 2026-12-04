@@ -16,6 +16,10 @@
 //    or in the water beside it, and the vehicle went on without them till the next 300 m countdown. A host on foot
 //    moving like a train (standing in a carriage, on a boat's deck) gets the guest landed by their stand-in here, which
 //    stands on our copy of that train or boat, with no step down off its side.
+//  - the host jumped: their game moved them far in one go with no fade we saw (the game's respawn after their death, a
+//    mission's own move of the player, a fast travel or a skip whose fade went by between two of their states, a
+//    teleport): the guests go with them at once behind the black screen, as for a fade. Before, a jump inside 300 m
+//    left the guest where they were, and a longer one waited for the 10 s countdown.
 using System;
 
 namespace RDR2Coop.Net
@@ -64,8 +68,59 @@ namespace RDR2Coop.Net
             return ArriveStep.Land;   // (a full vehicle, or its copy never came: beside the host as before)
         }
 
+        /// <summary>After the host jumped (HostJump): to them now, behind the black screen, once they're up and not in a
+        /// cutscene or loading of their own (that one takes us along anyway), unless we're next to them already.</summary>
+        public static bool FollowJump(bool jumped, bool hostHidden, bool hostDown, float distance) =>
+            jumped && !hostHidden && !hostDown && StoryPull.NeedsPlacing(distance);
+
         /// <summary>Once landed: the black screen stays while the host's cutscene, loading or failed mission still
         /// covers us (the guest didn't lift it from the menu); else it lifts.</summary>
         public static bool StayCovered(bool hostHidden, bool hostFailing, bool lifted) => (hostHidden || hostFailing) && !lifted;
+    }
+
+    /// <summary>Watches the host's states for a jump: further than JumpM between two states, faster than anything rides.</summary>
+    public sealed class HostJump
+    {
+        /// <summary>Further than this in one go...</summary>
+        public const float JumpM = 80f;
+        /// <summary>...and faster than this (m/s): a train's top speed is 30, a galloping horse's about 15.</summary>
+        public const float MaxSpeed = 60f;
+        /// <summary>A jump not followed within this (the host stayed down or behind a fade of their own) is dropped.</summary>
+        public const int KeepMs = 5000;
+
+        bool _has;
+        Vec3 _last;
+        int _lastMs;
+        long _jumpedAt = -1;
+
+        /// <summary>How far the last jump went (for the log).</summary>
+        public float LastM { get; private set; }
+
+        /// <summary>Every tick with the host's latest state (one already seen is skipped). True on the state that jumped.</summary>
+        public bool Seen(Vec3 at, int timeMs, long now)
+        {
+            if (_has && timeMs == _lastMs) return false;
+            bool jumped = _has && IsJump(_last, _lastMs, at, timeMs);
+            if (jumped) { _jumpedAt = now; LastM = Vec3.Distance(_last, at); }
+            _has = true; _last = at; _lastMs = timeMs;
+            return jumped;
+        }
+
+        /// <summary>A jump seen within KeepMs that hasn't been followed or dropped.</summary>
+        public bool Pending(long now) => _jumpedAt >= 0 && now - _jumpedAt <= KeepMs;
+
+        /// <summary>Followed, or covered by the host's fade (which takes us along by itself).</summary>
+        public void Done() => _jumpedAt = -1;
+
+        public void Reset() { _has = false; _jumpedAt = -1; }
+
+        /// <summary>From one state (at fromMs, the host's clock) to the next: a jump. A clock that went back (their mod
+        /// started again) is no jump, just a new start.</summary>
+        public static bool IsJump(Vec3 from, int fromMs, Vec3 to, int toMs)
+        {
+            float d = Vec3.Distance(from, to);
+            int dt = toMs - fromMs;
+            return d > JumpM && dt > 0 && d > MaxSpeed * dt / 1000f;
+        }
     }
 }
