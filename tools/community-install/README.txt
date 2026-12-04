@@ -25,6 +25,10 @@ INSTALL (a few minutes; everyone in the game does this)
      100.101.102.103:27460/Ab3dE7fG9hJ2kL4m (copied to your clipboard; on
      your own IP the address part is shown in the co-op menu, F10 twice).
      Send it to your friend privately.
+     Then choose the kind of game: S = story co-op (friends play YOUR story
+     with you and stay near you) or O = open world (test mode, not yet played:
+     nobody leads, everyone plays their own save and story in one shared
+     world). The co-op menu (F10 twice / Join) can switch it later.
    - JOIN: paste the join code your host sent you.
 4. Setup does the rest by itself:
    - finds the game (Steam, Rockstar Games Launcher or Epic, on any drive);

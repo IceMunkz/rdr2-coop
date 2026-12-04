@@ -30,6 +30,16 @@ INSTALL (Windows and Linux, 5 minutes)
 
 PLAYING TOGETHER
   The host's game runs the server; nobody needs anything else.
+  Two kinds of game, the host's choice (FreeWorld= in RDR2Coop.ini; the setup
+  and the co-op menu's Join tab set it):
+     Story co-op (FreeWorld=No, the default): friends play the HOST's story
+       with them - their chapter, camp and missions - and stay within 300 m;
+       the host's fast travel, cutscenes and missions take everyone along.
+     Open world (FreeWorld=Yes, test mode, not yet played): nobody leads.
+       Everyone plays their own save, story and money, rides where they like,
+       and meets the others in one shared world; the server keeps the time of
+       day and what's left behind. Friends join the same way; their game sees
+       which kind it is.
   Host, in scripts/RDR2Coop.ini:
        RunServer=Yes
        PreferHost=Yes
@@ -142,8 +152,10 @@ IN GAME
              Rows that don't apply right now aren't shown.
     Join     Rejoin <host>'s game (the last friend's game you joined, with
              the code you used, after you hosted your own or were refused),
-             Join with a code, Host your own game here (after joining
-             someone else's), and the co-op games on your home network.
+             Join with a code, Host story co-op here and Host an open world
+             here (test) (after joining someone else's; while you host, one
+             row switches your game to the other kind), and the co-op games
+             on your home network.
     Settings Your name and the everyday settings of RDR2Coop.ini, in groups:
              Connection, Playing the story together, The shared world, On your
              screen, Tools. Each shows its value on the right; the panel beside

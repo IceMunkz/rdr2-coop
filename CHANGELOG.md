@@ -4,6 +4,14 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- Two kinds of game to host: story co-op (as before) or an open world (test mode, never played
+  yet). The setup asks after "host" (S story co-op, O open world; `--story` / `--open-world`),
+  and the co-op menu's Join tab has Host story co-op here and Host an open world here (test);
+  while you host, a row switches your server to the other kind (guests drop for a moment and
+  reconnect). Players now see "open world" (the setting stays `FreeWorld=`; relay.py takes
+  `--open-world` too). In an open world the status line reads "Open world - 3 of 4" with no
+  host or 300 m alerts, Help leads with How open world works and leaves out the story, leash,
+  black-screen and vote topics, and the welcome card has its own words.
 - Free world (test mode, never played yet): a server can run a free world instead of story
   co-op (`relay.py --free-world`, or `RunServer=Yes` with `FreeWorld=Yes` in RDR2Coop.ini).
   Nobody hosts: every player plays their own save, story, missions and money, and sees the

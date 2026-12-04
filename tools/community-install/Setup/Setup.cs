@@ -55,6 +55,7 @@ static class Setup
 
     // Options, for scripted runs and tests; a double-click uses none of them.
     static string OptGame, OptProfiles, OptDownloads, OptName, OptJoin, OptNetwork;
+    static bool? OptOpenWorld;   // --open-world / --story: the kind of game a host runs (FreeWorld in RDR2Coop.ini)
     static bool OptHost, OptUninstall, OptKeep, OptNoElevate, OptNoFirewall, OptNoTailscale, OptNoPause, OptNoLaunch, OptFind, OptNoStarter, OptNoBackup, OptNoRegister;
     static string Self => Process.GetCurrentProcess().MainModule.FileName;
     // Where Windows' app list finds the uninstaller.
@@ -62,10 +63,13 @@ static class Setup
     const string AppName = "RDR2 Co-op Community Fixes (unofficial)";
 
     const string Usage =
-        "RDR2-Coop-Setup.exe [--host [--network tailscale|ip] | --join CODE | --keep | --uninstall] [--name NAME] [--game FOLDER]\n" +
+        "RDR2-Coop-Setup.exe [--host [--story | --open-world] [--network tailscale|ip] | --join CODE | --keep | --uninstall]\n" +
+        "  [--name NAME] [--game FOLDER]\n" +
         "  [--profiles FOLDER] [--downloads FOLDER] [--no-tailscale] [--no-firewall] [--no-starter-save] [--no-backup]\n" +
         "  [--no-register] [--no-launch] [--no-pause] [--no-elevate] [--find]\n" +
-        "CODE is the host's join code: address:port/password (the port may be left out).";
+        "CODE is the host's join code: address:port/password (the port may be left out).\n" +
+        "--story (the default) hosts story co-op: friends play your story with you. --open-world hosts an open world\n" +
+        "  (test mode): no host, everyone in their own save.";
 
     [STAThread]
     static int Main(string[] args)
@@ -110,6 +114,7 @@ static class Setup
             var cur = ReadIni(ini);
             bool installed = File.Exists(Path.Combine(game, "RDR2Coop.asi"));
             bool hosts = Get(cur, "RunServer").StartsWith("y", StringComparison.OrdinalIgnoreCase);
+            bool openWorld = hosts && Get(cur, "FreeWorld").StartsWith("y", StringComparison.OrdinalIgnoreCase);
             bool configured = installed && (hosts || Get(cur, "Server").Length > 0);
 
             if (OptUninstall) { Uninstall(game); return 0; }
@@ -119,12 +124,12 @@ static class Setup
             {
                 Step("Already installed");
                 if (configured)
-                    Say("  RDR2 Co-op is already installed here, set up to " + (hosts ? "HOST " + (HostsByIp(cur) ? "on your own IP" : "over Tailscale") : "JOIN " + Get(cur, "Server")) + ".");
+                    Say("  RDR2 Co-op is already installed here, set up to " + (hosts ? "HOST " + (openWorld ? "an open world " : "story co-op ") + (HostsByIp(cur) ? "on your own IP" : "over Tailscale") : "JOIN " + Get(cur, "Server")) + ".");
                 else Say("  RDR2 Co-op is already installed here, but not set up to host or join yet.");
                 Say("  U uninstalls it: every file co-op added to the game goes (ScriptHookRDR2 too), your saves can go back");
                 Say("  to how they were before co-op, and the game folder is checked so Red Dead Online is safe to play again.");
                 char c = Choice(configured
-                    ? "  Press Enter to update it and keep your settings, C to change them (host/join, Tailscale/your IP), or U to uninstall"
+                    ? "  Press Enter to update it and keep your settings, C to change them (host/join, story/open world, Tailscale/your IP), or U to uninstall"
                     : "  Press Enter to set it up, or U to uninstall", configured ? "CU" : "U");
                 if (c == 'U') { Uninstall(game); return 0; }
                 if (configured) change = c == 'C';
@@ -137,13 +142,16 @@ static class Setup
             if (change)
             {
                 Step("Host or join?");
-                Say("  The HOST's story and missions are the shared ones; everyone else JOINS them.");
+                Say("  The HOST runs the game on their PC; everyone else JOINS it with the host's join code.");
                 if (OptHost) host = true;
                 else if (OptJoin != null) host = false;
                 else host = Choice("  Type H if you host, or J if you join a friend's game", "HJ", require: true) == 'H';
                 if (host) { server = ""; password = NewPassword(); port = DefaultPort; }
                 else AskJoinCode(ref server, ref port, ref password);
+                if (host) openWorld = OptOpenWorld ?? AskGameKind();
             }
+            if (host && OptOpenWorld.HasValue) openWorld = OptOpenWorld.Value;
+            if (!host) openWorld = false;
             if (host && password.Length == 0) password = NewPassword();
             // A host's friends reach them over Tailscale or on the host's own internet IP: asked with the rest, kept on an update.
             bool viaIp = false;
@@ -175,11 +183,13 @@ static class Setup
             if (host)
             {
                 values["RunServer"] = "Yes"; values["PreferHost"] = "Yes"; values["Server"] = ""; values["Password"] = password;
+                values["FreeWorld"] = openWorld ? "Yes" : "No";
                 values["UPnP"] = tsIp != null ? "No" : "Yes";   // Tailscale: no router port opened
             }
             else
             {
                 values["RunServer"] = "No"; values["PreferHost"] = "No"; values["Server"] = server; values["Password"] = password; values["UPnP"] = "No";
+                values["FreeWorld"] = "No";   // joining: the host's server says which kind of game it is
             }
             SetIni(ini, values);
             Ok("  Your name in the game: " + name + "   (change Name= in " + ini + ")");
@@ -207,6 +217,8 @@ static class Setup
                     ToClipboard(password);
                 }
                 Say("  Load your save first; your friends load theirs after you.");
+                Say(openWorld ? "  You host an OPEN WORLD (test mode): nobody leads, everyone plays their own save and story."
+                              : "  You host STORY CO-OP: your friends play your story with you. (An open world: run this setup again, C.)");
             }
             else Say("  You join " + server + ":" + port + ". Wait until your host has loaded their save, then load yours: a subtitle says when you've joined.");
             if (starterPending)
@@ -239,6 +251,8 @@ static class Setup
             switch (a[i].ToLowerInvariant())
             {
                 case "--host": OptHost = true; break;
+                case "--open-world": OptOpenWorld = true; break;
+                case "--story": OptOpenWorld = false; break;
                 case "--join": OptJoin = Next(); break;
                 case "--keep": OptKeep = true; break;
                 case "--uninstall": OptUninstall = true; break;
@@ -1206,6 +1220,17 @@ static class Setup
     }
 
     // One letter from `letters`; Enter gives '\0' unless an answer is required.
+    // A host's game: story co-op (the host's story, friends kept near) or an open world (test mode, no host).
+    static bool AskGameKind()
+    {
+        Say("  Which game do you host?");
+        Say("    S  Story co-op: your friends play YOUR story with you - your chapter, camp and missions. They stay near");
+        Say("       you, and your fast travel, cutscenes and missions take them along.");
+        Say("    O  Open world (test mode, not yet played): nobody leads. Everyone plays their own save, story and money");
+        Say("       and rides where they like; you meet in one shared world. Your PC runs it while your game is on.");
+        return Choice("  Type S for story co-op or O for an open world", "SO", require: true) == 'O';
+    }
+
     static char Choice(string q, string letters, bool require = false)
     {
         while (true)
