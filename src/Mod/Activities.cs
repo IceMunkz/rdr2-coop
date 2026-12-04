@@ -51,6 +51,12 @@ namespace RDR2Coop.Mod
         // We're in one of them, or at a card table (the game's own or one of the mod's): co-op leaves our game alone.
         public static bool Busy => State.Doing.Length > 0 || TableGames.Busy || Tables.Seated;
 
+        // What we and our partners are doing now ("is fishing"; "" for nothing), for the players' cards (PlayerCard).
+        static readonly Dictionary<byte, string> Partners = new Dictionary<byte, string>();
+        public static string Mine => State.Doing;
+        public static string Of(byte id) => Partners.TryGetValue(id, out var d) ? d : null;
+        public static void Forget(byte id) => Partners.Remove(id);
+
         public static void Tick(ServerLink link, long now)
         {
             if (!Sync.MiniGames || now - _lastCheckMs < CheckEveryMs) return;
@@ -86,6 +92,7 @@ namespace RDR2Coop.Mod
             if (!Gates.TryGetValue(from, out var gate)) Gates[from] = gate = new BlastGate();
             if (!gate.Allow(now)) return;
             string doing = ActivityText.Of(text);
+            Partners[from] = doing;   // for their card in the party list and the co-op menu
             CoopScript.Log(doing.Length > 0 ? $"{name} {doing}" : $"{name}'s activity is over");
             string line = $"Co-op: {ActivityText.Clean(name)} {doing}";
             if (doing.Length > 0) Notify.Say(line, SayLevel.Chatter);   // waits while we play at a card table (Notify)

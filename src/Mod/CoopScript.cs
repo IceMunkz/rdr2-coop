@@ -21,7 +21,7 @@ using Screen = RDR2.UI.Screen;
 
 namespace RDR2Coop.Mod
 {
-    public class CoopScript : Script
+    public partial class CoopScript : Script   // the UI's side: CoopHud.cs
     {
         sealed class Remote
         {
@@ -250,8 +250,7 @@ namespace RDR2Coop.Mod
             ServerBrowser.Extras.Add(new MenuExtra(() => _hostWorld?.InHostStory == true ? null : _updater?.RcLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.SwitchRc(); }, MenuExtra.More, () => _updater?.RcHelp));
             ServerBrowser.Extras.Add(new MenuExtra(() => CommunityBuild.On ? null : _logs?.MenuLabel, () => _logs?.Toggle(), MenuExtra.More, () => "Sends your co-op logs to the developer so bugs get found and fixed sooner. Addresses and folders are removed first. Enter switches it on or off."));   // a community build uploads nothing: no switch
             ServerBrowser.Extras.Add(new MenuExtra(() => _builtIn != null ? "Invite a friend" : null, () => CopyJoinCode(), help: () => InviteHelp(), top: true));
-            ServerBrowser.Extras.Add(new MenuExtra(() => "Keys", null, MenuExtra.More, () => CoopText.KeysHelp(_statusKey.ToString(), Extras.Chat ? _chat.Key.ToString() : null,
-                                                                                                         _revive.Key.ToString(), _teleportKey.ToString(), "Insert")));
+            RegisterHud();   // the Help tab and the rest of the UI (CoopHud.cs); its Keys topic replaced More > Keys
             Contests.Register("race", () => new Race(), Races.Setup, Races.View);
             Contests.Register("hunting", () => new Hunting(), Hunts.Setup, Hunts.View);
             Contests.Register("shooting", () => new Shooting(), Shootings.Setup, Shootings.View);
@@ -718,7 +717,7 @@ namespace RDR2Coop.Mod
                 _owned.DropGuest(id, _clock.ElapsedMilliseconds);   // its migration loans end (its mirror's Clear hands the peds back)
                 _remotes[id].Puppet?.Delete();
                 SlowMo.Forget(id);
-                _honor.Forget(id);
+                _honor.Forget(id); Activities.Forget(id);
                 Blips.Remove(ref _remotes[id].FarBlip);
                 _remotes.Remove(id);
             }
@@ -1318,8 +1317,8 @@ namespace RDR2Coop.Mod
             _revive.Tick(_link, me, _down.IsDown, id => _remotes.TryGetValue(id, out var vr) && vr.HasLast ? vr.Last : (PlayerState?)null,
                          id => _remotes.TryGetValue(id, out var vp) ? vp.Puppet : null, now);
             Trace("tick: party list");
-            _partyList.Tick(_link, id => _remotes.TryGetValue(id, out var pl) && pl.HasLast ? pl.Last : (PlayerState?)null, me, _down.IsDown, now,
-                            !_browser.IsOpen);   // not drawn while the co-op menu is open (it lists them): it sat over the menu's corner
+            _partyList.Tick(() => PlayerCards(me, now), MaxPlayers, now, !_browser.IsOpen);   // not drawn while the co-op menu is open (it lists them): it sat over the menu's corner
+            HudTick(me, now);   // the welcome card (CoopHud.cs)
             Kills.Tick(_link, bubble || owner == myId, me.Handle, puppets, now);
             _scoreboard.Tick(_link, now, _contests.Showing);   // the contest panel has the slot while it shows
             _contests.Tick(_link, myPos, now);
@@ -1636,6 +1635,7 @@ namespace RDR2Coop.Mod
                 if (e.KeyCode == (_statusKey == Keys.None ? Keys.F10 : _statusKey) && _status.Length > 0) Say(_status);
                 return;
             }
+            if (WelcomeCard.OnKey(e.KeyCode)) return;   // every key waits while the welcome card is up (CoopHud.cs)
             if (_chat.OnKey(e.KeyCode, _link, _browser.IsOpen || PickList.IsOpen, _clock.ElapsedMilliseconds)) return;
             if (PickList.IsOpen) { PickList.OnKey(e.KeyCode); return; }
             if (_browser.IsOpen && (e.KeyCode == _browserKey || e.KeyCode == _statusKey)) { _browser.Toggle(); return; }
@@ -1679,7 +1679,7 @@ namespace RDR2Coop.Mod
                     (_builtIn != null ? " | " + _builtIn.Status : "") + (_updater?.Available != null ? $" | {_updater.Available} is out" : "") +
                     (!CommunityBuild.On && _logs?.Status(_clock.ElapsedMilliseconds) is string ls ? " | " + ls : ""));
                 Notify.Say(_byNameNote ?? CoopText.Status(_link.State == LinkState.Connected, _link.Roster.Count, _link.State == LinkState.Connected ? null : "trying",
-                                                          _statusKey.ToString(), _browserKey == Keys.None, _updater?.Available != null ? $"{_updater.Available} is out: co-op menu > More" : null),
+                                                          _statusKey.ToString(), _browserKey == Keys.None, _updater?.Available != null ? $"{_updater.Available} is out: co-op menu / More" : null),
                            SayLevel.Important);
             }
             else if (e.KeyCode == _pokerFoldKey) Say(PokerWatch.ArmFold());
@@ -1874,17 +1874,17 @@ namespace RDR2Coop.Mod
                                      "or set up Tailscale (run the co-op setup again), then look here again.";
             return (_joinSameNetwork ? "Friends on your home network join with this code (for friends elsewhere, your router needs UPnP on, or use Tailscale):"
                                      : "Send your friend this join code, privately (it has your password in it):") +
-                   "\n" + code + "\nThey paste it in their co-op setup, or type it in their co-op menu: Join > Join with a code.\nEnter copies it, to paste into a chat.";
+                   "\n" + code + "\nThey paste it in their co-op setup, or type it in their co-op menu: Join / Join with a code.\nEnter copies it, to paste into a chat.";
         }
 
         void CopyJoinCode()
         {
             string code = JoinCodeNow();
-            if (code == null) { Notify.Say("Co-op: no address for your friends yet - see the co-op menu > Invite a friend", SayLevel.Important); return; }
+            if (code == null) { Notify.Say("Co-op: no address for your friends yet - see the co-op menu / Invite a friend", SayLevel.Important); return; }
             bool ok = false;
             try { ok = Ui.CopyText(code); } catch (Exception e) { Log("invite: copying the code: " + e.Message); }
             Notify.Say(ok ? "Co-op: your join code is copied - paste it to your friend (it has your password in it)"
-                          : "Co-op: couldn't copy it - the code is in the co-op menu > Invite a friend", SayLevel.Important);
+                          : "Co-op: couldn't copy it - the code is in the co-op menu / Invite a friend", SayLevel.Important);
         }
 
         // [Testing] TraceJoins=Yes: for 20 s after anyone joins or leaves, or a

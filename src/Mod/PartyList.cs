@@ -1,13 +1,12 @@
-// The party list (0.8.0, [Convenience] PartyList): everyone in the session with
-// their health, who's down, how far away and which way (src/Net/PartyLines.cs
-// words it). It shows for a few seconds with the status key (F10) and when
-// someone joins, leaves or goes down; [Keys] PartyList= sets a key that keeps it
-// on (and off again). Never over a story cutscene, the pause menu or map, or a
-// black screen. It creates nothing in the world: it only draws.
-// Where it sits, on the 1280x720 layout Ui.Panel uses: the top right, its box's
-// right edge 28 px from the screen's edge, from y 50 down (22 px a line, at most
-// five lines). The co-op menu and the enRage nemeses list are top left and
-// subtitles bottom centre, so the top right stays ours: chat goes elsewhere.
+// The party list (0.8.0, [Convenience] PartyList): everyone in the session, one row each: a health bar, their name
+// (HOST / YOU after it), and on the right what's up with them (DOWN, paused, in a cutscene, fishing...) or how they
+// travel, how far away and which way (src/Net/PlayerCard.cs words it all). A downed or lost partner's row turns
+// orange. It shows for a few seconds with the status key (F10) and when someone joins, leaves or goes down;
+// [Keys] PartyList= sets a key that keeps it on (and off again). Never over a story cutscene, the pause menu or map,
+// or a black screen. It creates nothing in the world: it only draws.
+// Where it sits, on the 1280x720 grid: the top right, its box's right edge at x 1264, from y 50 down (a 24 px
+// header, 24 px a row: four players end by y 182). The status line sits above it (y 8-46), the scoreboard and
+// table panels under it (from y 200), the co-op menu and the enRage list top left, chat lower left.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -22,15 +21,15 @@ namespace RDR2Coop.Mod
     sealed class PartyList
     {
         const int ShowMs = 6000, RefreshMs = 250;
-        static readonly Color Title = Color.FromArgb(255, 200, 40, 40), Alert = Color.FromArgb(255, 255, 110, 60);
+        const float Right = 1264f, Top = 50f, HeadH = 26f, RowH = 24f, Pad = 12f, BarW = 34f, MinW = 230f, MaxW = 460f;
+        const float NameScale = 0.31f, SideScale = 0.27f, TagScale = 0.22f;
 
         public Keys Key;                  // [Keys] PartyList: keeps it on, or off again
         bool _on;
         long _until, _refreshedMs = -RefreshMs, _healthMs = -RefreshMs;
         byte _health;
-        HashSet<byte> _down = new HashSet<byte>();
-        List<(string text, Color color)> _lines = new List<(string, Color)>();
-        float _width;
+        HashSet<string> _down = new HashSet<string>();
+        List<PlayerCard> _cards = new List<PlayerCard>();
 
         // For a few seconds: the status key, someone joining or leaving.
         public void Show(long now) => _until = now + ShowMs;
@@ -55,42 +54,73 @@ namespace RDR2Coop.Mod
             return _health;
         }
 
-        // The players' lines without the title, for the co-op menu's Players tab (alert: down or dead).
-        public IList<(string text, bool alert)> People => _lines.Skip(1).Select(l => (l.text, l.color == Alert)).ToList();
+        /// <summary>Everyone's card (us first), for the co-op menu's Players tab.</summary>
+        public IList<PlayerCard> People => _cards;
 
-        // Every tick while connected: the lines are made every 250 ms (also to notice
-        // someone going down while it's hidden), drawn every frame while it shows (draw false: the co-op menu is open
-        // and lists them itself; the panel sat over the menu's corner).
-        public void Tick(ServerLink link, Func<byte, PlayerState?> stateOf, Ped me, bool meDown, long now, bool draw = true)
+        // Every tick while connected: the cards are made every 250 ms (also to notice someone going down while it's
+        // hidden), drawn every frame while it shows (draw false: the co-op menu is open and lists them itself; the
+        // panel sat over the menu's corner).
+        public void Tick(Func<IList<PlayerCard>> cards, int max, long now, bool draw = true)
         {
-            if (now - _refreshedMs >= RefreshMs) { _refreshedMs = now; Refresh(link, stateOf, me, meDown, now); }   // the menu's list too, with the switch off
+            if (now - _refreshedMs >= RefreshMs)
+            {
+                _refreshedMs = now;
+                try { _cards = (cards() ?? new List<PlayerCard>()).ToList(); }
+                catch (Exception e) { CoopScript.Log("party list: " + e.Message); }
+                var down = new HashSet<string>(_cards.Where(c => c.StateTone == CardTone.Alert && c.Tag.IndexOf("you", StringComparison.Ordinal) < 0).Select(c => c.Name));
+                if (down.Except(_down).Any()) Show(now);   // someone just went down (or lost)
+                _down = down;
+            }
             if (!Extras.PartyList || !draw) return;
             if (!_on && now >= _until) return;
             if (MissionProbe.InMissionScene || HUD.IS_PAUSE_MENU_ACTIVE() || CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_OUT()) return;
-            Ui.Panel(_lines, _width, 1264f - _width);
+            Draw(max);
         }
 
-        void Refresh(ServerLink link, Func<byte, PlayerState?> stateOf, Ped me, bool meDown, long now)
+        void Draw(int max)
         {
-            var at = CoopScript.ToNet(me.Position);
-            var mine = new PlayerState { Position = at, Health = Health(me.Handle, now),
-                                         Flags = me.IsDead ? StateFlags.Dead : meDown ? StateFlags.Downed : StateFlags.None };
-            var lines = new List<(string text, Color color)> { (link.Roster.Count > 1 ? "Co-op" : "Co-op: nobody else here yet", Title) };
-            var down = new HashSet<byte>();
-            foreach (var e in link.Roster.OrderBy(e => e.Id != link.MyId))   // us first
+            var cards = _cards;
+            string head = cards.Count > 1 ? $"{cards.Count} of {max}" : "nobody else here yet";
+            float nameW = 0f, sideW = Ui.Width(head, SideScale);
+            foreach (var c in cards)
             {
-                bool you = e.Id == link.MyId;
-                var s = you ? mine : stateOf(e.Id);
-                var flags = s?.Flags ?? StateFlags.None;
-                if ((flags & StateFlags.Downed) != 0) down.Add(e.Id);
-                lines.Add((PartyLines.Line(e.Name, e.Role == PlayerRole.Host, you, s, at),
-                           (flags & (StateFlags.Downed | StateFlags.Dead)) != 0 ? Alert : Color.White));
+                nameW = Math.Max(nameW, Ui.Width(c.Name, NameScale) + (c.Tag.Length > 0 ? 8f + Ui.Width(TagOf(c), TagScale, Ui.TitleFont) : 0f));
+                sideW = Math.Max(sideW, Ui.Width(Side(c), SideScale));
             }
-            if (down.Except(_down).Any()) Show(now);   // someone just went down
-            _down = down;
-            _lines = lines;
-            // About 9 px a character at the panel's text size, plus room: the box grows with the longest line.
-            _width = Math.Min(560f, 32f + 10f * lines.Max(l => l.text.Length));
+            float w = Math.Max(MinW, Math.Min(MaxW, Pad + BarW + 10f + nameW + 18f + sideW + Pad));
+            float x = Right - w, h = HeadH + cards.Count * RowH + 8f;
+            Ui.Box(x, Top, w, h, Theme.Panel);
+            Ui.Box(x, Top, 3f, h, Theme.Red);
+            Ui.TextAt("CO-OP", x + Pad, Top + 4f, 0.30f, Theme.Cream, Ui.TitleFont);
+            Ui.TextRight(head, Right - Pad, Top + 6f, SideScale, Theme.Dim);
+            Ui.Box(x + Pad, Top + HeadH - 2f, w - 2 * Pad, 1f, Theme.Rule);
+            float y = Top + HeadH + 2f;
+            float sideRoom = w - (Pad + BarW + 10f + nameW + 18f + Pad);
+            foreach (var c in cards)
+            {
+                var tone = c.Worst == CardTone.Alert ? Theme.Alert : Theme.Cream;
+                if (c.Health >= 0f) Ui.Bar(x + Pad, y + 9f, BarW, 5f, c.Health, c.StateTone == CardTone.Alert ? Theme.Alert : Theme.Health, Theme.BarBack);
+                else Ui.Box(x + Pad, y + 11f, BarW, 1f, Theme.Faint);
+                float nx = x + Pad + BarW + 10f;
+                Ui.TextAt(c.Name, nx, y, NameScale, tone, Ui.BodyFont);
+                if (c.Tag.Length > 0) Ui.TextAt(TagOf(c), nx + Ui.Width(c.Name, NameScale) + 8f, y + 4f, TagScale, c.Tag.Contains("host") ? Theme.Red : Theme.Dim, Ui.TitleFont);
+                string side = Ui.Fit(Side(c), Math.Max(60f, sideRoom + Math.Max(0f, nameW - Ui.Width(c.Name, NameScale))), SideScale);
+                Ui.TextRight(side, Right - Pad, y + 2f, SideScale, ToneColor(c.StateTone == CardTone.Alert || c.SignalTone == CardTone.Alert ? CardTone.Alert : c.StateTone == CardTone.Notice ? CardTone.Notice : CardTone.Quiet));
+                y += RowH;
+            }
         }
+
+        static string TagOf(PlayerCard c) => c.Tag.ToUpperInvariant();
+
+        // The right-hand words: what's up with them if anything, else how they travel; then where (not for us).
+        static string Side(PlayerCard c)
+        {
+            string what = c.State.Length > 0 ? c.State : c.Travel;
+            if (c.SignalTone == CardTone.Alert) what = "signal " + c.Signal;
+            return string.Join("  ", new[] { what, c.Where }.Where(p => !string.IsNullOrEmpty(p)));
+        }
+
+        public static Color ToneColor(CardTone t) =>
+            t == CardTone.Alert ? Theme.Alert : t == CardTone.Notice ? Theme.Notice : t == CardTone.Good ? Theme.Good : t == CardTone.Quiet ? Theme.Dim : Theme.Text;
     }
 }

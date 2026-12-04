@@ -26,8 +26,14 @@ static class NetTests
         Run("messages: one at a time, important first, repeats and old chatter dropped, kept lines on top", SayQueueRules);
         Run("join codes: read and written, the address friends can reach", JoinCodes);
         Run("co-op text: who came and went, why the link dropped, the status line, plain lines", CoopTextLines);
-        Run("co-op menu: four tabs, each row in its own, the keys list", CoopMenuTabs);
+        Run("co-op menu: five tabs, each row in its own, the keys list", CoopMenuTabs);
         Run("F10 > Settings: rows read like the mod reads the file; slow motion cycles; text kept to one line", SettingsRowRules);
+        Run("text fitting: widths by letter, cut with ..., wrapped by width, long words split", TextFitRules);
+        Run("player cards: down, paused, away, loading, activity; travel; distance; signal from what arrives", PlayerCardRules);
+        Run("co-op menu: the scroll window, stepping past headings, settings' values and details, key names", MenuLayoutRules);
+        Run("help: what fits now first, the role's first steps, keys from [Keys], no markup; the welcome card once per role", HelpBookRules);
+        Run("status line: where you stand, what needs you first, Alerts and No, names without markup", SessionHudRules);
+        Run("message box: trailing key hints split off as caps, the rest left whole", MessagePartsRules);
         Run("name tags: ~codes~ out, long names cut, smaller further away", NameTagText);
         Run("honor on name tags: the game's 16 steps, labels, the notice round trip, junk refused", HonorOnTags);
         Run("nemesis tags: round trip, cleaned, under a notice's size, ranks and whose nemesis from enRage's lines", NemesisTags);
@@ -2591,7 +2597,8 @@ static class NetTests
 
     static void CoopMenuTabs()
     {
-        Check(CoopMenu.Tabs.SequenceEqual(new[] { "Players", "Join", "Settings", "More" }), "the tabs");
+        Check(CoopMenu.Tabs.SequenceEqual(new[] { "Players", "Join", "Settings", "Help", "More" }), "the tabs");
+        Check(CoopMenu.TabOf(CoopMenu.Row.Extra, CoopMenu.Help) == CoopMenu.Help, "help rows in their own tab");
         Check(CoopMenu.TabOf(CoopMenu.Row.Extra, CoopMenu.Settings) == CoopMenu.Settings, "settings rows in their own tab");
         Check(CoopMenu.TabOf(CoopMenu.Row.Party) == CoopMenu.Players && CoopMenu.TabOf(CoopMenu.Row.ByCode) == CoopMenu.Join
               && CoopMenu.TabOf(CoopMenu.Row.HostHere) == CoopMenu.Join && CoopMenu.TabOf(CoopMenu.Row.Server) == CoopMenu.Join
@@ -2602,6 +2609,217 @@ static class NetTests
         string keys = CoopText.KeysHelp("F10", "T", "F7", "F9", "Insert");
         Check(keys.StartsWith("F10: ") && keys.Contains("T: chat") && keys.Contains("F7: revive") && keys.Contains("Y / N") && !keys.EndsWith("\n"), keys);
         Check(!CoopText.KeysHelp("F10", null, "F7", "None", "Insert").Contains("chat") && !CoopText.KeysHelp("F10", null, "F7", "None", null).Contains("None"), "keys switched off are left out");
+    }
+
+    static void TextFitRules()
+    {
+        Check(TextFit.Width("", 1f) == 0f && TextFit.Width(null, 1f) == 0f, "nothing is no width");
+        Check(TextFit.Width("mmmm", 0.3f) > TextFit.Width("iiii", 0.3f) * 2.5f, "m is far wider than i");
+        Check(TextFit.Width("ABC", 0.3f) > TextFit.Width("abc", 0.3f), "capitals are wider in the body font");
+        Check(Math.Abs(TextFit.Width("ABC", 0.3f, UiFont.Title) - TextFit.Width("abc", 0.3f, UiFont.Title)) < 0.01f, "the title font is all capitals");
+        Check(TextFit.Width("hello", 0.5f) * 2 - TextFit.Width("hello", 1f) < 0.01f, "width scales with size");
+        Check(TextFit.Width("hello", 0.3f, UiFont.Plain) > TextFit.Width("hello", 0.3f), "the plain font is wider");
+        // A sentence comes out near the old guess (22 px a character at scale 1), so boxes sized before still fit.
+        string s = "Your screen back now, if it's stuck black.";
+        float w = TextFit.Width(s, 1f), old = s.Length * 22f;
+        Check(w > old * 0.75f && w < old * 1.1f, $"a sentence near the old guess: {w} vs {old}");
+        Check(TextFit.Fit("short", 500f, 0.3f) == "short", "fits: whole");
+        string cut = TextFit.Fit("Friends join your missions when the host starts one", 200f, 0.34f);
+        Check(cut.EndsWith("...") && TextFit.Width(cut, 0.34f) <= 200f && cut.Length > 10, "cut to fit: " + cut);
+        Check(!cut.Contains(" ..."), "no space before the dots: " + cut);
+        Check(TextFit.Fit("Supercalifragilistic", 80f, 0.34f).EndsWith("...") && TextFit.Width(TextFit.Fit("Supercalifragilistic", 80f, 0.34f), 0.34f) <= 80f, "one long word cut mid-word");
+        Check(TextFit.Fit("anything", 1f, 0.34f) == "", "no room at all: nothing");
+        var lines = TextFit.Wrap("Story co-op keeps everyone with the host. Stray past 300 m and a countdown brings you back.", 220f, 0.32f);
+        Check(lines.Count >= 3 && lines.All(l => TextFit.Width(l, 0.32f) <= 220f), "wrapped by width: " + string.Join(" | ", lines));
+        Check(string.Join(" ", lines) == "Story co-op keeps everyone with the host. Stray past 300 m and a countdown brings you back.", "no words lost");
+        var para = TextFit.Wrap("one\ntwo", 500f, 0.3f);
+        Check(para.Count == 2 && para[0] == "one" && para[1] == "two", "\\n starts a line");
+        var code = TextFit.Wrap("Code: 100.101.102.103:27460/Ab3dE7fG9hJ2kL4mAb3dE7fG9hJ2kL4m", 150f, 0.32f);
+        Check(code.All(l => TextFit.Width(l, 0.32f) <= 150f) && string.Concat(code).Replace("Code:", "Code: ") .Contains("27460/Ab3dE7"), "a join code longer than a line is split: " + string.Join(" | ", code));
+        var chars = TextFit.WrapChars("aaaa bbbbbbbbbbbb cc", 5);
+        Check(chars.All(l => l.Length <= 5) && string.Concat(chars).Replace(" ", "") == "aaaabbbbbbbbbbbbcc", "by characters too: " + string.Join("|", chars));
+        Check(TextFit.WrapChars("Ann and Bob", 46).Count == 1 && TextFit.WrapChars(null, 10).Count == 1, "short and empty");
+        Check(Math.Abs(TextFit.RightX("abc", 1000f, 0.3f) + TextFit.Width("abc", 0.3f) - 1000f) < 0.01f, "right-aligned text ends at the edge");
+    }
+
+    static void PlayerCardRules()
+    {
+        var me = new Vec3(100, 200, 50);
+        PlayerCard Card(PlayerState? s, long heard = 100, float jitter = 10f, bool host = false, bool you = false, bool paused = false, string doing = null, bool train = false, string riding = null) =>
+            PlayerCard.Make(new PlayerFacts { Name = "Sam", Host = host, You = you, State = s, Me = me, HeardAgoMs = you ? -1 : heard, JitterMs = jitter,
+                                              Paused = paused, Doing = doing, OnTrain = train, RidingWith = riding, ReviveKey = "F7" });
+        var st = new PlayerState { Position = new Vec3(100, 440, 50), Health = 204 };
+        var c = Card(st, host: true);
+        Check(c.Name == "Sam" && c.Tag == "host" && Math.Abs(c.Health - 0.8f) < 0.01f && c.State == "" && c.Travel == "on foot", "a plain card");
+        Check(c.Where == "240 m N" && c.WhereTone == CardTone.Normal && c.Signal == "good" && c.SignalTone == CardTone.Good, "where and signal: " + c.Where + " " + c.Signal);
+        Check(c.Line() == "Sam (host)   80%   on foot   240 m N", "the one-line form: " + c.Line());
+        Check(c.Details() == "on foot  -  240 m N  -  signal good", "the menu's second line: " + c.Details());
+        var mine = Card(new PlayerState { Position = me, Health = 255 }, you: true, host: true);
+        Check(mine.Tag == "you, host" && mine.Where == "" && mine.Signal == "" && mine.Line() == "Sam (you, host)   100%   on foot", "our own card: " + mine.Line());
+        Check(Card(null).State == "joining..." && Card(null).Health < 0f && Card(null).Travel == "", "no state yet");
+        var down = st; down.Flags = StateFlags.Downed;
+        var dc = Card(down);
+        Check(dc.State == "DOWN" && dc.StateTone == CardTone.Alert && dc.Hint == "hold F7 next to them" && dc.Worst == CardTone.Alert, "a partner down: how to help");
+        Check(Card(down, you: true).State == "you're down" && Card(down, you: true).Hint.Contains("revive"), "we're down");
+        down.Flags = StateFlags.Downed | StateFlags.Dead;
+        Check(Card(down).State == "dead", "dead beats down");
+        Check(Card(st, paused: true).State == "paused" && Card(st, paused: true).StateTone == CardTone.Notice, "paused (the group pause)");
+        Check(Card(st, heard: 25000).State == "away" && Card(st, heard: 25000).Signal.StartsWith("lost 25") && Card(st, heard: 25000).SignalTone == CardTone.Alert, "silent long: away, signal lost");
+        Check(Card(st, heard: 3000).Signal == "slow" && Card(st, heard: 3000).State == "", "a few seconds late: slow");
+        Check(Card(st, heard: 6000).Signal == "lost 6 s" && Card(st, jitter: 90f).Signal == "uneven", "lost, uneven");
+        var cut = st; cut.Flags = StateFlags.InCutscene;
+        Check(Card(cut, heard: 30000).State == "in a cutscene" && Card(cut, heard: 30000).Signal == "quiet" && Card(cut, heard: 30000).SignalTone == CardTone.Quiet, "a cutscene explains the silence");
+        var fade = st; fade.Flags = StateFlags.ScreenFaded;
+        Check(Card(fade).State == "loading", "faded: loading");
+        Check(Card(st, doing: "is fishing").State == "fishing" && Card(st, doing: "~r~is <b>fishing").State == "bfishing", "an activity, cleaned: " + Card(st, doing: "~r~is <b>fishing").State);
+        var mission = st; mission.Flags = StateFlags.InMission;
+        Check(Card(mission).State == "in a mission", "in a story mission");
+        var horse = st; horse.Flags = StateFlags.Mounted;
+        Check(Card(horse).Travel == "on horseback", "horse");
+        var wagon = st; wagon.VehicleId = 5; wagon.Seat = -1;
+        Check(Card(wagon).Travel == "driving", "driving");
+        wagon.Seat = 1;
+        Check(Card(wagon).Travel == "riding along" && Card(wagon, train: true).Travel == "on a train", "passenger, train");
+        wagon.Seat = -1;
+        Check(Card(wagon, train: true).Travel == "driving a train", "the engineer");
+        var behind = st; behind.RidingWith = 3;
+        Check(Card(behind, riding: "Ann").Travel == "behind Ann" && Card(behind).Travel == "riding double", "riding double");
+        var swim = st; swim.Pose = PoseFlags.Swimming;
+        Check(Card(swim).Travel == "swimming", "swimming");
+        var far = st; far.Position = new Vec3(100, 2700, 50);
+        Check(Card(far).Where == "far, 2.5 km N" && Card(far).WhereTone == CardTone.Notice, "far away: " + Card(far).Where);
+        var unknown = st; unknown.Health = 0;
+        Check(Card(unknown).Health < 0f && !Card(unknown).Line().Contains("%"), "older builds send no health");
+        Check(PlayerCard.CleanName("~e~Evil\n<font>" + new string('x', 30)) == "eEvilfont" + new string('x', 11) && PlayerCard.CleanName("~~") == "?", "names cleaned");
+        var a = PlayerCard.Make(new PlayerFacts { Name = "zed", State = st, Me = me });
+        var b = PlayerCard.Make(new PlayerFacts { Name = "Amy", State = st, Me = me });
+        var h = PlayerCard.Make(new PlayerFacts { Name = "Host", Host = true, State = st, Me = me });
+        var y = PlayerCard.Make(new PlayerFacts { Name = "Me", You = true, State = st, Me = me });
+        var order = PlayerCard.Order(new[] { (a, false, false), (h, false, true), (b, false, false), (y, true, false) });
+        Check(order.Select(o => o.Name).SequenceEqual(new[] { "Me", "Host", "Amy", "zed" }), "us, the host, then by name");
+    }
+
+    static void MenuLayoutRules()
+    {
+        var w = MenuView.Window(5, 2, 10);
+        Check(w.First == 0 && w.Last == 5 && !w.Scrolls && w.ThumbSize == 1f, "all fit: no scroll bar");
+        w = MenuView.Window(30, 0, 10);
+        Check(w.First == 0 && w.Last == 10 && w.Scrolls && w.ThumbStart == 0f && Math.Abs(w.ThumbSize - 1f / 3f) < 0.001f, "the top of a long list");
+        w = MenuView.Window(30, 15, 10);
+        Check(w.First == 10 && w.Last == 20 && Math.Abs(w.ThumbStart - 1f / 3f) < 0.001f, "the chosen row kept in the middle");
+        w = MenuView.Window(30, 29, 10);
+        Check(w.First == 20 && w.Last == 30 && Math.Abs(w.ThumbStart + w.ThumbSize - 1f) < 0.001f, "the end: never past it");
+        Check(MenuView.Window(30, -1, 10).First == 0 && MenuView.Window(0, -1, 10).Shown == 0, "nothing chosen; nothing at all");
+        var pick = new[] { false, true, true, false, true };   // a heading, two rows, a heading, a row
+        Check(MenuView.Step(pick, -1, 1) == 1 && MenuView.Step(pick, -1, -1) == 4, "nothing chosen: the first or last row, not a heading");
+        Check(MenuView.Step(pick, 2, 1) == 4 && MenuView.Step(pick, 4, 1) == 1 && MenuView.Step(pick, 1, -1) == 4, "down skips a heading; round both ends");
+        Check(MenuView.Step(new[] { false, false }, -1, 1) == -1 && MenuView.Step(new bool[0], 0, 1) == -1, "nothing to pick");
+
+        Check(SettingsRows.SplitValue("Friendly fire: On", out string l, out string v) && l == "Friendly fire" && v == "On", "a setting's name and value");
+        Check(SettingsRows.SplitValue("Your name: Ann: the Bold", out l, out v) && l == "Your name: Ann" && v == "the Bold", "the last ': ' splits");
+        Check(!SettingsRows.SplitValue("Invite a friend", out l, out v) && l == "Invite a friend" && !SettingsRows.SplitValue("Odd: ", out l, out v), "no value");
+        Check(SettingsRows.ValueIsOff("Off") && SettingsRows.ValueIsOff("(none)") && !SettingsRows.ValueIsOff("On") && !SettingsRows.ValueIsOff("Shared"), "quiet values");
+        string d = SettingsRows.Describe("Partners can hurt each other.", "Gameplay", "FriendlyFire", "Off", "Off", false);
+        var dl = d.Split('\n');
+        Check(dl[0] == "Partners can hurt each other." && dl[1] == "" && dl[2] == "Now: Off (default Off)" && dl[3] == "A change counts at once."
+              && dl[4] == "In RDR2Coop.ini: [Gameplay] FriendlyFire", "details: what, now, when, where: " + d.Replace("\n", " | "));
+        Check(SettingsRows.Describe("x", "Coop", "Name", "Ann", null, true).Contains("when you next host or join") && !SettingsRows.Describe("x", "Coop", "Name", "Ann", null, true).Contains("default"), "next game; no default");
+        Check(dl.Skip(2).All(SettingsRows.IsFootnote) && !SettingsRows.IsFootnote(dl[0]), "the footnotes are told apart");
+
+        Check(KeyBook.Show("Return") == "Enter" && KeyBook.Show("D1") == "1" && KeyBook.Show("NumPad5") == "Num 5" && KeyBook.Show("Oemtilde") == "Tilde"
+              && KeyBook.Show("F10") == "F10" && KeyBook.Show("None") == "" && KeyBook.Show(null) == "" && KeyBook.Show("Next") == "Page Down", "key names players know");
+        foreach (var k in new[] { "Oemtilde", "OemOpenBrackets", "OemPipe", "Oemcomma", "Escape", "Capital" })
+            Check(KeyBook.Show(k).IndexOfAny(new[] { '~', '<', '>' }) < 0, "no game markup in a key name: " + k);
+        var book = new KeyBook();
+        Check(book.MenuKeys == "F10 twice" && new KeyBook { Menu = "F6" }.MenuKeys == "F6" && new KeyBook { Menu = "None" }.MenuKeys == "F10 twice", "how the menu opens");
+        var list = book.List();
+        Check(list[0].key == "F10" && list[1].key == "F10 twice" && list.Any(x => x.key == "T") && list.Any(x => x.key == "F7") && list.Any(x => x.key == "Y / N"), "the default keys");
+        Check(!list.Any(x => x.what.Contains("ping")) && new KeyBook { Ping = "G" }.List().Any(x => x.key == "G" && x.what.Contains("ping")), "unset keys left out, set ones in");
+        Check(!new KeyBook { Chat = "None", Revive = "" }.List().Any(x => x.what.Contains("chat") || x.what.Contains("revive")), "switched off: left out");
+        Check(new KeyBook { Status = "D5" }.List()[0].key == "5" && new KeyBook { Status = "D5" }.MenuKeys == "5 twice", "keys shown by their names");
+    }
+
+    static void HelpBookRules()
+    {
+        var keys = new KeyBook();
+        // Nothing going on, a guest: how story co-op works first, then the keys; nothing marked "now".
+        var guest = new HelpContext { Connected = true, Players = 2, HostName = "Arthur" };
+        var g = HelpBook.Topics(keys, guest);
+        Check(g[0].Id == "story" && g[1].Id == "keys" && !g.Any(t => t.Now), "a guest: story co-op first: " + string.Join(",", g.Select(t => t.Id)));
+        Check(g.Select(t => t.Id).Distinct().Count() == g.Count, "each topic once");
+        Check(g.First(t => t.Id == "story").Body.Contains("Arthur") && g.Any(t => t.Id == "black"), "the host's name; a guest's black screen help");
+        // A host alone: invite first. With friends: how it works first. No black screen help for the host.
+        var alone = HelpBook.Topics(keys, new HelpContext { Connected = true, Host = true, Players = 1 });
+        Check(alone[0].Id == "invite" && !alone.Any(t => t.Id == "black"), "a host alone: invite first");
+        Check(HelpBook.Topics(keys, new HelpContext { Connected = true, Host = true, Players = 3 })[0].Id == "story", "a host with friends: story first");
+        Check(HelpBook.Topics(keys, new HelpContext())[0].Id == "join", "not in a session: joining first");
+        // What fits now comes first, marked, in order of need.
+        var bad = HelpBook.Topics(keys, new HelpContext { Connected = true, Players = 3, HostName = "Arthur", MeDown = true, DownPartner = "Sadie",
+                                                          Blacked = true, HostDistance = 250f, LinkTrouble = true });
+        Check(string.Join(",", bad.Take(5).Select(t => t.Id)) == "down,revive,black,leash,connection" && bad.Take(5).All(t => t.Now) && !bad.Skip(5).Any(t => t.Now),
+              "now first: " + string.Join(",", bad.Select(t => t.Id)));
+        Check(bad[1].Title.StartsWith("Sadie is down"), "the downed partner's name");
+        Check(!HelpBook.NearEdge(new HelpContext { Connected = true, HostDistance = 150f }) && HelpBook.NearEdge(new HelpContext { Connected = true, HostDistance = 200f })
+              && !HelpBook.NearEdge(new HelpContext { Connected = true, Host = true, HostDistance = 299f }) && !HelpBook.NearEdge(new HelpContext { Connected = true }),
+              "near the edge from two thirds of the leash; never the host, never unknown");
+        // Keys come from [Keys]: a changed one shows, a switched-off one doesn't.
+        var mine = new KeyBook { Revive = "G", Chat = "None", Menu = "F6" };
+        var m = HelpBook.Topics(mine, new HelpContext { Connected = true, Players = 2, DownPartner = "Sadie" });
+        Check(m.First(t => t.Id == "revive").Body.Contains("hold G") && !m.Any(t => t.Body.Contains("F7")), "the revive key from [Keys]");
+        Check(!m.First(t => t.Id == "social").Body.Contains("chat to everyone") && m.First(t => t.Id == "join").Body.Contains("(F6)"), "chat off: not offered; the menu key");
+        Check(m.First(t => t.Id == "keys").Body.Contains("G: hold by a downed partner"), "the keys topic lists them");
+        // No game markup anywhere, in any situation.
+        foreach (var c in new[] { guest, new HelpContext(), new HelpContext { Connected = true, Host = true, Players = 2 }, new HelpContext { Connected = true, MeDown = true, DownPartner = "A<b>~", HostName = "~r~X" } })
+            foreach (var t in HelpBook.Topics(keys, c))
+                Check((t.Title + t.Body).IndexOfAny(new[] { '<', '>', '~' }) < 0, "no markup: " + t.Id + ": " + t.Title);
+        // The welcome card: a guest's and a host's, the keys as caps, seen once per role.
+        var wg = HelpBook.Welcome(keys, false, "Arthur");
+        Check(wg.title.Contains("Arthur") && wg.lines.Any(l => l.Contains("300 m")) && wg.keys.Any(k => k.key == "F10 twice") && wg.keys.Any(k => k.key == "F7"), "a guest's welcome");
+        var wh = HelpBook.Welcome(new KeyBook { Revive = "None", Chat = "" }, true, null);
+        Check(wh.title.Contains("hosting") && !wh.keys.Any(k => k.what == "revive" || k.what == "chat") && wh.lines.All(l => l.IndexOfAny(new[] { '<', '>', '~' }) < 0), "a host's welcome, keys switched off left out");
+        Check(HelpBook.WelcomeDue("", false) && HelpBook.WelcomeDue(null, true) && !HelpBook.WelcomeDue("guest", false) && HelpBook.WelcomeDue("guest", true)
+              && !HelpBook.WelcomeDue(" Host , junk", true), "due once per role");
+        Check(HelpBook.WelcomeRead("", true) == "host" && HelpBook.WelcomeRead("host", false) == "guest,host" && HelpBook.WelcomeRead("guest,host", false) == "guest,host"
+              && HelpBook.WelcomeRead("junk guest", false) == "guest", "remembered, tidy");
+    }
+
+    static void SessionHudRules()
+    {
+        Check(SessionHud.Mode(null) == StatusMode.Yes && SessionHud.Mode("Yes") == StatusMode.Yes && SessionHud.Mode(" alerts") == StatusMode.Alerts
+              && SessionHud.Mode("No") == StatusMode.No && SessionHud.Mode("Off") == StatusMode.No && SessionHud.Mode("false") == StatusMode.No && SessionHud.Mode("0") == StatusMode.No, "the setting");
+        string Line(SessionFacts f, StatusMode m = StatusMode.Yes) => string.Join(" | ", SessionHud.Line(f, m).Select(p => p.text + "/" + p.tone));
+        Check(Line(new SessionFacts()) == "", "nothing outside a session");
+        Check(Line(new SessionFacts { Connecting = true }) == "Co-op: connecting.../Notice", "connecting");
+        Check(Line(new SessionFacts { Reconnecting = true, Connecting = true }) == "Co-op: reconnecting.../Alert", "reconnecting, said once");
+        Check(Line(new SessionFacts { Connected = true, Host = true, Players = 1 }) == "Hosting - no one else yet/Quiet", "a host alone");
+        Check(Line(new SessionFacts { Connected = true, Host = true, Players = 3 }) == "Hosting - 3 of 4/Normal", "a host with friends");
+        var g = new SessionFacts { Connected = true, Players = 2, HostName = "Arthur", HostDistance = 50f, HostSilentMs = 100 };
+        Check(Line(g) == "With Arthur - 2 of 4/Normal" && Line(g, StatusMode.Alerts) == "" && Line(g, StatusMode.No) == "", "a guest, nothing wrong");
+        g.HostDistance = 210f;
+        Check(Line(g) == "Arthur 210 m away, limit 300 m/Notice | With Arthur - 2 of 4/Normal", "near the edge: " + Line(g));
+        g.HostDistance = 280f;
+        Check(Line(g, StatusMode.Alerts) == "Arthur 280 m away, limit 300 m/Alert", "close to it: orange, alone in Alerts mode");
+        g.HostSilentMs = 7400;
+        Check(Line(g, StatusMode.Alerts) == "No word from Arthur (7 s)/Alert", "the host silent comes before the distance");
+        g.DownPartner = "Sadie";
+        Check(Line(g, StatusMode.Alerts) == "Sadie is down/Alert", "a partner down comes first");
+        Check(Line(new SessionFacts { Connected = true, Host = true, Players = 2, Silent = "Sadie" }) == "No word from Sadie/Notice | Hosting - 2 of 4/Normal", "a host: a silent guest");
+        Check(Line(new SessionFacts { Connected = true, Host = true, Players = 2, HostDistance = 299f }) == "Hosting - 2 of 4/Normal", "the host has no leash");
+        Check(Line(new SessionFacts { Connected = true, Players = 2, HostName = "~r~A<b>", DownPartner = "<x>" }).IndexOfAny(new[] { '~', '<', '>' }) < 0, "names without markup");
+        Check(Line(new SessionFacts { Connected = true, Players = 2 }) == "With the host - 2 of 4/Normal", "the host's name not known yet");
+    }
+
+    static void MessagePartsRules()
+    {
+        string Show((string text, System.Collections.Generic.List<(string key, string what)> hints) p) => p.text + " |" + string.Concat(p.hints.Select(h => " [" + h.key + "] " + h.what));
+        Check(Show(MessageParts.Split("Co-op: too far from Arthur - back with them in 8 s.   Y: go now")) == "Co-op: too far from Arthur - back with them in 8 s. | [Y] go now", "one hint after three spaces");
+        Check(Show(MessageParts.Split("Co-op: bring back your money, horse and items from it?   Y: yes   N: no")) == "Co-op: bring back your money, horse and items from it? | [Y] yes [N] no", "two hints");
+        Check(Show(MessageParts.Split("Co-op: Sadie offers you a rifle: Y accept / N decline")) == "Co-op: Sadie offers you a rifle | [Y] accept [N] decline", "a slashed pair");
+        Check(Show(MessageParts.Split("Co-op: Sadie is down - follow the marker on your map")) == "Co-op: Sadie is down - follow the marker on your map |", "no hint: whole");
+        Check(Show(MessageParts.Split("Co-op: send your logs? Y = yes, N = no. Addresses are removed first.")) == "Co-op: send your logs? Y = yes, N = no. Addresses are removed first. |", "a hint mid-line stays");
+        Check(Show(MessageParts.Split("   Y: go now")) == "Y: go now |" || MessageParts.Split("   Y: go now").hints.Count == 0, "nothing but a hint: kept as text");
+        Check(Show(MessageParts.Split("Co-op: 3 of 4   here: now")) == "Co-op: 3 of 4   here: now |", "lower-case words aren't keys");
+        Check(Show(MessageParts.Split(null)) == " |", "null");
     }
 
     static void NameTagText()

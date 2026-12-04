@@ -376,7 +376,7 @@ namespace RDR2Coop.Mod
                     CoopScript.Log("together: rode back to the host: with them again");
                 }
                 else if (_together.Solo && missionStarted && !Activities.Busy)
-                    Say($"Co-op: {name} started a mission - {MenuKeys} > Rejoin {name} to go with them");
+                    Say($"Co-op: {name} started a mission - {MenuKeys} / Rejoin {name} to go with them");
                 return;
             }
 

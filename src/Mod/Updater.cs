@@ -107,7 +107,7 @@ namespace RDR2Coop.Mod
             _other = Other(IsBeta ? "/latest/download/latest.txt" : "/download/beta-channel/latest.txt");
             if (v == null || v == _available || _busy) return;   // nothing new since the last check (already said)
             _available = v;
-            _note = $"Co-op {v} is out (you have {BuildInfo.Version}): F10 twice > Update";
+            _note = $"Co-op {v} is out (you have {BuildInfo.Version}): F10 twice / Update";
             CoopScript.Log($"update check: {v} is out; this is {BuildInfo.Version}");
         }
 
