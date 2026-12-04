@@ -40,7 +40,58 @@ namespace RDR2Coop.Mod
         readonly Dictionary<ushort, (byte guest, ushort gid)> _migratedTo = new Dictionary<ushort, (byte, ushort)>();
         ServerLink _link;
 
+        // Free world (docs/free-world-design.md): our ids come from the server's blocks, and what we stream is reported
+        // to the server's record (Report, built each round, alone too). Entities the server handed to another game
+        // (GiveAway) stay out of our stream: once their new owner's stream drives them here they're its copies (Skip);
+        // one that never comes is removed after GiveAwayMs (the new owner has the real one).
+        public IdPool FreeIds;
+        public List<FwEntry> Report = new List<FwEntry>();
+        public readonly HashSet<ushort> HandedAway = new HashSet<ushort>();   // since the last report: no Gone for these
+        readonly Dictionary<int, long> _givenAway = new Dictionary<int, long>();
+        const int GiveAwayMs = 10000;
+
         public OwnedWorld(int hz) { _intervalMs = 1000 / Math.Max(1, hz); }
+
+        /// <summary>Free world joined (a pool) or left (null): ids start afresh from the new source.</summary>
+        public void UseFreeIds(IdPool pool)
+        {
+            _ids.Reset();
+            _ids.Allocate = pool == null ? null : (Func<ushort>)pool.Next;
+            FreeIds = pool;
+            Report = new List<FwEntry>();
+            HandedAway.Clear();
+            _givenAway.Clear();
+        }
+
+        /// <summary>Free world: the server gave this entity of ours to another game. Our handle for it (0: we don't have it).</summary>
+        public int GiveAway(ushort id, long now)
+        {
+            int h = _ids.HandleFor(id);
+            if (h == 0) return 0;
+            _ids.Release(h);
+            _givenAway[h] = now + GiveAwayMs;
+            HandedAway.Add(id);
+            return h;
+        }
+
+        /// <summary>Free world: this handle is ours under the server's id (an offer we took, a restore, a copy horse we rode off on).</summary>
+        public void Adopt(int handle, ushort id)
+        {
+            _ids.Assign(handle, id);
+            _givenAway.Remove(handle);
+        }
+
+        void GivenAwayTick(long now)
+        {
+            foreach (var kv in _givenAway.ToList())
+            {
+                if (!Peds.Exists(kv.Key) || Skip.Contains(kv.Key)) { _givenAway.Remove(kv.Key); continue; }   // gone, or its new owner's copy now
+                if (now < kv.Value) continue;
+                _givenAway.Remove(kv.Key);
+                ENTITY.SET_ENTITY_AS_MISSION_ENTITY(kv.Key, true, true);
+                Peds.Delete(kv.Key);   // its new owner's stream never came: theirs is the real one
+            }
+        }
 
         /// <summary>Bubbles: what our mirrors of other games made (copies, their wagons, stand-in drivers, trains),
         /// set each tick. Never ours to send (it would echo back to its owner), never deleted as a stray copy.</summary>
@@ -62,7 +113,7 @@ namespace RDR2Coop.Mod
             if (MissionProbe.StoryMission) WatchForGuests(followers, poseOf, now);   // poseOf: a guest crouching (sneaks past at closer range)
             AssistFights(followers.Values, now);
             CoopScript.Trace("owned: scan");
-            if (followers.Count == 0 || (!_forceNext && now - _lastSendMs < _intervalMs)) return;
+            if ((followers.Count == 0 && FreeIds == null) || (!_forceNext && now - _lastSendMs < _intervalMs)) return;   // a free world reports alone too
             _forceNext = false;
             _lastSendMs = now;
 
@@ -78,12 +129,14 @@ namespace RDR2Coop.Mod
             skip.UnionWith(WaitingHorses.All);   // partners' waiting horses, wherever those partners are now
             Carrying.Skip(skip);   // carried things travel on the stand-ins instead
 
+            if (FreeIds != null) GivenAwayTick(now);
             var scanAt = followerPositions.Select(CoopScript.ToGame).Concat(new[] { me.Position }).ToList();
             var candidates = new List<Candidate>();
             foreach (int h in EntityScan.Peds(scanAt, EntitySelector.Radius))
             {
                 if (skip.Contains(h) || !Peds.Exists(h) || PED.IS_PED_A_PLAYER(h)) continue;
                 if (Skip.Contains(h) || CompanionSkip.Contains(h)) continue;   // a linked game's copy (bubbles): theirs, not ours; a companion a guest plays
+                if (_givenAway.ContainsKey(h)) continue;   // free world: handed to another game
                 if (MirrorWorld.IsCopyGroup(h)) { Peds.Delete(h); continue; }   // a leftover copy (live ones are in Skip, above) is not one of our NPCs: never sent, removed
                 // Harnessed draft horses come with the copy of their wagon.
                 if (PED._GET_VEHICLE_DRAFT_HORSE_IS_ATTACHED_TO(h) != 0) continue;
@@ -107,7 +160,7 @@ namespace RDR2Coop.Mod
             var picked = EntitySelector.Pick(candidates, points, cap);
             // Migration (bubbles, [Gameplay] EntityMigration): an ambient person a follower brawls with is
             // granted to them; out on loan, it leaves our stream (the holder's world carries it).
-            if (MirrorWorld.Bubbles && Sync.EntityMigration && followers.Count > 0)
+            if (MirrorWorld.Bubbles && Sync.EntityMigration && followers.Count > 0 && FreeIds == null)   // a free world hands over through the server instead
                 picked = MigrationTick(link, picked, candidates, followers, now);
 
             CoopScript.Trace("owned: vehicles");
@@ -129,6 +182,11 @@ namespace RDR2Coop.Mod
                 });
             }
             var pickedVehicles = VehicleSelector.Pick(vehicleCandidates, points, WorldSnapshot.MaxVehicles);
+            if (FreeIds != null)   // free world: no id from the server's blocks yet, not streamed yet
+            {
+                picked = picked.Where(h => _ids.IdFor(h, now) != 0).ToList();
+                pickedVehicles = pickedVehicles.Where(v => _ids.IdFor(v, now) != 0).ToList();
+            }
             _vehicles = new HashSet<int>(pickedVehicles);
             _ids.KeepOnly(picked.Concat(pickedVehicles).Concat(_trainIds).ToList(), now);
             _trainIds.Clear();
@@ -146,6 +204,18 @@ namespace RDR2Coop.Mod
             var list = new List<EntityState>(picked.Count);
             foreach (int h in picked) list.Add(Describe(h, byHandle[h], meH, link.MyId, followers, now));
             var vehicles = pickedVehicles.Select(v => DescribeVehicle(v, now)).ToList();
+            if (FreeIds != null)
+            {
+                var ridden = new HashSet<int>(candidates.Where(c => c.MountHandle != 0).Select(c => c.MountHandle));
+                var report = new List<FwEntry>(list.Count + vehicles.Count);
+                for (int i = 0; i < picked.Count; i++)
+                    report.Add(FreeWorldRules.FromState(list[i], PED._IS_THIS_MODEL_A_HORSE(list[i].Model), ridden.Contains(picked[i]),
+                                                        ENTITY.IS_ENTITY_A_MISSION_ENTITY(picked[i]) || MissionRoles.Known(picked[i])));
+                for (int i = 0; i < pickedVehicles.Count; i++)   // a player's wagon is the player's (never kept as a loose one)
+                    report.Add(FreeWorldRules.FromVehicle(vehicles[i], ENTITY.IS_ENTITY_A_MISSION_ENTITY(pickedVehicles[i]) || playerVehicles.Contains(pickedVehicles[i])));
+                Report = report;
+                if (followers.Count == 0) return;   // alone: reported, nothing to stream
+            }
             if (now - _lastCountLogMs > 30000)
             {
                 _lastCountLogMs = now;

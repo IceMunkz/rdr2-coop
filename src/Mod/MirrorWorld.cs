@@ -1368,6 +1368,7 @@ namespace RDR2Coop.Mod
         public void Bind(ushort id, int handle, int oldMaxHealth)
         {
             _bound[id] = (handle, oldMaxHealth);
+            _released.Remove(id);   // free world: an id handed back and forth
             CoopScript.Log($"migration: our {handle} answers to {id} in the holder's stream");
         }
 
@@ -1403,6 +1404,50 @@ namespace RDR2Coop.Mod
             _sim[id] = ped;
             CoopScript.Log($"migration: {id} ({m.Model:X8}) granted to us: our game simulates it now");
             return ped;
+        }
+
+        // Free world: the server handed us this entity (FwKind.Offer). Our copy of it becomes the real one for good (no
+        // loan, nothing returned); if it was our own real ped bound to this stream (we gave it away earlier), it's simply
+        // ours again. Returns the ped for the Took answer (0: no live copy of a person or animal here: refused).
+        public int Promote(ushort id)
+        {
+            if (!_mirrors.TryGetValue(id, out var m) || !Peds.Exists(m.Ped) || (ENTITY.IS_ENTITY_DEAD(m.Ped) && !m.Bound)) return 0;
+            int ped = m.Ped;
+            _mirrors.Remove(id);
+            Blips.Remove(ref m.Blip);
+            _released.Add(id);   // the old owner's stream can still name it for a round or two
+            if (m.Bound)
+            {
+                _bound.Remove(id);
+                HandBack(id, ped, m.OldMaxHealth);
+                return ped;
+            }
+            PED.SET_PED_RELATIONSHIP_GROUP_HASH(ped, PED.GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(ped));   // not a copy any more
+            ENTITY.SET_ENTITY_INVINCIBLE(ped, false);
+            ENTITY.SET_ENTITY_CAN_BE_DAMAGED(ped, true);
+            PED.SET_PED_MAX_HEALTH(ped, 300);   // the trap's pool comes off; the stream's health fraction carries over
+            ENTITY.SET_ENTITY_HEALTH(ped, Math.Max(1, 300 * LastHealthPct(id) / 100), 0);
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
+            PED.SET_PED_KEEP_TASK(ped, false);
+            TASK.CLEAR_PED_TASKS(ped, false, false);
+            Peds.Ours.Remove(ped);
+            ENTITY.SET_ENTITY_AS_MISSION_ENTITY(ped, false, true);   // ambient again: our game runs and culls it like its own
+            CoopScript.Log($"free world: {id} ({m.Model:X8}) handed to us: our game runs it now");
+            return ped;
+        }
+
+        // Free world: the server moved this entity from this world's owner to another linked game: our copy goes along
+        // to that game's world (no remove + spawn). False when we have no copy of it (theirs spawns one as usual).
+        public bool HandTo(ushort id, MirrorWorld to)
+        {
+            if (to == this || !_mirrors.TryGetValue(id, out var m) || to._mirrors.ContainsKey(id)) return false;
+            _mirrors.Remove(id);
+            _released.Add(id);
+            to._mirrors[id] = m;
+            to._released.Remove(id);
+            if (_bound.TryGetValue(id, out var b)) { _bound.Remove(id); to._bound[id] = b; }   // our own real ped, driven by whoever has it
+            if (_looks.TryGetValue(id, out var look)) to._looks[id] = look;
+            return true;
         }
 
         // Migrations we hold: the brawl is over when it died or we walked off. Alive, it just becomes
@@ -1570,7 +1615,11 @@ namespace RDR2Coop.Mod
             // shortcut: it keeps the copy's big health pool (Peds.TrapHealth), so it's hard to kill; set a real horse's health if players notice
             Peds.Ours.Add(m.Ped);   // never hidden or cleared as one of our own script-made people
             CoopScript.Log($"copy horse {id} ({m.Model:X8}) taken: we rode off on it, it's ours now");
+            Claimed?.Invoke(id, m.Ped);
         }
+
+        /// <summary>A copy horse we rode off on (free world: claimed from its owner through the server).</summary>
+        public static Action<ushort, int> Claimed;
 
         public void RemoveSuppressed(ICollection<ushort> ids)
         {

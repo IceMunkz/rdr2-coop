@@ -1,6 +1,8 @@
 # Free world: one perpetual world on a server (design, 4 Dec 2026)
 
-Status: design, replacing the Bubbles-based draft. No code yet; see "Step plan" at the end.
+Status: steps 1 and 2 written (branch `freeworld`), never played. The server side (relay.py and Relay.cs:
+ids, the referee, spawn order, the record, restores, the world file, the clock) is unit-tested on both
+servers; the game side is written but has never run in a game. See "Step plan" at the end for what is left.
 
 The host's session stays **story co-op** (test7): 1-4 players locked to the host, the host's save is the
 world. Nothing in this document changes it: every free-world path is switched on only by a server started
@@ -225,7 +227,17 @@ hide them from non-members instead (RedM's routing bucket idea).
 2. **One world**: on the server, ids, reports, the referee with hysteresis, spawn order, the record,
    restore, the world file and the clock, all pure and tested on both servers; in the game, id blocks in
    EntityIds, reports, promote on offer, give away on commit, copies moved between mirrors, spawn order in
-   the crowd rule, restore of bodies, horses and wagons, claims of copy horses.
+   the crowd rule, restore of bodies, horses and wagons, claims of copy horses. **Written (never played).**
+   Left from it, for after the first sessions:
+   - wagons are reported, kept and restored but never handed over (their offers are refused, so they stay
+     with the game that has them); dead copies aren't promoted either (bodies change owner only when kept
+     and restored);
+   - law, doors and trains: trains follow the server's spawn order, law and doors still follow the lowest
+     id (Authority's lead);
+   - a restore can't tell a model the game won't spawn from one still loading: it's refused quietly and
+     tried again every 30 s;
+   - the room browser and the co-op menu don't say "free world" yet; mission entities stay out of the
+     record (phase 3).
 3. **Missions together**: the join invite, the runner in the host's place.
 4. **More that lasts**: weather from the server (each area's top-ranked game), campfires and camps, dropped
    loot, a stolen wagon kept longer; the room browser saying "free world".

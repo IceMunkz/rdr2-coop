@@ -455,6 +455,12 @@ namespace RDR2Coop.Mod
             };
             _link.HitReceived += OnHit;
             _link.FreeWorldReceived += OnFreeWorld;
+            MirrorWorld.Claimed = (id, ped) =>   // free world: a copy horse we rode off on is ours through the server too
+            {
+                if (!Free) return;
+                _owned.Adopt(ped, id);
+                _link.SendFreeWorld(FreeWorldWire.IdList(FwKind.Claim, new[] { id }));
+            };
             _link.ObjectivesReceived += (from, list) => _assist.OnObjectives(from, list, _link);   // a 0.7.x host's; ours come as a MissionStep notice
             _link.NoticeReceived += (from, n) =>
             {
@@ -881,6 +887,7 @@ namespace RDR2Coop.Mod
 #if !NET48
             EnrageGuest.Tick(_link.State == LinkState.Connected && !_link.IAmHost && !_link.FreeWorld && _link.Roster.Count > 1, now);   // a free world: everyone's own enRage
 #endif
+            FreeWorldSwitch();
             if (_link.State != LinkState.Connected) return;
 
             var me = Game.Player.Character;
@@ -1219,6 +1226,7 @@ namespace RDR2Coop.Mod
             {
                 _posse.Clear();
                 BubbleTick(me, myId, myPos, owner, puppets, others, now);
+                FreeWorldTick(myPos, now);
             }
             else if (owner == myId)
             {
@@ -1529,15 +1537,125 @@ namespace RDR2Coop.Mod
         // A hit on one of our NPCs (when our game runs the area), an NPC in someone else's game hitting our character
         // (EntityId 0), or a partner's own shot on us (EntityId 0 with Hit.FriendlyFireFlag).
         long _hitLogMs, _hitReactMs = -2000;
-        // Free world: the server's messages (src/Net/FreeWorld.cs).
+        // Free world (docs/free-world-design.md): our ids from the server's blocks, what we own reported once a second,
+        // hand-overs and restores answered. The rules are in src/Net (FreeWorld.cs, WorldRecord.cs); this is the glue.
+        readonly IdPool _fwIds = new IdPool();
+        readonly FwReporter _fwReport = new FwReporter();
+        bool _fwOn;
+
+        void FreeWorldSwitch()
+        {
+            bool on = Free;
+            if (on == _fwOn) return;
+            _fwOn = on;
+            if (!on) _fwIds.Clear();   // on: the blocks that came with the Welcome are already in the pool
+            _fwReport.Clear();
+            _owned.UseFreeIds(on ? _fwIds : null);
+            Bubbles.Order = null;
+            Log(on ? "free world: entity ids from the server, our entities reported to it" : "free world: left");
+        }
+
+        void FreeWorldTick(Vec3 myPos, long now)
+        {
+            if (!_fwOn) return;
+            if (_fwIds.ShouldAsk(now)) _link.SendFreeWorld(FreeWorldWire.NeedIds());
+            if (!_fwReport.Due(now)) return;
+            foreach (var body in _fwReport.Round(_owned.Report, myPos, now, _owned.HandedAway)) _link.SendFreeWorld(body);
+            _owned.HandedAway.Clear();
+        }
+
         void OnFreeWorld(byte[] body)
         {
+            long now = _clock.ElapsedMilliseconds;
             switch (FreeWorldWire.KindOf(body))
             {
                 case FwKind.Clock:
                     if (FreeWorldWire.ReadClock(body, out int seconds)) _env.OnServerClock(seconds);
                     break;
+                case FwKind.Ids:
+                    if (FreeWorldWire.ReadIds(body, out ushort first, out ushort count)) _fwIds.Add(first, count);
+                    break;
+                case FwKind.Rank:
+                    if (FreeWorldWire.ReadRank(body, out var order)) Bubbles.Order = order;
+                    break;
+                case FwKind.Offer:
+                    if (FreeWorldWire.ReadOffer(body, out var offers)) FwOffers(offers);
+                    break;
+                case FwKind.Owner:
+                    if (FreeWorldWire.ReadOwner(body, out var changes)) FwOwners(changes, now);
+                    break;
+                case FwKind.Restore:
+                    if (FreeWorldWire.ReadEntries(body, FwKind.Restore, out var entries)) FwRestores(entries);
+                    break;
             }
+        }
+
+        // The server hands us entities near us: our copy becomes the real one (people and animals; wagons stay put).
+        void FwOffers(List<KeyValuePair<ushort, byte>> offers)
+        {
+            var took = new List<ushort>();
+            var refused = new List<ushort>();
+            foreach (var o in offers)
+            {
+                int ped = _bubbleMode && _bubbleMirrors.TryGetValue(o.Value, out var m) ? m.Promote(o.Key) : 0;
+                if (ped != 0) { _owned.Adopt(ped, o.Key); took.Add(o.Key); }
+                else refused.Add(o.Key);
+            }
+            if (took.Count > 0) _link.SendFreeWorld(FreeWorldWire.IdList(FwKind.Took, took));
+            if (refused.Count > 0) _link.SendFreeWorld(FreeWorldWire.IdList(FwKind.Refuse, refused));
+        }
+
+        // Committed hand-overs: ours given away (our real ped is driven by its new owner's stream from now on), or a
+        // copy we show moving from one linked game's world to another's.
+        void FwOwners(List<FreeWorldWire.OwnerChange> changes, long now)
+        {
+            byte myId = _link.MyId;
+            foreach (var c in changes)
+            {
+                if (c.Owner == myId) continue;   // ours: adopted when we took it
+                if (c.From == myId)
+                {
+                    int h = _owned.GiveAway(c.Id, now);
+                    if (h != 0 && _bubbleMode && _linked.Contains(c.Owner)) BubbleMirror(c.Owner).Bind(c.Id, h, ENTITY.GET_ENTITY_MAX_HEALTH(h, false));
+                    continue;
+                }
+                if (c.From != 0 && _bubbleMode && _linked.Contains(c.Owner) && _bubbleMirrors.TryGetValue(c.From, out var from)) from.HandTo(c.Id, BubbleMirror(c.Owner));
+            }
+        }
+
+        // Kept things nobody was near (bodies, loose horses, wagons), put back by our game. A model still loading: not
+        // this time (the server tries again in 30 s).
+        void FwRestores(List<FwEntry> entries)
+        {
+            var took = new List<ushort>();
+            foreach (var e in entries)
+            {
+                int h = FwRestore(e);
+                if (h == 0) continue;
+                _owned.Adopt(h, e.Id);
+                took.Add(e.Id);
+            }
+            if (took.Count > 0) { _link.SendFreeWorld(FreeWorldWire.IdList(FwKind.Took, took)); Log($"free world: put back {took.Count} kept thing(s) near us"); }
+        }
+
+        static int FwRestore(FwEntry e)
+        {
+            var at = ToGame(e.Position);
+            if (e.Kind == FwEntityKind.Vehicle)
+            {
+                if (!STREAMING.IS_MODEL_A_VEHICLE(e.Model) || !Peds.TryLoad(e.Model)) return 0;
+                int veh = VEHICLE.CREATE_VEHICLE(e.Model, at, e.Heading, false, false, false, false);
+                STREAMING.SET_MODEL_AS_NO_LONGER_NEEDED(e.Model);
+                return veh;
+            }
+            int ped = Peds.TrySpawn(e.Model, at, e.Heading);
+            if (ped == 0) return 0;
+            Peds.Ours.Remove(ped);   // ambient, not one of the mod's own: our game runs and culls it like any of its people
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
+            PED.SET_PED_KEEP_TASK(ped, false);
+            if (e.Dead) ENTITY.SET_ENTITY_HEALTH(ped, 0, 0);
+            ENTITY.SET_ENTITY_AS_MISSION_ENTITY(ped, false, true);
+            return ped;
         }
 
         void OnHit(byte from, Hit hit)
