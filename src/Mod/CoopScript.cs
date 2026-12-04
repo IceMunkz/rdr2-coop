@@ -1313,7 +1313,7 @@ namespace RDR2Coop.Mod
             // (and the get-up timer with it); MissionParty says when we're back with them. Held still by a group pause:
             // the get-up timer waits too.
             if (!TableGames.Busy) _down.Tick(owner != myId, ownerPos, fight, ownerHidden || GroupPause.Frozen || _party.HoldOwnDeath, _link.NameOf(owner), partners, now,
-                                             _party.HoldOwnDeath, _party.UpWithHost);
+                                             _party.HoldOwnDeath, _party.UpWithHost, !_link.IAmHost && _party.WithHost);
             _spectate.Tick(_down.IsDown || me.IsDead, _link, id => _remotes.TryGetValue(id, out var sr) && sr.Puppet != null && sr.Puppet.Exists ? sr.Puppet.Handle : 0, now);
             _revive.Tick(_link, me, _down.IsDown, id => _remotes.TryGetValue(id, out var vr) && vr.HasLast ? vr.Last : (PlayerState?)null,
                          id => _remotes.TryGetValue(id, out var vp) ? vp.Puppet : null, now);

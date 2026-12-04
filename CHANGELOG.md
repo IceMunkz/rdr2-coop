@@ -29,6 +29,11 @@ the server's relay.py together with the mod.
   black screen, as for a fade. Before, a jump inside 300 m left a guest behind, and a longer one
   waited for the 10-second countdown. (A jump: more than 80 m between two updates, faster than
   60 m/s; a train tops out at 30.)
+- A guest the game respawns (everyone was down, or they bled out) away from the host goes
+  straight back to them behind the black screen once the game's fade-in is over, with no
+  countdown. Before, the co-op moved them beside the host 10 s later with no fade and no wait
+  for the ground there (or, respawned far off, out of the blue later on), and past 300 m the
+  countdown moved them again. Nothing moves a guest while they're dead any more.
 - From Erekle2909's fork (beta.21, from players' logs): a guest now waits 10 s of silence
   before leaving the session (was 8 s) and the server 15 s (was 10 s), so a link that goes
   quiet for a few seconds rides it out; their logs had guests dropped 25-45 s after joining.

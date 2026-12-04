@@ -154,6 +154,8 @@ IN GAME
     in a free seat with them.
   - When the host starts a story mission, you're brought to it the same
     way: a 10-second countdown, then next to them.
+  - If the game respawns you away from the host after a death, you're put
+    back next to them as soon as its screen fades in.
   - Ever stuck on a black screen? F10 twice > Lift the black screen frees
     you (it also lifts by itself if the host's game stops answering for 2
     minutes).

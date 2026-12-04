@@ -101,8 +101,10 @@ namespace RDR2Coop.Mod
         // waitForHost: we're in the host's mission party and the host is down or dead in their story mission
         // (MissionParty.HoldOwnDeath): our own death waits for their restart even when everyone's down, since it would
         // only run our own game's death and respawn away from them. upWithHost: that restart is done and we're with them.
+        // partyBringsBack: a guest with the host in story co-op: after the game's respawn MissionParty takes us back to the
+        // host behind its black screen (StoryTravel.AfterRespawn), so our own move beside the owner (no fade) stays off.
         public void Tick(bool following, Vector3? ownerPos, bool combat, bool hold, string ownerName, IList<Partner> partners, long now,
-                         bool waitForHost = false, bool upWithHost = false)
+                         bool waitForHost = false, bool upWithHost = false, bool partyBringsBack = false)
         {
             _now = now;
             // Our own story mission failed with us alive (its fail camera runs: an ally died, we left them...): the game's
@@ -132,7 +134,8 @@ namespace RDR2Coop.Mod
                 return;
             }
             _deadSince = -1;
-            if (_wasDead) { _wasDead = false; _letThrough = false; _returnAfterDeath = following; _calmSince = -1; }
+            if (_wasDead) { _wasDead = false; _letThrough = false; _returnAfterDeath = StoryTravel.DownStateReturns(following, partyBringsBack); _calmSince = -1; }
+            if (partyBringsBack) _returnAfterDeath = false;   // with the host now (a later tick): the party moves us, never this
             if (_letThrough)
             {
                 // Let through but not dead yet: health 0 again (never back down, nor stuck between the two).

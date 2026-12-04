@@ -19,12 +19,19 @@
 //  - the host jumped: their game moved them far in one go with no fade we saw (the game's respawn after their death, a
 //    mission's own move of the player, a fast travel or a skip whose fade went by between two of their states, a
 //    teleport): the guests go with them at once behind the black screen, as for a fade. Before, a jump inside 300 m
-//    left the guest where they were, and a longer one waited for the 10 s countdown.
+//    left the guest where they were, and a longer one waited for the 10 s countdown;
+//  - our own respawn: the game's own death (everyone down, or bled out) respawned the guest away from where they fell:
+//    straight back to the host behind the black screen once the game's own fade-in is over, no countdown. Before,
+//    DownState moved them beside the area's owner 10 s later with no fade and no wait for the ground there (or, far
+//    away, never: and then out of the blue once they were back near someone), and the 300 m countdown did it again.
+//    While our own player is dead nothing moves us (the arrival moved a dead player, and the game's respawn then
+//    moved them again).
 using System;
 
 namespace RDR2Coop.Net
 {
     public enum ArriveStep { Wait, Seat, Land }
+    public enum RespawnStep { Wait, Go, Drop }
 
     public static class StoryTravel
     {
@@ -72,6 +79,29 @@ namespace RDR2Coop.Net
         /// cutscene or loading of their own (that one takes us along anyway), unless we're next to them already.</summary>
         public static bool FollowJump(bool jumped, bool hostHidden, bool hostDown, float distance) =>
             jumped && !hostHidden && !hostDown && StoryPull.NeedsPlacing(distance);
+
+        /// <summary>Respawned: our own player alive again this far or more from where they died (DownState's bring-back
+        /// revives us where we fell: not a respawn).</summary>
+        public const float RespawnMovedM = 30f;
+        /// <summary>After a respawn, the game's own fade-in is waited for this long at most before we're moved.</summary>
+        public const int RespawnFadeMs = 4000;
+        /// <summary>A respawn not acted on within this is left to the 300 m countdown.</summary>
+        public const int RespawnKeepMs = 20000;
+
+        public static bool Respawned(Vec3 diedAt, Vec3 aliveAt) => Vec3.Distance(diedAt, aliveAt) > RespawnMovedM;
+
+        /// <summary>sinceMs after our own respawn: wait (the game's fade-in), go to the host now, or drop it (next to them
+        /// already, too long ago, or their cutscene, loading or failed mission covers us and takes us along anyway).</summary>
+        public static RespawnStep AfterRespawn(long sinceMs, bool gameFaded, float distance, bool covered)
+        {
+            if (sinceMs > RespawnKeepMs || covered || !StoryPull.NeedsPlacing(distance)) return RespawnStep.Drop;
+            if (gameFaded && sinceMs < RespawnFadeMs) return RespawnStep.Wait;
+            return RespawnStep.Go;
+        }
+
+        /// <summary>DownState's own move beside the area's owner after the game respawned us (no fade, no ground wait):
+        /// only for a player the party doesn't bring back itself (not a guest with the host in story co-op).</summary>
+        public static bool DownStateReturns(bool following, bool partyBringsBack) => following && !partyBringsBack;
 
         /// <summary>Once landed: the black screen stays while the host's cutscene, loading or failed mission still
         /// covers us (the guest didn't lift it from the menu); else it lifts.</summary>

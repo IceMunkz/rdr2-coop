@@ -61,6 +61,7 @@ static class NetTests
         Run("story travel: the arrival waits for the ground and the host's interior (3 s at most), black while the host's cutscene goes on", StoryArriveRules);
         Run("story travel: brought to a host in a wagon, coach, boat or train seat you take a free passenger seat; on a moving train you land by their stand-in", StoryRideRules);
         Run("story travel: a host who jumps far with no fade seen (respawn, a mission's move) takes the guests along; riding, a train or a lag doesn't count", HostJumpRules);
+        Run("story travel: respawned by your own game away from the host, back to them after its fade-in; DownState's unfaded move off for guests", RespawnRules);
         Run("appearance round trip, signature notices changes", AppearanceRoundTrip);
         Run("wear: water wets, it dries, stand-ins dressed again only on real changes", WearRules);
         Run("emotes: a stand-in plays the scenario only while its player stands by it", EmoteWant);
@@ -5728,6 +5729,22 @@ static class NetTests
         Check(!StoryTravel.FollowJump(true, false, false, StoryPull.NextToM), "already next to them: nothing");
         Check(!StoryTravel.FollowJump(true, true, false, 500f) && !StoryTravel.FollowJump(true, false, true, 500f), "under their own fade, or down: not now");
         Check(!StoryTravel.FollowJump(false, false, false, 500f), "no jump: the 300 m countdown as before");
+    }
+
+    static void RespawnRules()
+    {
+        var fell = new Vec3(100, 100, 10);
+        Check(!StoryTravel.Respawned(fell, new Vec3(101, 100, 10)), "brought back where we fell (DownState): no respawn");
+        Check(StoryTravel.Respawned(fell, new Vec3(900, 100, 10)), "alive again far away: the game respawned us");
+        Check(StoryTravel.AfterRespawn(0, true, 800f, false) == RespawnStep.Wait, "the game's own fade-in first");
+        Check(StoryTravel.AfterRespawn(StoryTravel.RespawnFadeMs, true, 800f, false) == RespawnStep.Go, "a fade-in that doesn't end: go anyway");
+        Check(StoryTravel.AfterRespawn(100, false, 800f, false) == RespawnStep.Go && StoryTravel.AfterRespawn(100, false, 120f, false) == RespawnStep.Go,
+              "screen back: to the host now, far or within 300 m, no countdown");
+        Check(StoryTravel.AfterRespawn(100, false, StoryPull.NextToM, false) == RespawnStep.Drop, "respawned next to them: nothing");
+        Check(StoryTravel.AfterRespawn(100, false, 800f, true) == RespawnStep.Drop, "the host's cutscene, loading or failed mission covers us: that takes us along");
+        Check(StoryTravel.AfterRespawn(StoryTravel.RespawnKeepMs + 1, true, 800f, false) == RespawnStep.Drop, "too long ago: the 300 m countdown's");
+        Check(StoryTravel.DownStateReturns(true, false) && !StoryTravel.DownStateReturns(true, true) && !StoryTravel.DownStateReturns(false, false),
+              "DownState's own unfaded move after a respawn: not for a guest the party brings back");
     }
 
     static void OnlineRoomIsNotExtra()

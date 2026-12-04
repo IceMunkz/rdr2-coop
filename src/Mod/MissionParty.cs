@@ -90,6 +90,8 @@ namespace RDR2Coop.Mod
         TransitionMsg _transition;
         readonly TransitionTracker _transitions = new TransitionTracker();
         readonly HostJump _jump = new HostJump();   // the host moved far in one go with no fade we saw (StoryTravel)
+        Vector3? _diedAt;      // where our own player died (a respawn is alive again far from it)
+        long _respawnedMs = -1;
 
         /// <summary>Guest: kept with the host (the default): covered for their cutscenes, brought to their missions.</summary>
         public bool WithHost => _together.With;
@@ -341,6 +343,17 @@ namespace RDR2Coop.Mod
             _hostWasInMission = inMission;
             var me = Game.Player.Character;
             float dist = me.Position.DistanceTo(CoopScript.ToGame(host.Position));
+            bool meDead = me.IsDead;
+            if (meDead) { if (!_diedAt.HasValue) _diedAt = me.Position; }
+            else if (_diedAt.HasValue)
+            {
+                if (StoryTravel.Respawned(CoopScript.ToNet(_diedAt.Value), CoopScript.ToNet(me.Position)))
+                {
+                    _respawnedMs = now;
+                    CoopScript.Log($"together: our game respawned us {me.Position.DistanceTo(_diedAt.Value):0} m from where we died, {dist:0} m from {name}");
+                }
+                _diedAt = null;
+            }
             bool hostDead = (host.Flags & StateFlags.Dead) != 0, hostDown = hostDead || (host.Flags & StateFlags.Downed) != 0;
             // A host who's down or dead isn't in a cutscene, whatever their screen shows: we stay free to revive them.
             bool hostHidden = (host.Flags & (StateFlags.InCutscene | StateFlags.ScreenFaded)) != 0 && !hostDown;
@@ -391,7 +404,27 @@ namespace RDR2Coop.Mod
             // Black till the host's cutscene, loading or failed mission is over, unless the guest lifted it from the menu.
             bool stayCovered = StoryTravel.StayCovered(hostHidden, hostFailing, _lifted);
 
+            // Our own death plays out first (DownState brings us back down where we fell, or the game respawns us): a move
+            // now moved a dead player, and the respawn then moved them again.
+            if (meDead) { CancelArrive(); _countdown.Reset(); return; }
             if (_arrive != Arrive.None) { ArriveTick(name, host, stayCovered, now); return; }   // being put next to the host, under the black
+
+            // Respawned by our own game away from the host: straight back to them behind the black screen once the game's
+            // fade-in is over, no countdown (StoryTravel.AfterRespawn).
+            if (_respawnedMs >= 0)
+            {
+                var step = StoryTravel.AfterRespawn(now - _respawnedMs, CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_OUT(), dist, _hidden || stayCovered);
+                if (step != RespawnStep.Wait) _respawnedMs = -1;
+                if (step == RespawnStep.Go)
+                {
+                    _countdown.Reset();
+                    CoopScript.Log($"together: back to {name} after our respawn ({dist:0} m away)");
+                    Hide();
+                    BeginArrive(host, $"Co-op: back with {name}");
+                    ArriveTick(name, host, stayCovered, now);
+                    return;
+                }
+            }
 
             // Rejoin from the menu: next to the host now, behind the black screen.
             if (_rejoinNow)
@@ -624,6 +657,7 @@ namespace RDR2Coop.Mod
             _goNow = false; _rejoinNow = false; _lifted = false;
             _transition = null;
             _jump.Reset();
+            _diedAt = null; _respawnedMs = -1;
             _guests.Clear();
             _solo.Clear();
             _hosting = false;
