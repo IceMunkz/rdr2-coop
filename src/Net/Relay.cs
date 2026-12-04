@@ -54,16 +54,29 @@ namespace RDR2Coop.Net
         readonly RandomNumberGenerator _rng = RandomNumberGenerator.Create();
         double _lastSweep;
         (IPAddress ip, string name, double until) _lostHost;   // the last host dropped while preferring the role
+        // Free world (src/Net/FreeWorld.cs): no host role, older builds refused, the server's clock.
+        readonly bool _freeWorld;
+        int _clockStart = WorldClock.DefaultStart;
+        double _clockZero, _lastClockSent;
 
-        public Relay(string password, Func<double> clock, Action<string> log, string roomName = null)
+        public Relay(string password, Func<double> clock, Action<string> log, string roomName = null, bool freeWorld = false)
         {
             _roomName = string.IsNullOrWhiteSpace(roomName) ? "RDR2 Co-op server" : roomName;
             _key = Encoding.UTF8.GetBytes(password ?? "");
             _clock = clock;
             _log = log ?? (_ => { });
+            _freeWorld = freeWorld;
+            _clockZero = _lastClockSent = clock();
         }
 
         public int PlayerCount => _players.Count;
+        public bool FreeWorldRoom => _freeWorld;
+
+        /// <summary>Free world: the time of day now (game seconds), and setting it (the world file's).</summary>
+        public int ClockSeconds => WorldClock.At(_clockStart, _clock() - _clockZero);
+        public void SetClock(int seconds) { _clockStart = Math.Max(0, Math.Min(WorldClock.DaySeconds - 1, seconds)); _clockZero = _clock(); }
+
+        byte[] ClockPacket(byte to) => Cat(Header(PacketType.FreeWorld, 0, to), FreeWorldWire.Clock(ClockSeconds));
 
         static byte[] Header(PacketType t, byte sender, byte to) =>
             new byte[] { (byte)'R', (byte)'D', (byte)'C', (byte)'O', (byte)t, sender, to };
@@ -169,10 +182,15 @@ namespace RDR2Coop.Net
             string name = new string(Encoding.UTF8.GetString(data, 13, n).Where(c => !char.IsControl(c)).ToArray());
             if (name.Length > 32) name = name.Substring(0, 32);
             string build = "";   // the mod version and build, from 0.9.0-beta.7 on; the join log shows who runs what
+            byte features = 0;   // after the build: what the game can play (free world)
             int b = 13 + n;
             if (b < data.Length && b + 1 + data[b] <= data.Length)
+            {
                 build = new string(Encoding.UTF8.GetString(data, b + 1, data[b]).Where(c => !char.IsControl(c)).Take(32).ToArray());
+                if (b + 1 + data[b] < data.Length) features = data[b + 1 + data[b]];
+            }
             if (version != Protocol.Version) return Reject(addr, $"version mismatch: server {Protocol.Version}, you {version}");
+            if (_freeWorld && !FreeWorld.Admits(features)) return Reject(addr, FreeWorld.Refusal);   // only free-world rooms keep older builds out
             // A repeated Hello (its Challenge lost or late) gets the same challenge, so whichever Auth arrives is right.
             byte[] nonce;
             if (_pending.TryGetValue(addr, out var had) && now <= had.expires) nonce = had.nonce;
@@ -216,15 +234,16 @@ namespace RDR2Coop.Net
             // being dropped (a dead link, a suspended machine); the stand-in host hands it over. Not on a
             // first join: a PreferHost player joining someone else's room stays a guest. A replaced seat keeps its role.
             var host = HostPlayer();
-            bool takeHost = host == null || wasHost || (pend.preferHost && !host.PreferHost && addr.Address.Equals(_lostHost.ip) && pend.name == _lostHost.name && now <= _lostHost.until);
+            bool takeHost = !_freeWorld && (host == null || wasHost || (pend.preferHost && !host.PreferHost && addr.Address.Equals(_lostHost.ip) && pend.name == _lostHost.name && now <= _lostHost.until));   // free world: nobody hosts
             if (takeHost && host != null) { host.Role = Guest; _log($"{host.Name} (id {host.Id}) hands the host role back to {pend.name}"); }
             byte id = oldId != 0 && !_players.Values.Any(o => o.Id == oldId) ? oldId : FreeId();   // a replaced seat keeps its id
             var p = new Player { Id = id, Addr = addr, Name = pend.name, Role = takeHost ? Host : Guest,
                                  PreferHost = pend.preferHost, Build = pend.build, LastHeard = now, Joined = now };
             _players[addr] = p;
-            _log($"{p.Name} joined as {(p.Role == Host ? "host" : "guest")} (id {p.Id}) from {addr.Address}" + (p.Build.Length > 0 ? $", mod {p.Build}" : ", mod older than 0.9.0-beta.7"));
+            _log($"{p.Name} joined as {(_freeWorld ? "a player in the free world" : p.Role == Host ? "host" : "guest")} (id {p.Id}) from {addr.Address}" + (p.Build.Length > 0 ? $", mod {p.Build}" : ", mod older than 0.9.0-beta.7"));
             var output = new List<(byte[], IPEndPoint)> { (Welcome(p), addr) };
             output.AddRange(ToAll(RosterPacket()));
+            if (_freeWorld) output.Add((ClockPacket(p.Id), addr));
             return output;
         }
 
@@ -235,7 +254,8 @@ namespace RDR2Coop.Net
         byte[] Welcome(Player p)
         {
             var h = HostPlayer();
-            return Cat(Header(PacketType.Welcome, 0, p.Id), BitConverter.GetBytes(Protocol.Version), new[] { p.Id, h?.Id ?? (byte)0 });
+            var welcome = Cat(Header(PacketType.Welcome, 0, p.Id), BitConverter.GetBytes(Protocol.Version), new[] { p.Id, h?.Id ?? (byte)0 });
+            return _freeWorld ? Cat(welcome, new[] { FreeWorld.ModeFreeWorld }) : welcome;
         }
 
         List<(byte[], IPEndPoint)> Drop(Player player, string why)
@@ -267,6 +287,11 @@ namespace RDR2Coop.Net
                 _pending.Remove(a);
             foreach (var a in _heldSince.Where(kv => now - kv.Value > 30).Select(kv => kv.Key).ToList())
                 _heldSince.Remove(a);
+            if (_freeWorld && now - _lastClockSent >= WorldClock.SendEveryS)
+            {
+                _lastClockSent = now;
+                output.AddRange(ToAll(ClockPacket(Broadcast)));
+            }
             return output;
         }
     }
@@ -290,10 +315,10 @@ namespace RDR2Coop.Net
         }
 
         // Throws SocketException when the port is taken.
-        public RelayHost(int port, string password, Action<string> log, string roomName = null)
+        public RelayHost(int port, string password, Action<string> log, string roomName = null, bool freeWorld = false)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            _relay = new Relay(password, () => clock.Elapsed.TotalSeconds, log, roomName);
+            _relay = new Relay(password, () => clock.Elapsed.TotalSeconds, log, roomName, freeWorld);
             _udp = new UdpClient(new IPEndPoint(IPAddress.Any, port)) { Client = { ReceiveTimeout = 1000 } };
             ServerLink.IgnoreConnectionResets(_udp);
             Port = ((IPEndPoint)_udp.Client.LocalEndPoint).Port;

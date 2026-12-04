@@ -335,5 +335,87 @@ class AnnounceTest(unittest.TestCase):
         self.assertIsNone(self.post()["key"])
 
 
+def hello_fw(name, features=R.FEATURE_FREE_WORLD, build=b"b"):
+    """A Hello as a build that can play a free world sends it (the features byte after the build)."""
+    return hello(name) + R.short_string(build) + bytes((features,))
+
+
+class FreeWorldTest(unittest.TestCase):
+    """--free-world: no host, older builds refused (only there), the server's clock (FreeWorld.cs is the twin)."""
+
+    def setUp(self):
+        self.clock = Clock()
+        self.lines = []
+        self.r = R.Relay("pw", clock=self.clock, log=self.lines.append, free_world=True)
+
+    def join(self, name, addr, features=R.FEATURE_FREE_WORLD, prefer_host=False):
+        out = self.r.handle(hello_fw(name, features) if not prefer_host else
+                            hello(name, True) + R.short_string(b"b") + bytes((features,)), addr)
+        if out[0][0][4] != R.CHALLENGE:
+            return out
+        return self.r.handle(auth(out[0][0][7:]), addr)
+
+    def test_nobody_hosts_and_welcome_says_free_world(self):
+        a, b = ("1.1.1.1", 5000), ("2.2.2.2", 5000)
+        out = self.join("Al", a, prefer_host=True)
+        w = next(p for p, to in out if to == a and p[4] == R.WELCOME)
+        self.assertEqual(struct.unpack_from("<iBBB", w, 7), (R.VERSION, 1, 0, R.MODE_FREE_WORLD))
+        out = self.join("Bo", b)
+        self.assertEqual(roster(next(p for p, to in out if to == a and p[4] == R.ROSTER)), [(1, R.GUEST, "Al"), (2, R.GUEST, "Bo")])
+        out = self.r.handle(R.header(R.BYE, 0, 0), a)
+        self.assertEqual(roster(out[0][0]), [(2, R.GUEST, "Bo")], "nobody is promoted")
+        self.assertTrue(any("a player in the free world" in l for l in self.lines))
+
+    def test_older_builds_are_refused_here_only(self):
+        a = ("1.1.1.1", 5000)
+        for old in (hello("Old"), hello("Old") + R.short_string(b"b"), hello_fw("Old", 0)):
+            out = self.r.handle(old, a)
+            self.assertEqual(out[0][0][4], R.REJECT)
+            self.assertEqual(R.read_string(out[0][0], 7)[0], R.FREE_WORLD_REFUSAL)
+        self.assertLessEqual(len(R.FREE_WORLD_REFUSAL), R.MAX_NAME, "the whole reason fits a Reject")
+        story = R.Relay("pw", clock=self.clock, log=lambda m: None)
+        self.assertEqual(story.handle(hello("Old"), a)[0][0][4], R.CHALLENGE, "a story co-op room still lets them in")
+
+    def test_clock_at_join_and_every_10_s(self):
+        a = ("1.1.1.1", 5000)
+        self.r.set_clock(6 * 3600)
+        out = self.join("Al", a)
+        clocks = [p for p, to in out if to == a and p[4] == R.FREE_WORLD]
+        self.assertEqual(len(clocks), 1)
+        self.assertEqual((clocks[0][5], clocks[0][7]), (0, R.FW_CLOCK))
+        self.assertEqual(struct.unpack_from("<I", clocks[0], 8)[0], 6 * 3600)
+        self.clock.t += 9.5
+        self.assertEqual([p for p, _ in self.r.expire() if p[4] == R.FREE_WORLD], [])
+        self.clock.t += 1
+        ticks = [p for p, _ in self.r.expire() if p[4] == R.FREE_WORLD]
+        self.assertEqual(len(ticks), 1)
+        self.assertEqual(struct.unpack_from("<I", ticks[0], 8)[0], 6 * 3600 + 315, "at the game's rate")
+
+    def test_clock_rules_match_the_twin(self):
+        self.assertEqual(R.clock_at(9 * 3600, 120), 10 * 3600)
+        self.assertEqual(R.clock_at(23 * 3600, 240), 3600)
+        self.assertEqual(R.clock_at(0, 48 * 60), 0)
+        self.assertEqual(R.clock_at(100, -5), 100)
+        self.assertEqual(R.parse_clock("06:30"), 6 * 3600 + 1800)
+        self.assertEqual(R.parse_clock("23:59:59"), 86399)
+        for bad in ("24:00", "noon", "", "1:2:3:4", None):
+            self.assertEqual(R.parse_clock(bad), -1)
+
+    def test_story_rooms_unchanged(self):
+        r = R.Relay("pw", clock=self.clock, log=lambda m: None)
+        a, b = ("1.1.1.1", 5000), ("2.2.2.2", 5000)
+        out = r.handle(hello_fw("Al"), a)   # a new build in a story co-op room
+        out = r.handle(auth(out[0][0][7:]), a)
+        w = next(p for p, to in out if to == a and p[4] == R.WELCOME)
+        self.assertEqual(len(w), 13, "Welcome byte for byte as before")
+        self.assertEqual(struct.unpack_from("<iBB", w, 7), (R.VERSION, 1, 1))
+        self.assertFalse(any(p[4] == R.FREE_WORLD for p, _ in out))
+        out = r.handle(hello("Bo"), b)
+        r.handle(auth(out[0][0][7:]), b)
+        self.assertEqual(r.handle(R.header(R.FREE_WORLD, 0, 0) + bytes((R.FW_CLOCK, 0, 0, 0, 0)), b), [], "dropped")
+        self.clock.t += 30
+        self.assertFalse(any(p[4] == R.FREE_WORLD for p, _ in r.expire()))
+
+
 if __name__ == "__main__":
     unittest.main()

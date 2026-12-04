@@ -157,8 +157,8 @@ bytes. Everything is little-endian. Protocol stays **14**: story co-op rooms and
   reading after the build string, so they never see it.
 - **Welcome** from a free-world server: a `mode` byte after the host id (1 = free world). Older builds never
   get one (they're refused first). Story co-op Welcome is byte-for-byte as before.
-- **Keeping older builds out**: a free-world server refuses a Hello without the feature bit: "this server
-  is a free world (test mode): it needs a community build from community.6 on". Only free-world rooms do.
+- **Keeping older builds out**: a free-world server refuses a Hello without the feature bit: "free world:
+  needs a newer mod" (a Reject's reason is cut at 32 bytes; older builds show "disconnected (refused: ...)"). Only free-world rooms do.
 - FreeWorld packets go to the server (`to` = 0) and come from it (`from` = 0); a story co-op server drops them.
 
 | Kind | Way | Body |

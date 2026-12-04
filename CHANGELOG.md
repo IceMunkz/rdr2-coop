@@ -4,6 +4,11 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- Free world (test mode, never played yet): a server can run a free world instead of story
+  co-op (`relay.py --free-world`, or `RunServer=Yes` with `FreeWorld=Yes` in RDR2Coop.ini).
+  Nobody hosts: every player plays their own save, story, missions and money, and sees the
+  others' people where they meet; the server keeps the time of day. Builds before this one
+  are refused from free-world rooms only; story co-op rooms work as before.
 - Story co-op is locked to the host: 1-4 players move with them. A guest roams up to 300 m;
   past that a 10-second countdown brings them back (Y: now). The host's fast travel, sleep,
   cutscenes, loading screens and story missions take everyone along. "Go off on my own" and

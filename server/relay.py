@@ -16,6 +16,8 @@ server only routes packets (it never reads positions or NPC data):
   Notice -> one player (`to`) or everyone else (enRage news, nemesis lists)
   EntityLook -> every other player (an NPC's or horse's full look)
   Roster -> sent by the server whenever someone joins or leaves
+  FreeWorld -> free-world rooms only: between a game and the server (the clock;
+            docs/free-world-design.md); a story co-op room drops it
 
 Joining: Hello(version, prefer_host, name) -> Challenge(nonce) -> Auth(HMAC-SHA256
 of the nonce with the room password) -> Welcome(your id, host id). Roles are
@@ -28,6 +30,11 @@ game is paused). The server stamps the sender id on every packet it forwards.
 
   python3 relay.py --password-file password.txt [--port 27460] [--bind 0.0.0.0]
                    [--name "Room name"] [--public --list-server URL]
+                   [--free-world [--clock HH:MM]]
+
+--free-world (test mode) runs a free world instead of story co-op: nobody hosts,
+every player plays their own save, the server keeps the time of day. Builds that
+can't play one are refused from it (and only from it).
 
 --public lists the room in the in-game server browser's online list (it
 re-announces every minute and drops off a few minutes after the relay stops).
@@ -69,8 +76,37 @@ MAX_NAME = 32
 QUERY, ANSWER, QUERY_SIZE = b"RDCQ", b"RDCA", 160
 DEFAULT_LIST_SERVER = "https://rdr2coop-rooms.beese.workers.dev"   # the online room list (list-server/)
 
-HELLO, CHALLENGE, AUTH, WELCOME, REJECT, STATE, BYE, WORLD, HIT, ROSTER, PARTY, APPEARANCE, OBJECTIVES, ACTION, NOTICE, ENTITY_LOOK = range(1, 17)
+HELLO, CHALLENGE, AUTH, WELCOME, REJECT, STATE, BYE, WORLD, HIT, ROSTER, PARTY, APPEARANCE, OBJECTIVES, ACTION, NOTICE, ENTITY_LOOK, FREE_WORLD = range(1, 18)
 GUEST, HOST = 0, 1
+
+# Free world (src/Net/FreeWorld.cs is the C# twin: keep them the same).
+FEATURE_FREE_WORLD = 1    # Hello, after the build: the game can play a free world
+MODE_FREE_WORLD = 1       # Welcome, after the host id: this room is one
+FREE_WORLD_REFUSAL = "free world: needs a newer mod"   # a Reject's reason is cut at 32 bytes
+DAY_SECONDS = 86400
+GAME_SECONDS_PER_REAL_SECOND = 30   # the game's own rate: 2 real seconds a game minute
+CLOCK_START = 9 * 3600
+CLOCK_EVERY_S = 10
+FW_CLOCK = 1
+
+
+def clock_at(start, elapsed):
+    """The game time of day (seconds) `elapsed` real seconds after `start` (WorldClock.At)."""
+    return int(start + int(max(0.0, elapsed) * GAME_SECONDS_PER_REAL_SECOND)) % DAY_SECONDS
+
+
+def parse_clock(text):
+    """'HH:MM' or 'HH:MM:SS' to seconds of the day, -1 if it isn't one (WorldClock.Parse)."""
+    f = (text or "").strip().split(":")
+    if len(f) not in (2, 3):
+        return -1
+    try:
+        h, m, sec = int(f[0]), int(f[1]), int(f[2]) if len(f) == 3 else 0
+    except ValueError:
+        return -1
+    if not (0 <= h <= 23 and 0 <= m <= 59 and 0 <= sec <= 59):
+        return -1
+    return h * 3600 + m * 60 + sec
 
 
 def header(ptype, sender, to):
@@ -101,7 +137,10 @@ class Relay:
     """All routing logic, with no sockets, so tests can drive it directly.
     handle() returns a list of (bytes, addr) to send."""
 
-    def __init__(self, password, clock=time.monotonic, log=print, name="RDR2 Co-op server"):
+    def __init__(self, password, clock=time.monotonic, log=print, name="RDR2 Co-op server", free_world=False):
+        self.free_world = free_world   # no host role, older builds refused, the server's clock
+        self.clock_start = CLOCK_START
+        self.clock_zero = self.last_clock_sent = clock()
         self.key = password.encode()
         self.name = name
         self.clock = clock
@@ -114,6 +153,16 @@ class Relay:
         self.lost_host = None    # (ip, name, until): the last host dropped while preferring the role
 
     # -- helpers ---------------------------------------------------------
+    def clock_seconds(self):
+        return clock_at(self.clock_start, self.clock() - self.clock_zero)
+
+    def set_clock(self, seconds):
+        self.clock_start = max(0, min(DAY_SECONDS - 1, seconds))
+        self.clock_zero = self.clock()
+
+    def clock_packet(self, to):
+        return header(FREE_WORLD, 0, to) + bytes((FW_CLOCK,)) + struct.pack("<I", self.clock_seconds())
+
     def host(self):
         return next((p for p in self.players.values() if p.role == HOST), None)
 
@@ -185,13 +234,19 @@ class Relay:
         name, pos = read_string(body, 5)
         name = "".join(ch for ch in name if ch.isprintable())[:32]   # names go into logs and rosters
         build = ""   # the mod version and build, sent from 0.9.0-beta.7 on: the join log shows who runs what
+        features = 0  # after the build: what the game can play (free world)
         if pos < len(body):
             try:
-                build = "".join(ch for ch in read_string(body, pos)[0] if ch.isprintable())[:32]
+                raw, pos = read_string(body, pos)
+                build = "".join(ch for ch in raw if ch.isprintable())[:32]
+                if pos < len(body):
+                    features = body[pos]
             except ValueError:
                 pass
         if version != VERSION:
             return self.reject(addr, f"version mismatch: server {VERSION}, you {version}")
+        if self.free_world and not features & FEATURE_FREE_WORLD:
+            return self.reject(addr, FREE_WORLD_REFUSAL)   # only free-world rooms keep older builds out
         # A repeated Hello (its Challenge lost or late) gets the same challenge, so whichever Auth arrives is right.
         pend = self.pending.get(addr)
         nonce = pend[0] if pend and now <= pend[3] else os.urandom(16)
@@ -226,7 +281,7 @@ class Relay:
         # dropped (a dead link, a suspended machine); the stand-in host hands it over. Not on a first join:
         # a prefer_host player joining someone else's room stays a guest. A replaced seat keeps its role.
         host, lost = self.host(), self.lost_host
-        take_host = host is None or was_host or (prefer_host and not host.prefer_host and lost is not None and lost[0] == addr[0] and lost[1] == name and now <= lost[2])
+        take_host = not self.free_world and (host is None or was_host or (prefer_host and not host.prefer_host and lost is not None and lost[0] == addr[0] and lost[1] == name and now <= lost[2]))   # free world: nobody hosts
         if take_host and host is not None:
             host.role = GUEST
             self.log(f"{host.name} (id {host.id}) hands the host role back to {name}")
@@ -234,12 +289,16 @@ class Relay:
         pid = old_id if old_id and all(o.id != old_id for o in self.players.values()) else self.free_id()   # a replaced seat keeps its id
         p = Player(pid, addr, name, role, prefer_host, now)
         self.players[addr] = p
-        self.log(f"{name} joined as {'host' if role == HOST else 'guest'} (id {p.id}) from {addr[0]}, mod {build or 'older than 0.9.0-beta.7'}")
-        return [(self.welcome(p), addr)] + self.to_all(self.roster_packet())
+        self.log(f"{name} joined as {'a player in the free world' if self.free_world else 'host' if role == HOST else 'guest'} (id {p.id}) from {addr[0]}, mod {build or 'older than 0.9.0-beta.7'}")
+        out = [(self.welcome(p), addr)] + self.to_all(self.roster_packet())
+        if self.free_world:
+            out.append((self.clock_packet(p.id), addr))
+        return out
 
     def welcome(self, p):
         h = self.host()
-        return header(WELCOME, 0, p.id) + struct.pack("<iBB", VERSION, p.id, h.id if h else 0)
+        welcome = header(WELCOME, 0, p.id) + struct.pack("<iBB", VERSION, p.id, h.id if h else 0)
+        return welcome + bytes((MODE_FREE_WORLD,)) if self.free_world else welcome   # a story co-op Welcome stays as it was
 
     def drop(self, player, why):
         self.players.pop(player.addr, None)
@@ -267,6 +326,9 @@ class Relay:
             del self.pending[addr]
         for addr in [a for a, t in self.held_since.items() if now - t > 30]:
             del self.held_since[addr]
+        if self.free_world and now - self.last_clock_sent >= CLOCK_EVERY_S:
+            self.last_clock_sent = now
+            out += self.to_all(self.clock_packet(BROADCAST))
         return out
 
 
@@ -279,8 +341,13 @@ def write_status(path, relay, empty_since, now):
     os.replace(tmp, path)
 
 
-def serve(port, password, bind="0.0.0.0", name="RDR2 Co-op server", list_server=None, status_file=None, list_key=None):
-    relay = Relay(password, log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True), name=name)
+def serve(port, password, bind="0.0.0.0", name="RDR2 Co-op server", list_server=None, status_file=None, list_key=None,
+          free_world=False, clock_start=None):
+    relay = Relay(password, log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True), name=name, free_world=free_world)
+    if free_world:
+        if clock_start is not None:
+            relay.set_clock(clock_start)
+        print(f"free world (test mode): no host, everyone in their own save; the time is {relay.clock_seconds() // 3600:02d}:{relay.clock_seconds() // 60 % 60:02d}", flush=True)
     stop = threading.Event()
     if list_server:   # player counts are read without a lock: a stale count for a minute is fine
         threading.Thread(target=keep_listed, args=(list_server, name, port, relay, stop, list_key), daemon=True).start()
@@ -365,6 +432,9 @@ def main():
     ap.add_argument("--list-key", default=os.environ.get("ROOM_LIST_KEY"),
                     help="the list server's announce key (default: the ROOM_LIST_KEY environment variable)")
     ap.add_argument("--status-file", help="write who's in the room to this JSON file every few seconds")
+    ap.add_argument("--free-world", action="store_true",
+                    help="test mode: a free world (no host, everyone in their own save, the server's clock)")
+    ap.add_argument("--clock", help="free world: the time of day to start at, HH:MM (default 09:00)")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--password")
     g.add_argument("--password-file")
@@ -374,8 +444,14 @@ def main():
         sys.exit("empty password")
     if a.public and not a.list_server:
         sys.exit("--public needs --list-server URL (the online room list)")
+    clock_start = None
+    if a.clock is not None:
+        clock_start = parse_clock(a.clock)
+        if clock_start < 0:
+            sys.exit("--clock wants a time of day, HH:MM")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))   # service stop: still leave the online list
-    serve(a.port, password, a.bind, a.name, a.list_server if a.public else None, a.status_file, a.list_key)
+    serve(a.port, password, a.bind, a.name, a.list_server if a.public else None, a.status_file, a.list_key,
+          a.free_world, clock_start)
 
 
 if __name__ == "__main__":

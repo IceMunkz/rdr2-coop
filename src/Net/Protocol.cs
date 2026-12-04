@@ -81,6 +81,7 @@ namespace RDR2Coop.Net
         Action = 14,     // something a player did to a copy (hogtie...), to the game that owns it
         Notice = 15,     // enRage news / grudge notices and nemesis lists, to one player or everyone
         EntityLook = 16, // an NPC's or horse's full look (clothes, saddle...), sent once per NPC, to everyone
+        FreeWorld = 17,  // free-world rooms only: between a game and the server's record (src/Net/FreeWorld.cs); story co-op servers drop it
     }
 
     public enum PartyKind : byte { Invite = 1, Accept = 2, Decline = 3, Members = 4, End = 5, Revive = 6, Reward = 7, AtObjective = 8 }
@@ -238,6 +239,9 @@ namespace RDR2Coop.Net
         public bool PreferHost;
         public string Name = "";
         public string Build = "";      // with Hello: the mod version and build ("0.9.0-beta.7 net9"); "" from versions before 0.9.0-beta.7
+        public byte Features;          // with Hello, after Build: what this build can play (FreeWorld.FeatureFreeWorld); 0 from older builds
+        public byte Mode;              // with Welcome, after HostId: FreeWorld.ModeFreeWorld from a free-world server; 0 (absent) otherwise
+        public byte[] Body;            // with FreeWorld: the message (FreeWorldWire)
         public string Reason = "";
         public byte[] Nonce;
         public byte[] Mac;
@@ -261,8 +265,8 @@ namespace RDR2Coop.Net
         static readonly byte[] Magic = { (byte)'R', (byte)'D', (byte)'C', (byte)'O' };
         const int MaxNameLength = 32;
 
-        public static byte[] Hello(string name, bool preferHost, string build = "") =>
-            Write(new Packet { Type = PacketType.Hello, ProtocolVersion = Version, PreferHost = preferHost, Name = name, Build = build });
+        public static byte[] Hello(string name, bool preferHost, string build = "", byte features = FreeWorld.Features) =>
+            Write(new Packet { Type = PacketType.Hello, ProtocolVersion = Version, PreferHost = preferHost, Name = name, Build = build, Features = features });
 
         public static byte[] Auth(byte[] nonce, string password)
         {
@@ -341,6 +345,8 @@ namespace RDR2Coop.Net
 
         public static byte[] NoticePacket(NoticeMsg n, byte to) => Write(new Packet { Type = PacketType.Notice, Notice = n, To = to });
 
+        public static byte[] FreeWorldPacket(byte[] body, byte to = 0) => Write(new Packet { Type = PacketType.FreeWorld, Body = body, To = to });
+
         public static byte[] Write(Packet p)
         {
             using (var ms = new MemoryStream(96))
@@ -357,6 +363,7 @@ namespace RDR2Coop.Net
                         w.Write((byte)(p.PreferHost ? 1 : 0));
                         WriteString(w, p.Name);
                         WriteString(w, p.Build);
+                        if (p.Features != 0) w.Write(p.Features);   // older servers stop reading after Build
                         break;
                     case PacketType.Challenge:
                         w.Write(p.Nonce);
@@ -368,6 +375,7 @@ namespace RDR2Coop.Net
                         w.Write(p.ProtocolVersion);
                         w.Write(p.MyId);
                         w.Write(p.HostId);
+                        if (p.Mode != 0) w.Write(p.Mode);   // a story co-op Welcome stays as it was
                         break;
                     case PacketType.Reject:
                         WriteString(w, p.Reason);
@@ -436,6 +444,9 @@ namespace RDR2Coop.Net
                         w.Write((ushort)text.Length);
                         w.Write(text);
                         break;
+                    case PacketType.FreeWorld:
+                        if (p.Body != null) w.Write(p.Body);
+                        break;
                 }
                 return ms.ToArray();
             }
@@ -459,6 +470,7 @@ namespace RDR2Coop.Net
                             p.PreferHost = r.ReadByte() != 0;
                             p.Name = ReadString(r);
                             if (r.BaseStream.Position < r.BaseStream.Length) p.Build = ReadString(r);   // absent from versions before 0.9.0-beta.7
+                            if (r.BaseStream.Position < r.BaseStream.Length) p.Features = r.ReadByte();   // absent before free world
                             break;
                         case PacketType.Challenge:
                             p.Nonce = ReadExactly(r, 16);
@@ -470,6 +482,7 @@ namespace RDR2Coop.Net
                             p.ProtocolVersion = r.ReadInt32();
                             p.MyId = r.ReadByte();
                             p.HostId = r.ReadByte();
+                            if (r.BaseStream.Position < r.BaseStream.Length) p.Mode = r.ReadByte();   // a free-world server's
                             break;
                         case PacketType.Reject:
                             p.Reason = ReadString(r);
@@ -535,6 +548,10 @@ namespace RDR2Coop.Net
                             int len = r.ReadUInt16();
                             if (len > NoticeMsg.MaxBytes) return null;
                             p.Notice.Text = Encoding.UTF8.GetString(ReadExactly(r, len));
+                            break;
+                        case PacketType.FreeWorld:
+                            if (length <= 7) return null;   // a kind byte at least
+                            p.Body = ReadExactly(r, length - 7);
                             break;
                         default:
                             return null;

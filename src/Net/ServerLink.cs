@@ -42,6 +42,8 @@ namespace RDR2Coop.Net
         public byte MyId { get; private set; }
         public byte HostId { get; private set; }
         public bool IAmHost => MyId != 0 && MyId == HostId;
+        /// <summary>The room is a free world (its Welcome said so): no host, everyone in their own save (src/Net/FreeWorld.cs).</summary>
+        public bool FreeWorld { get; private set; }
         public List<RosterEntry> Roster { get; private set; } = new List<RosterEntry>();
         public int LocalPort => ((IPEndPoint)_udp.Client.LocalEndPoint).Port;
 
@@ -57,6 +59,7 @@ namespace RDR2Coop.Net
         public event Action<byte, GuestAction> ActionReceived;
         public event Action<byte, NoticeMsg> NoticeReceived;
         public event Action<byte, ushort, Appearance> EntityLookReceived;
+        public event Action<byte[]> FreeWorldReceived;   // from the server of a free-world room (FreeWorldWire)
 
         readonly UdpClient _udp;
         volatile IPEndPoint _server;   // the host; moves to its real address (or the relay's view of it) when the rendezvous finds it
@@ -337,6 +340,9 @@ namespace RDR2Coop.Net
 
         public void SendObjectives(List<Objective> o) { if (State == LinkState.Connected) Send(Protocol.ObjectivesPacket(o)); }
 
+        /// <summary>Free world: a message for the server's record (FreeWorldWire).</summary>
+        public void SendFreeWorld(byte[] body) { if (State == LinkState.Connected && FreeWorld && body != null) Send(Protocol.FreeWorldPacket(body)); }
+
         public void SendNotice(byte to, NoticeKind kind, string text)
         {
             if (State == LinkState.Connected && to != MyId) Send(Protocol.NoticePacket(new NoticeMsg { Kind = kind, Text = text }, to));
@@ -376,6 +382,7 @@ namespace RDR2Coop.Net
                     bool fresh = State != LinkState.Connected || MyId != p.MyId;
                     MyId = p.MyId;
                     HostId = p.HostId;
+                    FreeWorld = p.Mode == Net.FreeWorld.ModeFreeWorld;
                     if (fresh)
                     {
                         _seenHits.Clear();
@@ -400,6 +407,9 @@ namespace RDR2Coop.Net
                     var host = p.Roster.Find(e => e.Role == PlayerRole.Host);
                     HostId = host.Id;
                     if (changed) RosterChanged?.Invoke();
+                    return;
+                case PacketType.FreeWorld:
+                    if (State == LinkState.Connected && FreeWorld && p.From == 0) FreeWorldReceived?.Invoke(p.Body);
                     return;
             }
 
@@ -436,6 +446,7 @@ namespace RDR2Coop.Net
             State = LinkState.Connecting;
             MyId = 0;
             HostId = 0;
+            FreeWorld = false;
             Roster = new List<RosterEntry>();
             _assembler.Clear();
             Disconnected?.Invoke(reason);

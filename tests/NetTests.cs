@@ -137,6 +137,10 @@ static class NetTests
         Run("beta logs: consent parsed, addresses and folders scrubbed, tail cut, uploads timed", BetaLogs);
         Run("ini: keys written into any section", IniSet);
         Run("built-in server answers padded browser queries only", BrowserQuery);
+        Run("free world: Hello features, Welcome mode and the FreeWorld packet round trip; older forms read as before", FreeWorldWireRoundTrip);
+        Run("free world: the server clock runs at the game's rate, wraps at midnight, HH:MM read", FreeWorldClock);
+        Run("free world: no host role, older builds refused (only here), Welcome says free world, the clock at join and every 10 s", FreeWorldRelay);
+        Run("story co-op rooms: Welcome as before, featureless builds still in, FreeWorld packets dropped", StoryRoomUnchanged);
         Run("law: crime and lawmen hashes are the game's own names", LawHashes);
         Run("law: who gets charged with what", LawCharges);
         Run("law: notice text round trip, bad text refused", LawNoticeText);
@@ -2398,7 +2402,7 @@ static class NetTests
         Check(Protocol.Read(new byte[] { 1, 2, 3, 4, 5, 6 }, 6) == null, "bad magic");
         var bytes = Protocol.State(At(1, 5));
         Check(Protocol.Read(bytes, bytes.Length - 29 - 4 - 3) == null, "truncated state");   // into the fields every version sends (the weapon on the end is optional)
-        var hello = Protocol.Hello("Alice", false);
+        var hello = Protocol.Hello("Alice", false, "", 0);   // the form before free world: the build string last
         Check(Protocol.Read(hello, hello.Length - 2) == null, "truncated name");
         var bad = (byte[])hello.Clone();
         bad[4] = 99;
@@ -2410,7 +2414,7 @@ static class NetTests
         var bytes = Protocol.Hello(new string('x', 100), true);
         var p = Protocol.Read(bytes, bytes.Length);
         Check(p.Name.Length == 32 && p.ProtocolVersion == Protocol.Version && p.PreferHost, "name cut, version + preference kept");
-        var h = Protocol.Hello("Al", false, "0.9.0-beta.7 net9");
+        var h = Protocol.Hello("Al", false, "0.9.0-beta.7 net9", 0);   // the form before free world
         Check(Protocol.Read(h, h.Length).Build == "0.9.0-beta.7 net9", "build read back");
         Check(Protocol.Read(h, h.Length - 1 - "0.9.0-beta.7 net9".Length).Build == "", "a Hello without the build (older mod) reads as empty");
     }
@@ -4964,8 +4968,8 @@ static class NetTests
         r.Handle(Protocol.Auth(nonce, "pw"), a);
         Check(lines.Exists(l => l.Contains("Al joined as host") && l.Contains("mod 0.9.0-beta.7 net9")), "the build is in the join line: " + string.Join(" | ", lines));
         var b = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 40002);
-        var old = Protocol.Hello("Bo", false);
-        Array.Resize(ref old, old.Length - 1);   // a mod before 0.9.0-beta.7 sends no build string
+        var old = Protocol.Hello("Bo", false, "", 0);
+        Array.Resize(ref old, old.Length - 1);   // a mod before 0.9.0-beta.7 sends no build string (nor features)
         nonce = First(r.Handle(old, b), PacketType.Challenge, b).Nonce;
         r.Handle(Protocol.Auth(nonce, "pw"), b);
         Check(lines.Exists(l => l.Contains("Bo joined as guest") && l.Contains("mod older than")), "an old mod is named as such: " + string.Join(" | ", lines));
@@ -6481,5 +6485,94 @@ static class NetTests
             Check(SaveGuard.FindProfile(root, started, out why, out _) == null && why == SaveGuard.ManyProfiles, "both written since the start: not sure, none");
         }
         finally { try { System.IO.Directory.Delete(root, true); } catch (System.Exception) { } }
+    }
+
+    // ---- free world (src/Net/FreeWorld.cs) ----
+    static void FreeWorldWireRoundTrip()
+    {
+        var h = Protocol.Read(Protocol.Hello("Al", false, "b1"), Protocol.Hello("Al", false, "b1").Length);
+        Check(h.Features == FreeWorld.Features && h.Build == "b1", "a new Hello says it can play a free world");
+        var oldHello = Protocol.Hello("Al", false, "b1", 0);
+        Check(Protocol.Read(oldHello, oldHello.Length).Features == 0, "an older Hello reads as no features");
+        var w = Protocol.Write(new Packet { Type = PacketType.Welcome, ProtocolVersion = Protocol.Version, MyId = 2, HostId = 0, Mode = FreeWorld.ModeFreeWorld });
+        Check(Protocol.Read(w, w.Length).Mode == FreeWorld.ModeFreeWorld, "a free-world Welcome");
+        var sw = Protocol.Write(new Packet { Type = PacketType.Welcome, ProtocolVersion = Protocol.Version, MyId = 2, HostId = 1 });
+        Check(sw.Length == 13 && Protocol.Read(sw, sw.Length).Mode == 0, "a story co-op Welcome is 13 bytes as before, mode 0");
+        var fw = Protocol.FreeWorldPacket(FreeWorldWire.Clock(3600));
+        var back = Protocol.Read(fw, fw.Length);
+        Check(back.Type == PacketType.FreeWorld && back.To == 0 && FreeWorldWire.ReadClock(back.Body, out int sec) && sec == 3600, "the clock packet round trip");
+        var empty = Protocol.FreeWorldPacket(new byte[0]);
+        Check(Protocol.Read(empty, empty.Length) == null, "a FreeWorld packet without a kind is refused");
+        Check(!FreeWorldWire.ReadClock(new byte[] { 1, 0x80, 0x51, 1, 0 }, out _), "a clock past midnight is refused");
+        Check(!FreeWorldWire.ReadClock(new byte[] { 2, 0, 0, 0, 0 }, out _) && !FreeWorldWire.ReadClock(null, out _), "not a clock");
+        Check(FreeWorld.Admits(FreeWorld.Features) && !FreeWorld.Admits(0), "admits builds that can play one");
+    }
+
+    static void FreeWorldClock()
+    {
+        Check(WorldClock.At(9 * 3600, 0) == 9 * 3600, "at the start");
+        Check(WorldClock.At(9 * 3600, 120) == 10 * 3600, "2 real minutes = 1 game hour");
+        Check(WorldClock.At(23 * 3600, 240) == 3600, "wraps at midnight");
+        Check(WorldClock.At(0, 48 * 60) == 0, "a day is 48 real minutes");
+        Check(WorldClock.At(100, -5) == 100, "a clock going back changes nothing");
+        Check(WorldClock.Parse("06:30") == 6 * 3600 + 1800 && WorldClock.Parse("23:59:59") == 86399, "HH:MM and HH:MM:SS");
+        Check(WorldClock.Parse("24:00") == -1 && WorldClock.Parse("noon") == -1 && WorldClock.Parse("") == -1 && WorldClock.Parse("1:2:3:4") == -1, "not times");
+        Check(WorldClock.Format(6 * 3600 + 1800 + 59) == "06:30", "formatted");
+    }
+
+    static System.Collections.Generic.List<Packet> All(System.Collections.Generic.List<(byte[] data, System.Net.IPEndPoint to)> output, PacketType type, System.Net.IPEndPoint to)
+    {
+        var list = new System.Collections.Generic.List<Packet>();
+        foreach (var (data, at) in output)
+            if (at.Equals(to)) { var p = Protocol.Read(data, data.Length); if (p != null && p.Type == type) list.Add(p); }
+        return list;
+    }
+
+    static void FreeWorldRelay()
+    {
+        double t = 100;
+        var lines = new System.Collections.Generic.List<string>();
+        var r = new Relay("pw", () => t, lines.Add, null, freeWorld: true);
+        var a = Addr("10.0.0.1", 1); var b = Addr("10.0.0.2", 2); var old = Addr("10.0.0.3", 3);
+        r.SetClock(6 * 3600);
+        var ch = r.Handle(Protocol.Hello("A", true, "b"), a);
+        var output = r.Handle(Protocol.Auth(First(ch, PacketType.Challenge, a).Nonce, "pw"), a);
+        var wa = First(output, PacketType.Welcome, a);
+        Check(wa.MyId == 1 && wa.HostId == 0 && wa.Mode == FreeWorld.ModeFreeWorld, "first in: no host, even preferring it; Welcome says free world");
+        var clock = First(output, PacketType.FreeWorld, a);
+        int sec = -1;
+        Check(clock != null && clock.From == 0 && FreeWorldWire.ReadClock(clock.Body, out sec) && sec == 6 * 3600, "the clock comes with the Welcome");
+        var wb = Join(r, b, "B");
+        Check(wb.MyId == 2 && wb.HostId == 0, "second: no host either");
+        var roster = First(r.Handle(Protocol.Hello("B", false, "b"), b), PacketType.Roster, b).Roster;
+        Check(roster.Count == 2 && roster.TrueForAll(e => e.Role == PlayerRole.Guest), "nobody hosts in the roster");
+        var rej = First(r.Handle(Protocol.Hello("Old", false, "b", 0), old), PacketType.Reject, old);
+        Check(rej != null && rej.Reason == FreeWorld.Refusal, "a build without the free-world feature is refused: " + rej?.Reason);
+        r.Handle(Protocol.Bye(), a);
+        Check(First(r.Handle(Protocol.Hello("B", false, "b"), b), PacketType.Welcome, b).HostId == 0, "nobody is promoted when someone leaves");
+        Check(lines.Exists(l => l.Contains("a player in the free world")), "the join line says free world");
+        t += 9.5;
+        Check(All(r.Expire(), PacketType.FreeWorld, b).Count == 0, "not yet");
+        t += 1;
+        var tick = All(r.Expire(), PacketType.FreeWorld, b);
+        Check(tick.Count == 1 && FreeWorldWire.ReadClock(tick[0].Body, out sec) && sec == 6 * 3600 + 315, "every 10 s, at the game's rate: " + sec);
+        r.Handle(Protocol.FreeWorldPacket(FreeWorldWire.Clock(1)), b);   // a game can't set the server's clock
+        Check(r.ClockSeconds == 6 * 3600 + 315, "the clock is the server's");
+    }
+
+    static void StoryRoomUnchanged()
+    {
+        double t = 0;
+        var r = new Relay("pw", () => t, null);
+        var a = Addr("10.0.0.1", 1); var b = Addr("10.0.0.2", 2);
+        var ch = r.Handle(Protocol.Hello("A", false, "b", 0), a);   // an older build
+        var output = r.Handle(Protocol.Auth(First(ch, PacketType.Challenge, a).Nonce, "pw"), a);
+        var raw = output.Find(o => o.to.Equals(a) && o.data[4] == (byte)PacketType.Welcome).data;
+        Check(raw.Length == 13 && Protocol.Read(raw, raw.Length).HostId == 1, "Welcome byte for byte as before, the first in hosts");
+        Check(All(output, PacketType.FreeWorld, a).Count == 0, "no clock");
+        Join(r, b, "B");
+        Check(r.Handle(Protocol.FreeWorldPacket(FreeWorldWire.Clock(5)), b).Count == 0, "a FreeWorld packet goes nowhere");
+        t += 30;
+        Check(r.Expire().TrueForAll(o => o.data[4] != (byte)PacketType.FreeWorld), "no clock ticks");
     }
 }

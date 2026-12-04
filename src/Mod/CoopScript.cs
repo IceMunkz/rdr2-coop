@@ -73,6 +73,7 @@ namespace RDR2Coop.Mod
         int _hostPort;
         string _hostPassword = "", _roomName = "", _listServer = "";
         bool _upnpOn, _public;
+        bool _freeWorldServer;   // [Coop] FreeWorld=Yes: our own server runs a free world (test mode, src/Net/FreeWorld.cs)
         OwnedWorld _owned;
         MirrorWorld _mirror;
         // Bubbles ([Gameplay] Bubbles, src/Net/Bubbles.cs): one mirror per linked player, our own world always on.
@@ -145,6 +146,9 @@ namespace RDR2Coop.Mod
         string _linkTo = ""; int _linkPort;
         readonly HostFriendlyFire _hostFf = new HostFriendlyFire();   // the host's friendly fire, said when it changes
 
+        // A free-world room (its server said so at join): no host, every player in their own save and story.
+        bool Free => _link != null && _link.State == LinkState.Connected && _link.FreeWorld;
+
         // A guest in a session follows the host's settings that count for everyone (friendly fire).
         bool FollowingHost => _link != null && _link.State == LinkState.Connected && !_link.IAmHost && _link.HostId != 0;
         PoseFlags? HostPose => FollowingHost && _remotes.TryGetValue(_link.HostId, out var hr) && hr.HasLast ? hr.Last.Pose : (PoseFlags?)null;
@@ -197,6 +201,7 @@ namespace RDR2Coop.Mod
             _upnpOn = !ini.Get("Coop", "UPnP", "Yes").StartsWith("n", StringComparison.OrdinalIgnoreCase);
             _roomName = ini.Get("Coop", "RoomName", name + "'s game");
             bool runServer = ini.Get("Coop", "RunServer", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
+            _freeWorldServer = ini.Get("Coop", "FreeWorld", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // test mode: only with RunServer
             _hostPort = runServer ? port : ini.Get("Coop", "HostPort", ServerLink.DefaultPort);
             if (!ServerLink.UsablePort(_hostPort)) { Log($"settings: HostPort {_hostPort} isn't a port (1-65535): using {ServerLink.DefaultPort}"); _hostPort = ServerLink.DefaultPort; }
             _hostPassword = runServer ? password : ini.Get("Coop", "HostPassword", "");
@@ -290,12 +295,14 @@ namespace RDR2Coop.Mod
                 _public = fresh.Get("Coop", "Public", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
                 _upnpOn = !fresh.Get("Coop", "UPnP", "Yes").StartsWith("n", StringComparison.OrdinalIgnoreCase);
                 _preferHost = fresh.Get("Coop", "PreferHost", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
+                _freeWorldServer = fresh.Get("Coop", "FreeWorld", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // at the next host
             });
             ServerBrowser.Extras.Add(new MenuExtra(() => "Support the mod (every tip goes to wildlife conservation)",
                 () => Say("Co-op is free. Tips at ko-fi.com/rdr2_coop go, every one, to the Wildlife Conservation Society. Thank you!"), MenuExtra.More,
                 () => "The mod is free. Every tip at ko-fi.com/rdr2_coop goes to the Wildlife Conservation Society."));
             ServerBrowser.Status = () => _link == null ? null
                 : _link.State != LinkState.Connected ? (_link.State == LinkState.Closed ? "Not connected: pick a game in Join, or host your own" : "Connecting to the game...")
+                : _link.FreeWorld ? (_link.Roster.Count > 1 ? "You're in a free world (test mode): your own save and story" : "You're in a free world (test mode). Nobody else is here yet")
                 : _link.IAmHost ? (_link.Roster.Count > 1 ? "You're hosting" : "You're hosting. Nobody else is here yet: Invite a friend")
                 : $"You're in {_link.NameOf(_link.HostId)}'s game" + (_party.WithHost ? $": you go with {_link.NameOf(_link.HostId)} into their missions" : ": you're off on your own");
             ServerBrowser.People = () => _link != null && _link.State == LinkState.Connected ? _partyList.People : null;
@@ -421,7 +428,8 @@ namespace RDR2Coop.Mod
                 if (back != null) { Notify.Drop("reconnect"); Say(back); Log("reconnected after a drop"); }
                 else if (_builtIn == null) Say("Co-op: connected");   // who's there comes with the roster; a host hears from its own server's note
                 _roster = new List<string>();
-                Log($"joined {server}:{port} as player {_link.MyId}, host {_link.HostId}");
+                Log($"joined {server}:{port} as player {_link.MyId}, " + (_link.FreeWorld ? "a free world (no host, our own save)" : $"host {_link.HostId}"));
+                if (_link.FreeWorld) Say("Co-op: a free world (test mode) - you play your own save and story; others' people show where you meet");
             };
             _link.RosterChanged += OnRoster;
             _link.Disconnected += reason =>
@@ -446,6 +454,7 @@ namespace RDR2Coop.Mod
                 else if (from == _owner && _owner != _link.MyId) _mirror.Push(w, at);
             };
             _link.HitReceived += OnHit;
+            _link.FreeWorldReceived += OnFreeWorld;
             _link.ObjectivesReceived += (from, list) => _assist.OnObjectives(from, list, _link);   // a 0.7.x host's; ours come as a MissionStep notice
             _link.NoticeReceived += (from, n) =>
             {
@@ -633,7 +642,7 @@ namespace RDR2Coop.Mod
         // choice is saved, so the next start goes straight back there.
         BuiltInServer StartOwnServer(string password)
         {
-            var b = BuiltInServer.Start(_hostPort, password, _upnpOn, _roomName, _public && _listServer.Length > 0 ? _listServer : null, out string why);   // no rendezvous (upstream's HostRendezvous) in a community build: see Connect
+            var b = BuiltInServer.Start(_hostPort, password, _upnpOn, _roomName, _public && _listServer.Length > 0 ? _listServer : null, out string why, _freeWorldServer);   // no rendezvous (upstream's HostRendezvous) in a community build: see Connect
             if (why != null) { Log(why); Say(why); }
             return b;
         }
@@ -799,7 +808,7 @@ namespace RDR2Coop.Mod
             _missionProbe.Tick(now);
             _missionRoles.Tick(now);
             _missionRec?.Tick(now, h => _remotes.Values.Any(r => r.Puppet != null && r.Puppet.Handle == h) ? "partner" : null);
-            _missionBlock.Tick(!Sync.OwnMissionsAsGuest && _link != null && _link.State == LinkState.Connected && !_link.IAmHost, now);
+            _missionBlock.Tick(!Sync.OwnMissionsAsGuest && _link != null && _link.State == LinkState.Connected && !_link.IAmHost && !_link.FreeWorld, now);   // a free world: everyone's own missions
             OwnMissionWarning(now);
             _tables.Tick(_link, now);
             Activities.Tick(_link, now);   // after the tables: its Busy counts theirs
@@ -869,7 +878,7 @@ namespace RDR2Coop.Mod
             _down.Postpone(_groupPause.Tick(_link, PausePartners(), _browser.IsOpen, now));   // after SlowMo: a hold sets the time scale last
             _trading.Game.Flush(); _rewards.Apply();   // connected or not: our own goods back from a trade, rewards already taken
 #if !NET48
-            EnrageGuest.Tick(_link.State == LinkState.Connected && !_link.IAmHost && _link.Roster.Count > 1, now);
+            EnrageGuest.Tick(_link.State == LinkState.Connected && !_link.IAmHost && !_link.FreeWorld && _link.Roster.Count > 1, now);   // a free world: everyone's own enRage
 #endif
             if (_link.State != LinkState.Connected) return;
 
@@ -903,12 +912,13 @@ namespace RDR2Coop.Mod
             bool everyone = _link.Roster.Where(p => p.Id != myId).All(p => !_remotes.TryGetValue(p.Id, out var br) || !br.HasLast || (br.Last.Flags & StateFlags.Bubbles) != 0);
             // The host's side of it (from Erekle2909's fork): our story mission with guests along runs our full world for
             // them (no bubble halving of what we send, no clearing of what we keep out of it).
-            bool bubble = Sync.Bubbles && everyone && !Bubbles.StrictFollow(_link.IAmHost, _party.WithHost, hostInMission, nearHost)
+            // A free world always runs this way: every game its own world (no host to follow).
+            bool bubble = (Sync.Bubbles || Free) && everyone && !Bubbles.StrictFollow(_link.IAmHost, _party.WithHost, hostInMission, nearHost)
                           && !Bubbles.StrictFollowHost(_link.IAmHost, _party.IsHosting, MissionProbe.StoryMission);
             if (bubble != _bubbleMode)
             {
                 Log(bubble ? "bubbles: on (our own world runs, linked players' worlds show alongside)"
-                    : !Sync.Bubbles ? "bubbles: off" : !everyone ? "bubbles: off for now (not everyone in the session has [Gameplay] Bubbles=Yes)" : "bubbles: off for now (strict follow: the host's story mission)");
+                    : !Sync.Bubbles && !Free ? "bubbles: off" : !everyone ? "bubbles: off for now (not everyone in the session has [Gameplay] Bubbles=Yes)" : "bubbles: off for now (strict follow: the host's story mission)");
                 if (bubble) { if (Cutscenes.Active) _cutscenes.Stop("bubbles switched on"); _mirror.Clear(); } else ClearBubbleMirrors();
                 _bubbleMode = bubble;
                 MirrorWorld.Bubbles = bubble;
@@ -939,7 +949,7 @@ namespace RDR2Coop.Mod
                 Trace("tick: capture");
                 var s = Capture(me, now);
                 s.Following = owner == myId ? (byte)0 : owner;
-                if (Sync.Bubbles) s.Flags |= StateFlags.Bubbles;
+                if (Sync.Bubbles || Free) s.Flags |= StateFlags.Bubbles;
                 int veh = Peds.VehicleOf(me.Handle);
                 if (veh != 0)
                 {
@@ -1256,11 +1266,11 @@ namespace RDR2Coop.Mod
             _party.Tick(_link, TableGames.Busy ? null : hostState, hr != null && hr.HasLast ? now - hr.HeardMs : 0, _missionProbe.Running, _down.IsDown, _browser.IsOpen || PickList.IsOpen, now);   // at a table: no fading or fetching us
             Trace("tick: cutscenes");
             if (_link.IAmHost) _cutscenes.HostTick(_link, _owned, _missionProbe.Running ?? _missionProbe.Intro ?? MissionProbe.TestMission, _party.IsHosting, now);
-            else _cutscenes.GuestTick(_party.WithHost && _party.Near, bubble ? BubbleMirror(_link.HostId) : _mirror, id => _remotes.TryGetValue(id, out var cr) && cr.Puppet != null && cr.Puppet.Exists ? cr.Puppet.Handle : 0, _link.HostId, now,
+            else if (!Free) _cutscenes.GuestTick(_party.WithHost && _party.Near, bubble ? BubbleMirror(_link.HostId) : _mirror, id => _remotes.TryGetValue(id, out var cr) && cr.Puppet != null && cr.Puppet.Exists ? cr.Puppet.Handle : 0, _link.HostId, now,
                                       hostState.HasValue && (hostState.Value.Flags & StateFlags.InCutscene) != 0);
             Trace("tick: dialogue");
             if (_link.IAmHost) _dialogues.HostTick(_link, _owned, _missionProbe.Running, now);
-            else _dialogues.GuestTick(bubble ? BubbleMirror(_link.HostId) : _mirror, id => _remotes.TryGetValue(id, out var dr) && dr.Puppet != null && dr.Puppet.Exists ? dr.Puppet.Handle : 0, _link.HostId, now);
+            else if (!Free) _dialogues.GuestTick(bubble ? BubbleMirror(_link.HostId) : _mirror, id => _remotes.TryGetValue(id, out var dr) && dr.Puppet != null && dr.Puppet.Exists ? dr.Puppet.Handle : 0, _link.HostId, now);
             Trace("tick: team votes");   // after the party's black screen: the vote panel draws over it
             _votes.Tick(_link, _party.IsHosting, _party.Members, _party.WithHost, !_link.IAmHost && _cutscenes.HostLive(now), _missionProbe.Running, now);
             Trace("tick: enRage link");
@@ -1301,6 +1311,9 @@ namespace RDR2Coop.Mod
             // come to revive us, and held our mission's retry for the whole bleed-out; from Erekle2909's fork).
             if (_link.IAmHost && MissionProbe.StoryMission && _party.IsHosting)
                 partners = partners.Where(p => ReviveRules.CountsInMission(_party.Members.Contains(p.Id), p.Distance)).ToList();
+            // A free world: only players near enough to be linked can come and revive us (one across the map would hold
+            // our death for the whole bleed-out).
+            if (Free) partners = partners.Where(p => _linked.Contains(p.Id)).ToList();
             // Fist fights don't keep anyone down (Erekle2909): a brawler goes on swinging at a downed player.
             bool fight = bubble ? _owned.ArmedCombatNear(me.Position, 60f, now) || _bubbleMirrors.Values.Any(m => m.CombatNear(me.Position, 150f))
                        : owner != myId ? _mirror.CombatNear(me.Position, 150f) : _owned.ArmedCombatNear(me.Position, 60f, now);
@@ -1353,7 +1366,8 @@ namespace RDR2Coop.Mod
         IEnumerable<PauseBook.Partner> PausePartners()
         {
             if (_link.State != LinkState.Connected) return Enumerable.Empty<PauseBook.Partner>();
-            return _link.Roster.Where(p => p.Id != _link.MyId).Select(p => _remotes.TryGetValue(p.Id, out var r) && r.HasLast
+            // A free world: a pause holds only the players linked with us, not someone across the map.
+            return _link.Roster.Where(p => p.Id != _link.MyId && (!Free || _linked.Contains(p.Id))).Select(p => _remotes.TryGetValue(p.Id, out var r) && r.HasLast
                 ? new PauseBook.Partner(p.Id, r.HeardMs, (r.Last.Flags & (StateFlags.InCutscene | StateFlags.ScreenFaded | StateFlags.Dead)) != 0)
                 : new PauseBook.Partner(p.Id, -1, true)).ToList();
         }
@@ -1514,6 +1528,17 @@ namespace RDR2Coop.Mod
         // A hit on one of our NPCs (when our game runs the area), an NPC in someone else's game hitting our character
         // (EntityId 0), or a partner's own shot on us (EntityId 0 with Hit.FriendlyFireFlag).
         long _hitLogMs, _hitReactMs = -2000;
+        // Free world: the server's messages (src/Net/FreeWorld.cs).
+        void OnFreeWorld(byte[] body)
+        {
+            switch (FreeWorldWire.KindOf(body))
+            {
+                case FwKind.Clock:
+                    if (FreeWorldWire.ReadClock(body, out int seconds)) _env.OnServerClock(seconds);
+                    break;
+            }
+        }
+
         void OnHit(byte from, Hit hit)
         {
             if (!Hit.Sane(hit.Damage)) return;
@@ -1601,7 +1626,7 @@ namespace RDR2Coop.Mod
         void OwnMissionWarning(long now)
         {
             // Joining the host's story ends it (HostWorld.EndsOwnMissions): no warning then.
-            string running = _link != null && _link.State == LinkState.Connected && !_link.IAmHost && !Sync.OwnMissionsAsGuest && !HostWorld.EndsOwnMissions ? _missionProbe.Running : null;
+            string running = _link != null && _link.State == LinkState.Connected && !_link.IAmHost && !_link.FreeWorld && !Sync.OwnMissionsAsGuest && !HostWorld.EndsOwnMissions ? _missionProbe.Running : null;
             if (running == null) { _ownMissionWarned = null; return; }
             if (running != _ownMissionWarned)
             {

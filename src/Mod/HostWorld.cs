@@ -112,7 +112,7 @@ namespace RDR2Coop.Mod
             bool connected = link != null && link.State == LinkState.Connected;
             if (connected && _leftRepeats > 0 && now - _lastAskMs >= 1000) { _leftRepeats--; _lastAskMs = now; link.SendNotice(_host, NoticeKind.WorldShare, "left"); }
             if (connected && link.IAmHost && !InHostStory && _g == G.Off) { HoldsParty = false; _waitingSinceMs = -1; HostTick(link, now); return; }
-            bool inSession = connected && !link.IAmHost && link.Roster.Count > 1;
+            bool inSession = connected && !link.IAmHost && !link.FreeWorld && link.Roster.Count > 1;   // a free world: everyone in their own save
             GuestTick(link, inSession, now);
             // The party waits while the host's world is on its way (we're placed by it, not asked to ride over).
             bool waiting = On && inSession && (!InHostStory || _reasking) && (_g == G.Off || _g == G.Asking);

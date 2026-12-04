@@ -32,6 +32,20 @@ bar) and run `py relay.py --password pick-a-long-password`. The first time,
 Windows Firewall asks about Python: click Allow (tick Public too if friends
 join over the internet). Stop it with Ctrl+C or by closing the window.
 
+## A free world (test mode)
+
+```
+python3 relay.py --password pick-a-long-password --free-world [--clock 06:00]
+```
+
+Instead of story co-op (one host, everyone in the host's story), the room is a
+free world: nobody hosts, every player plays their own save and story, and the
+server keeps the time of day (from `--clock`, default 09:00, at the game's own
+speed). Only builds that know free worlds (this one on) can join one; older ones
+are told to update. Story co-op rooms are unchanged. Nothing of it has been played yet:
+see docs/free-world-design.md. In the game, `RunServer=Yes` with `FreeWorld=Yes`
+in RDR2Coop.ini runs the same from your own game.
+
 ## As a background service (Linux with systemd)
 
 ```

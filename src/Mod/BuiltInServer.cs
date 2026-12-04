@@ -41,11 +41,13 @@ namespace RDR2Coop.Mod
         }
 
         // null (and a note saying why) when it can't run.
-        public static BuiltInServer Start(int port, string password, bool upnp, string roomName, string listServer, out string why)
+        // freeWorld ([Coop] FreeWorld=Yes, test mode): the server runs a free world instead of story co-op (src/Net/FreeWorld.cs).
+        public static BuiltInServer Start(int port, string password, bool upnp, string roomName, string listServer, out string why, bool freeWorld = false)
         {
             why = null;
             if (string.IsNullOrEmpty(password)) { why = "Co-op: set a Password in RDR2Coop.ini to run the server"; return null; }
-            try { return new BuiltInServer(new RelayHost(port, password, l => CoopScript.Log("server: " + l), roomName), port, upnp, roomName, listServer); }
+            if (freeWorld) CoopScript.Log("server: a free world (test mode): no host, every player in their own save, the server's clock");
+            try { return new BuiltInServer(new RelayHost(port, password, l => CoopScript.Log("server: " + l), roomName, freeWorld), port, upnp, roomName, listServer); }
             catch (SocketException e)
             {
                 why = $"Co-op: can't run the server, UDP {port} is in use ({e.SocketErrorCode}); joining whatever runs there";
