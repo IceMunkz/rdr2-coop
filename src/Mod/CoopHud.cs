@@ -27,6 +27,10 @@ namespace RDR2Coop.Mod
             for (int i = 0; i < HelpSlots; i++) { int k = i; HelpRow(() => k < _helpRest.Count ? _helpRest[k] : null, false); }
             ServerBrowser.Extras.Add(new MenuExtra(() => Connected ? "Show the welcome card again" : null, () => OpenWelcome(false), CoopMenu.Help,
                 () => "Story co-op in five lines and the keys that matter: the card you saw when you first joined or hosted."));
+            SettingsTab.ScreenRows.Add(SettingsTab.Choice("Visuals", "StatusLine", "Status line", new[] { "Yes", "Alerts", "No" }, "Yes",
+                "A short line top right, above the party list: whose game you're in and how many of you (\"With Arthur - 3 of 4\"), and first, " +
+                "in orange, what needs you: a partner down, no word from the host, nearing the 300 m limit. Alerts: only those. No: never. " +
+                "It hides in the pause menu, cutscenes and fades. Enter changes it."));
         }
 
         bool Connected => _link != null && _link.State == LinkState.Connected;
@@ -46,6 +50,84 @@ namespace RDR2Coop.Mod
             WelcomeCard.Hidden = HUD.IS_PAUSE_MENU_ACTIVE() || CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_OUT() || MissionProbe.InMissionScene
                                  || Cutscenes.Playing || _party.Blacked || _browser.IsOpen || PickList.IsOpen;
             WelcomeCard.Tick();
+            StatusLine(me, now);
+        }
+
+        // ---- the status line: top right, above the party list (SessionHud: the words) ----
+
+        // At most 240 wide: the message box (top centre, up to 760 wide) ends at x 1020.
+        const float StatusRight = 1264f, StatusTop = 14f, StatusH = 28f, StatusMaxW = 240f, StatusScale = 0.28f;
+
+        void StatusLine(Ped me, long now)
+        {
+            var mode = SessionHud.Mode(Visuals.StatusLine);
+            if (mode == StatusMode.No || StatusHidden()) return;
+            var parts = SessionHud.Line(SessionNow(me, now), mode);
+            if (parts.Count == 0) return;
+            const string Gap = "   ";
+            float pad = 10f, room = StatusMaxW - 2 * pad, total = 0f;
+            var shown = new List<(string text, CardTone tone, float w)>();
+            foreach (var p in parts)
+            {
+                float left = room - total - (shown.Count > 0 ? Ui.Width(Gap, StatusScale) : 0f);
+                if (left < 40f) break;
+                string t = Ui.Fit(p.text, left, StatusScale);
+                float w = Ui.Width(t, StatusScale);
+                total += w + (shown.Count > 0 ? Ui.Width(Gap, StatusScale) : 0f);
+                shown.Add((t, p.tone, w));
+            }
+            float boxW = total + 2 * pad + 3f, x = StatusRight - boxW;
+            Ui.Centered(true);
+            try
+            {
+                Ui.Box(x, StatusTop, boxW, StatusH, Theme.Panel);
+                Ui.Box(x, StatusTop, 3f, StatusH, shown[0].tone == CardTone.Alert ? Theme.Alert : Theme.Red);
+                float tx = x + 3f + pad;
+                for (int i = 0; i < shown.Count; i++)
+                {
+                    if (i > 0) tx += Ui.Width(Gap, StatusScale);
+                    var c = shown[i].tone == CardTone.Normal ? Theme.Text : PartyList.ToneColor(shown[i].tone);
+                    Ui.TextAt(shown[i].text, tx, StatusTop + 5f, StatusScale, c, Ui.BodyFont);
+                    tx += shown[i].w;
+                }
+            }
+            finally { Ui.Centered(false); }
+        }
+
+        // Not over the game's own moments or ours: the pause menu, a cutscene, a fade, our black screen, a menu, the
+        // welcome card, typing a chat line, or the game's HUD switched off (photo mode, cinematic camera).
+        bool StatusHidden()
+        {
+            if (HUD.IS_PAUSE_MENU_ACTIVE() || CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_OUT() || MissionProbe.InMissionScene
+                || Cutscenes.Playing || _party.Blacked || _browser.IsOpen || PickList.IsOpen || WelcomeCard.IsOpen || Chat.Typing) return true;
+            try { return HUD.IS_HUD_HIDDEN(); } catch { return false; }
+        }
+
+        SessionFacts SessionNow(Ped me, long now)
+        {
+            var f = new SessionFacts { Max = MaxPlayers, Leash = GuestTogether.FarM };
+            if (_link == null) return f;
+            f.Connected = _link.State == LinkState.Connected;
+            f.Connecting = _link.State == LinkState.Connecting;
+            f.Reconnecting = _reconnect.Waiting && !f.Connected;
+            f.Host = _link.IAmHost;
+            f.Players = _link.Roster.Count;
+            if (!f.Connected) return f;
+            if (!f.Host && _link.HostId != 0) f.HostName = _link.NameOf(_link.HostId);
+            var at = me != null && me.Exists() ? ToNet(me.Position) : (Vec3?)null;
+            foreach (var e in _link.Roster)
+            {
+                if (e.Id == _link.MyId || !_remotes.TryGetValue(e.Id, out var r) || !r.HasLast) continue;
+                if (f.DownPartner == null && (r.Last.Flags & StateFlags.Downed) != 0) f.DownPartner = e.Name;
+                long quiet = now - r.HeardMs;
+                if (e.Id == _link.HostId)
+                {
+                    f.HostSilentMs = _groupPause.Holds(e.Id) ? -1 : quiet;   // paused: the pause line says so
+                    if (at.HasValue) f.HostDistance = Vec3.Distance(at.Value, r.Last.Position);
+                }
+                else if (f.Host && f.Silent == null && quiet > PlayerCard.LostMs && !_groupPause.Holds(e.Id)) f.Silent = e.Name;
+            }
+            return f;
         }
 
         void OpenWelcome(bool remember)

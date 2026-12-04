@@ -32,6 +32,11 @@ the server's relay.py together with the mod.
     it after 2 s (Enter, Space or Esc), and a cutscene or the pause menu puts it aside until
     they're over. `[Visuals] WelcomeSeen` remembers it (guest, host), `Welcome=No` never shows
     it, and Help / Show the welcome card again shows it any time.
+  - A status line top right, above the party list: "With Arthur - 3 of 4" or "Hosting - 2 of
+    4", and first, in orange, what needs you: a partner down, no word from the host for 5 s,
+    nearing the 300 m limit ("Arthur 240 m away, limit 300 m"). It hides in the pause menu,
+    cutscenes, fades, the black screen, menus, while typing and when the game's HUD is off.
+    `[Visuals] StatusLine=Yes` (Alerts: only what needs you; No: never), also in Settings.
 - Story co-op is locked to the host: 1-4 players move with them. A guest roams up to 300 m;
   past that a 10-second countdown brings them back (Y: now). The host's fast travel, sleep,
   cutscenes, loading screens and story missions take everyone along. "Go off on my own" and

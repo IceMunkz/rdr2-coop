@@ -32,6 +32,7 @@ static class NetTests
         Run("player cards: down, paused, away, loading, activity; travel; distance; signal from what arrives", PlayerCardRules);
         Run("co-op menu: the scroll window, stepping past headings, settings' values and details, key names", MenuLayoutRules);
         Run("help: what fits now first, the role's first steps, keys from [Keys], no markup; the welcome card once per role", HelpBookRules);
+        Run("status line: where you stand, what needs you first, Alerts and No, names without markup", SessionHudRules);
         Run("name tags: ~codes~ out, long names cut, smaller further away", NameTagText);
         Run("honor on name tags: the game's 16 steps, labels, the notice round trip, junk refused", HonorOnTags);
         Run("nemesis tags: round trip, cleaned, under a notice's size, ranks and whose nemesis from enRage's lines", NemesisTags);
@@ -2774,6 +2775,32 @@ static class NetTests
               && !HelpBook.WelcomeDue(" Host , junk", true), "due once per role");
         Check(HelpBook.WelcomeRead("", true) == "host" && HelpBook.WelcomeRead("host", false) == "guest,host" && HelpBook.WelcomeRead("guest,host", false) == "guest,host"
               && HelpBook.WelcomeRead("junk guest", false) == "guest", "remembered, tidy");
+    }
+
+    static void SessionHudRules()
+    {
+        Check(SessionHud.Mode(null) == StatusMode.Yes && SessionHud.Mode("Yes") == StatusMode.Yes && SessionHud.Mode(" alerts") == StatusMode.Alerts
+              && SessionHud.Mode("No") == StatusMode.No && SessionHud.Mode("Off") == StatusMode.No && SessionHud.Mode("false") == StatusMode.No && SessionHud.Mode("0") == StatusMode.No, "the setting");
+        string Line(SessionFacts f, StatusMode m = StatusMode.Yes) => string.Join(" | ", SessionHud.Line(f, m).Select(p => p.text + "/" + p.tone));
+        Check(Line(new SessionFacts()) == "", "nothing outside a session");
+        Check(Line(new SessionFacts { Connecting = true }) == "Co-op: connecting.../Notice", "connecting");
+        Check(Line(new SessionFacts { Reconnecting = true, Connecting = true }) == "Co-op: reconnecting.../Alert", "reconnecting, said once");
+        Check(Line(new SessionFacts { Connected = true, Host = true, Players = 1 }) == "Hosting - no one else yet/Quiet", "a host alone");
+        Check(Line(new SessionFacts { Connected = true, Host = true, Players = 3 }) == "Hosting - 3 of 4/Normal", "a host with friends");
+        var g = new SessionFacts { Connected = true, Players = 2, HostName = "Arthur", HostDistance = 50f, HostSilentMs = 100 };
+        Check(Line(g) == "With Arthur - 2 of 4/Normal" && Line(g, StatusMode.Alerts) == "" && Line(g, StatusMode.No) == "", "a guest, nothing wrong");
+        g.HostDistance = 210f;
+        Check(Line(g) == "Arthur 210 m away, limit 300 m/Notice | With Arthur - 2 of 4/Normal", "near the edge: " + Line(g));
+        g.HostDistance = 280f;
+        Check(Line(g, StatusMode.Alerts) == "Arthur 280 m away, limit 300 m/Alert", "close to it: orange, alone in Alerts mode");
+        g.HostSilentMs = 7400;
+        Check(Line(g, StatusMode.Alerts) == "No word from Arthur (7 s)/Alert", "the host silent comes before the distance");
+        g.DownPartner = "Sadie";
+        Check(Line(g, StatusMode.Alerts) == "Sadie is down/Alert", "a partner down comes first");
+        Check(Line(new SessionFacts { Connected = true, Host = true, Players = 2, Silent = "Sadie" }) == "No word from Sadie/Notice | Hosting - 2 of 4/Normal", "a host: a silent guest");
+        Check(Line(new SessionFacts { Connected = true, Host = true, Players = 2, HostDistance = 299f }) == "Hosting - 2 of 4/Normal", "the host has no leash");
+        Check(Line(new SessionFacts { Connected = true, Players = 2, HostName = "~r~A<b>", DownPartner = "<x>" }).IndexOfAny(new[] { '~', '<', '>' }) < 0, "names without markup");
+        Check(Line(new SessionFacts { Connected = true, Players = 2 }) == "With the host - 2 of 4/Normal", "the host's name not known yet");
     }
 
     static void NameTagText()
