@@ -680,6 +680,9 @@ namespace RDR2Coop.Mod
                     _pending = null;
                     if (_pendingOwn)
                     {
+                        // Our own story's world zone where we stand now: back from a host in Guarma, its horizon and sea
+                        // were left on over the mainland (only the party's moves set it). Nothing when it's right already.
+                        if (Game.Player.Character.Exists()) MissionParty.EnsureWorldZone(Game.Player.Character.Position);
                         _leftRepeats = 3;   // tell the host a few times (UDP)
                         try { File.Delete(LeaveFile); } catch (Exception) { }
                         if (_guard != null) EndGuard(null);

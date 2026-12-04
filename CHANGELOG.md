@@ -12,12 +12,82 @@ the server's relay.py together with the mod.
   people and loose horses over to whoever is nearest as players move apart (no swaps back and
   forth), says which game spawns people where players meet, and keeps bodies, loose horses
   and wagons nobody is near in a world file (with the time) to put them back later.
+- In-game UI overhaul (not yet seen in game: the layout is untested by eye):
+  - Party list (top right) and the co-op menu's Players tab show a card per player: a health
+    bar, HOST / YOU, what's up with them (DOWN with how to revive, paused, away, loading, in a
+    cutscene, fishing...), how they travel (on foot, on horseback, driving, riding along, on a
+    train, behind a partner), how far and which way, and their signal (good, uneven, slow,
+    lost: how their positions arrive; there's no true ping in protocol 14). Down or lost
+    partners turn orange and pop the list up.
+  - The co-op menu: rows and the details panel are cut and wrapped by width (a long join code
+    or name no longer runs off), a scroll bar shows where you are in a long list, the footer
+    shows every key (Q E tabs, Enter, the close key), and the title sits on the game's
+    ink-roller stroke. Settings come in groups (Connection, Playing the story together, The
+    shared world, On your screen, Tools) with each value on the right, and the details say
+    what a setting does, what it is now and by default, when a change counts and where it is
+    in RDR2Coop.ini. New rows: Hit markers, and The game's textures on co-op panels
+    (`[Visuals] GameTextures`, on: the panels use the game's own ink textures; No: plain boxes).
+  - A Help tab in the co-op menu (Players, Join, Settings, Help, More): how-tos and fixes in
+    plain words, with your own keys from `[Keys]`. What fits the moment comes first, in orange
+    under "Right now": you're down, a partner is down (by name), your screen is black, you're
+    nearing the 300 m edge, no word from the host. Then what fits your role (a host alone:
+    invite a friend; a guest: how story co-op works), then keys, joining, reviving, riding
+    double, chat and pings, money and trade, pausing, votes, an invisible partner, lag, logs.
+    It replaces More > Keys.
+  - A welcome card the first time you join a game, and again the first time you host: five
+    short lines on how story co-op works and the keys that matter as key caps. It waits for a
+    quiet moment (in control, standing about, no menu, cutscene, fade or mission), keys answer
+    it after 2 s (Enter, Space or Esc), and a cutscene or the pause menu puts it aside until
+    they're over. `[Visuals] WelcomeSeen` remembers it (guest, host), `Welcome=No` never shows
+    it, and Help / Show the welcome card again shows it any time.
+  - A status line top right, above the party list: "With Arthur - 3 of 4" or "Hosting - 2 of
+    4", and first, in orange, what needs you: a partner down, no word from the host for 5 s,
+    nearing the 300 m limit ("Arthur 240 m away, limit 300 m"). It hides in the pause menu,
+    cutscenes, fades, the black screen, menus, while typing and when the game's HUD is off.
+    `[Visuals] StatusLine=Yes` (Alerts: only what needs you; No: never), also in Settings.
+  - The message box (top centre): a key hint at the end of a line ("Y: go now", "Y accept / N
+    decline") shows as key caps on a row of its own, like the game's prompts; lines wrap by
+    their width instead of a letter count; important and urgent lines are in parchment, urgent
+    ones with an orange edge, chatter quieter. Menu paths in messages read "F10 twice / Join":
+    the game's text drops `>`, so "F10 twice > Join" showed as "F10 twice  Join".
 - Story co-op is locked to the host: 1-4 players move with them. A guest roams up to 300 m;
   past that a 10-second countdown brings them back (Y: now). The host's fast travel, sleep,
   cutscenes, loading screens and story missions take everyone along. "Go off on my own" and
   N on the countdown are gone (playing apart in one world is for a planned server mode);
   F10 twice > "Lift the black screen" frees a guest stuck on a black screen. test6's free
   roam change (the host's fades leaving guests alone, the fast-travel offer) is undone.
+- Story co-op, arriving next to the host (after their cutscene, loading, fast travel or the 300 m
+  countdown): put where the host is once the screen is black (on a horse they were metres on
+  by then), held still till the ground and the host's interior (a saloon, a shop, a house)
+  have loaded, then landed on clear floor beside them, as the move into the host's story
+  already was: not on a table, wagon, roof or the host. Out of your own wagon first. While
+  the host's cutscene or loading still goes on you stay black till it ends (the screen came
+  back for a moment). The log says how long each arrival waited and where it landed.
+- Travelling together: brought to a host who sits in a wagon, stagecoach, boat or train seat
+  (after their fast travel, cutscene or loading, or the 300 m countdown), you're put in a free
+  passenger seat of it, never the reins; before, you landed on the road, the track or in the
+  water beside it and it went on without you. Up to 5 s under the black screen for it to
+  turn up; full, or never there, you land beside the host as before. A host standing on a
+  moving train or boat gets you landed by them on it, with no step off its side.
+- The host's jumps take guests along: when the host's game moves them far in one go with no
+  fade a guest saw (the respawn after the host's death, a mission's own move of the player, a
+  fast travel whose fade went by between two updates), guests go with them at once behind the
+  black screen, as for a fade. Before, a jump inside 300 m left a guest behind, and a longer one
+  waited for the 10-second countdown. (A jump: more than 80 m between two updates, faster than
+  60 m/s; a train tops out at 30.)
+- A guest the game respawns (everyone was down, or they bled out) away from the host goes
+  straight back to them behind the black screen once the game's fade-in is over, with no
+  countdown. Before, the co-op moved them beside the host 10 s later with no fade and no wait
+  for the ground there (or, respawned far off, out of the blue later on), and past 300 m the
+  countdown moved them again. Nothing moves a guest while they're dead any more.
+- Back in your own story after a session with a host in Guarma: Guarma's horizon and sea are
+  switched off again where you stand (only co-op's own moves set them, so they could stay on
+  over the mainland).
+- The host's sleep or time skip (or a mission setting the hour) reaches the guests at once, so
+  their clock is set while the host's fade still covers them, instead of the sky jumping up to
+  5 s after the black screen lifted. The log says each skip on both sides.
+- Your horse comes along (HorseComesAlong) never across the sea to or from Guarma: brought to a
+  host there, your mainland horse was put on the island and left there afterwards.
 - From Erekle2909's fork (beta.21, from players' logs): a guest now waits 10 s of silence
   before leaving the session (was 8 s) and the server 15 s (was 10 s), so a link that goes
   quiet for a few seconds rides it out; their logs had guests dropped 25-45 s after joining.

@@ -24,8 +24,8 @@ namespace RDR2Coop.Mod
         static readonly Stopwatch Clock = Stopwatch.StartNew();
         static long Now => Clock.ElapsedMilliseconds;
 
-        const float Top = 10f, SpectateTop = 58f, PadX = 16f, PadY = 7f, LineH = 24f, Scale = 0.34f, MaxW = 760f, CharW = 7.9f;
-        const int WrapAt = 84, MaxNewsLines = 3, MaxPromptLines = 2;
+        const float Top = 10f, SpectateTop = 58f, PadX = 16f, PadY = 7f, LineH = 24f, Scale = 0.34f, MaxW = 760f, HintH = 28f, CapH = 22f, HintScale = 0.28f;
+        const int MaxNewsLines = 3, MaxPromptLines = 2;
         static readonly Color Ink = Color.FromArgb(222, 10, 9, 8), Band = Color.FromArgb(235, 40, 37, 33),
                               Red = Color.FromArgb(255, 176, 26, 24), Cream = Color.FromArgb(255, 237, 233, 223),
                               Parchment = Color.FromArgb(255, 232, 214, 170);
@@ -66,25 +66,55 @@ namespace RDR2Coop.Mod
             string prompt = Queue.Prompt(floor), news = Queue.Current(floor, out float alpha);
             if (prompt == null && news == null) return;
             Ui.Centered(true);
-            try { Draw(prompt, news, alpha); }
+            try { Draw(prompt, Queue.PromptLevel(floor), news, Queue.CurrentLevel, alpha); }
             catch (Exception e) { CoopScript.Log("message box: " + e.Message); }
             finally { Ui.Centered(false); }
         }
 
-        static void Draw(string prompt, string news, float alpha)
+        // The box (the in-game UI overhaul, Dec 2026): lines wrapped by their width, not a letter count; a key hint at
+        // the end of a line ("Y: go now", "Y accept / N decline") on a row of its own as key caps (MessageParts); an
+        // important or urgent line in parchment with an orange edge for urgent ones, chatter quieter.
+        static void Draw(string prompt, SayLevel promptLevel, string news, SayLevel newsLevel, float alpha)
         {
-            var top = prompt == null ? new List<string>() : Ui.Wrap(CoopText.Plain(prompt), WrapAt).Take(MaxPromptLines).ToList();
-            var low = news == null ? new List<string>() : Ui.Wrap(CoopText.Plain(news), WrapAt).Take(MaxNewsLines).ToList();
+            float textW = MaxW - 2 * PadX - 8f;
+            var p = MessageParts.Split(prompt == null ? null : CoopText.Plain(prompt));
+            var q = MessageParts.Split(news == null ? null : CoopText.Plain(news));
+            var top = prompt == null ? new List<string>() : Ui.WrapW(p.text, textW, Scale).Take(MaxPromptLines).ToList();
+            var low = news == null ? new List<string>() : Ui.WrapW(prompt != null ? CoopText.Plain(news) : q.text, textW, Scale).Take(MaxNewsLines).ToList();   // under a kept line its hints are the ones shown
+            var hints = new List<(string key, string what)>();
+            if (prompt != null) hints.AddRange(p.hints);
+            else if (news != null) hints.AddRange(q.hints);
             float a = prompt != null ? 1f : alpha;   // a kept line holds the box up; the news fades in and out
-            int n = top.Count + low.Count;
-            float w = Math.Min(MaxW, 2 * PadX + 8f + CharW * top.Concat(low).Max(l => l.Length));
-            float h = 2 * PadY + n * LineH, x = 640f - w / 2f, y = Spectator.OnScreen ? SpectateTop : Top;
+            float widest = top.Concat(low).Select(l => Ui.Width(l, Scale)).DefaultIfEmpty(0f).Max();
+            float hintsW = hints.Sum(k => Ui.CapWidth(k.key, CapH) + 6f + Ui.Width(k.what, HintScale) + 18f);
+            float w = Math.Min(MaxW, 2 * PadX + 8f + Math.Max(widest, hintsW));
+            float hintRow = hints.Count > 0 ? HintH : 0f;
+            float h = 2 * PadY + (top.Count + low.Count) * LineH + hintRow, x = 640f - w / 2f, y = Spectator.OnScreen ? SpectateTop : Top;
+            var level = prompt != null ? promptLevel : newsLevel;
             Ui.Box(x, y, w, h, Fade(Ink, a));
-            if (top.Count > 0) Ui.Box(x, y, w, PadY + top.Count * LineH + (low.Count > 0 ? 0f : PadY), Band);   // the question stands out
-            Ui.Box(x, y, 3f, h, Fade(Red, a));
+            if (top.Count > 0) Ui.Box(x, y, w, PadY + top.Count * LineH + hintRow + (low.Count > 0 ? 0f : PadY), Band);   // the question stands out
+            Ui.Box(x, y, 3f, h, Fade(level >= SayLevel.Urgent ? Theme.Alert : level == SayLevel.Chatter ? Theme.Faint : Red, a));
             float ty = y + PadY - 1f;
             foreach (var l in top) { Ui.TextAt(l, x + PadX, ty, Scale, Parchment, Ui.BodyFont); ty += LineH; }
-            foreach (var l in low) { Ui.TextAt(l, x + PadX, ty, Scale, Fade(Cream, alpha), Ui.BodyFont); ty += LineH; }
+            if (prompt != null) ty = Hints(hints, x, w, ty, a);   // the kept line's keys right under it
+            var newsColor = newsLevel >= SayLevel.Important ? Parchment : newsLevel == SayLevel.Chatter ? Theme.Text : Cream;
+            foreach (var l in low) { Ui.TextAt(l, x + PadX, ty, Scale, Fade(newsColor, alpha), Ui.BodyFont); ty += LineH; }
+            if (prompt == null) Hints(hints, x, w, ty, a);
+        }
+
+        // A row of key caps, each with what it does; the y under it.
+        static float Hints(List<(string key, string what)> hints, float x, float w, float ty, float a)
+        {
+            if (hints.Count == 0) return ty;
+            float hx = x + PadX;
+            foreach (var hint in hints)
+            {
+                if (hx + Ui.CapWidth(hint.key, CapH) + 6f + Ui.Width(hint.what, HintScale) > x + w - PadX) break;
+                hx += Ui.Cap(hint.key, hx, ty + 2f, CapH) + 6f;
+                Ui.TextAt(hint.what, hx, ty + 2f, HintScale, Fade(Theme.Dim, a), Ui.BodyFont);
+                hx += Ui.Width(hint.what, HintScale) + 18f;
+            }
+            return ty + HintH;
         }
 
         static Color Fade(Color c, float a) => Color.FromArgb((int)(c.A * Math.Max(0f, Math.Min(1f, a))), c.R, c.G, c.B);

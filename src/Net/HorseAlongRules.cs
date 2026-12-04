@@ -2,7 +2,8 @@
 // side for a mission, into the host's story, to a mission marker), their own horse used to stay where it was, often a
 // long ride away, and the game's whistle doesn't reach that far. Now the player's own saddle horse, if the game still
 // has it, is put just behind them. Never a horse someone's on, one tied to something, a dead one, or one already near.
-// A rider moved on horseback brings it anyway (RideDouble.Mover). Pure: tested.
+// A rider moved on horseback brings it anyway (RideDouble.Mover). Never across the sea between Guarma and the mainland:
+// the story has no horse of yours in Guarma, and one brought there would be left on the island afterwards. Pure: tested.
 using System;
 
 namespace RDR2Coop.Net
@@ -14,6 +15,9 @@ namespace RDR2Coop.Net
 
         public static bool ShouldBring(bool on, bool riding, bool exists, bool dead, bool ridden, bool attached, float distance)
             => on && !riding && exists && !dead && !ridden && !attached && distance > LeftBehindM;
+
+        /// <summary>The horse and the player (game Y of each) are on the same side of the sea: both in Guarma or both not.</summary>
+        public static bool SameZone(float horseY, float playerY) => StoryMoves.IsGuarma(horseY) == StoryMoves.IsGuarma(playerY);
 
         /// <summary>Where it goes, from the player: a few metres behind them and a little to the side (game heading in
         /// degrees: 0 faces +Y, turning left as it grows).</summary>

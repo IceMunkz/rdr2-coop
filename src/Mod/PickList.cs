@@ -89,7 +89,7 @@ namespace RDR2Coop.Mod
             Ui.Centered(true);
             try
             {
-                Ui.Box(PX, PY, PW, h, Back);
+                Ui.InkPanel(PX, PY, PW, h);   // the pause menu's ink, as the co-op menu (a plain box with GameTextures=No)
                 Ui.Box(PX, PY, 3f, h, Red);
                 Ui.TextAt(new string((title ?? "").Where(c => c != '~').ToArray()), PX + 20f, PY + 10f, 0.44f, Cream, Ui.TitleFont);
                 Ui.TextAt(keys, PX + 20f, PY + 42f, 0.28f, Dim, Ui.BodyFont);
