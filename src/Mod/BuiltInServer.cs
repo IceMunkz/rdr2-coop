@@ -53,7 +53,7 @@ namespace RDR2Coop.Mod
             }
         }
 
-        const string Ready = "Co-op: your game is open for friends. F10 twice > Invite a friend shows your join code.";   // the address stays off the screen (streams)
+        const string Ready = "Co-op: your game is open for friends. F10 twice / Invite a friend shows your join code.";   // the address stays off the screen (streams)
 
         public string TakeNote() => _notes.TryDequeue(out string note) ? note : null;
 

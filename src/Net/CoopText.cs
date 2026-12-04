@@ -104,6 +104,13 @@ namespace RDR2Coop.Net
         }
 
         public int Waiting => _waiting.Count;
+
+        /// <summary>How important the news line is (the box shows Important and Urgent ones stronger).</summary>
+        public SayLevel CurrentLevel => _current?.Level ?? SayLevel.Normal;
+
+        /// <summary>How important the kept line Prompt(floor) gives is.</summary>
+        public SayLevel PromptLevel(SayLevel floor) =>
+            _kept.Values.Where(v => v.Level >= floor).OrderByDescending(v => v.Level).ThenByDescending(v => v.Set).Select(v => v.Level).DefaultIfEmpty(SayLevel.Normal).First();
     }
 
     // A host's join code, as the community installer makes it: address:port/password (the port may be left out).
@@ -204,13 +211,13 @@ namespace RDR2Coop.Net
         {
             string r = reason ?? "";
             if (r.Contains("wrong password"))
-                return havePassword ? "Co-op: the game refused you: wrong password (capitals count). Check the join code (F10 twice > Join)."
-                                    : "Co-op: you have no room password. Ask the host for their join code, then F10 twice > Join.";
+                return havePassword ? "Co-op: the game refused you: wrong password (capitals count). Check the join code (F10 twice / Join)."
+                                    : "Co-op: you have no room password. Ask the host for their join code, then F10 twice / Join.";
             if (r.Contains("version mismatch"))
             {
                 var v = System.Text.RegularExpressions.Regex.Match(r, @"server (\d+), you (\d+)");
                 if (v.Success && int.Parse(v.Groups[2].Value) < int.Parse(v.Groups[1].Value))
-                    return "Co-op: your co-op version is older than the host's. Update the mod (F10 menu > Update), then join again.";
+                    return "Co-op: your co-op version is older than the host's. Update the mod (F10 menu / Update), then join again.";
                 if (v.Success) return "Co-op: the host's co-op version is older than yours. Ask them to update, then join again.";
                 return "Co-op: the host has a different version of the mod. Both of you need the same one.";
             }

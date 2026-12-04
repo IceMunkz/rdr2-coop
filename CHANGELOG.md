@@ -37,6 +37,11 @@ the server's relay.py together with the mod.
     nearing the 300 m limit ("Arthur 240 m away, limit 300 m"). It hides in the pause menu,
     cutscenes, fades, the black screen, menus, while typing and when the game's HUD is off.
     `[Visuals] StatusLine=Yes` (Alerts: only what needs you; No: never), also in Settings.
+  - The message box (top centre): a key hint at the end of a line ("Y: go now", "Y accept / N
+    decline") shows as key caps on a row of its own, like the game's prompts; lines wrap by
+    their width instead of a letter count; important and urgent lines are in parchment, urgent
+    ones with an orange edge, chatter quieter. Menu paths in messages read "F10 twice / Join":
+    the game's text drops `>`, so "F10 twice > Join" showed as "F10 twice  Join".
 - Story co-op is locked to the host: 1-4 players move with them. A guest roams up to 300 m;
   past that a 10-second countdown brings them back (Y: now). The host's fast travel, sleep,
   cutscenes, loading screens and story missions take everyone along. "Go off on my own" and

@@ -537,9 +537,9 @@ namespace RDR2Coop.Mod
         {
             if (r.Update) return ("Update", "Downloads the new version (only ones signed by the mod) and keeps your settings. Press Insert afterwards to load it.");
             if (r.Party) return ("Friends join your missions", CoopMenu.PartyHelp);
-            if (r.ByCode) return ("Join with a code", "Type the join code your friend sent you (from their setup, or their co-op menu > Invite a friend). " +
+            if (r.ByCode) return ("Join with a code", "Type the join code your friend sent you (from their setup, or their co-op menu / Invite a friend). " +
                                                      "It looks like 100.101.102.103:27460/password.\n\nYou leave the game you're in now.");
-            if (r.HostHere) return ("Host your own game", "Start your own co-op game on this PC: your story, your world. Friends join you with your join code (Players > Invite a friend).");
+            if (r.HostHere) return ("Host your own game", "Start your own co-op game on this PC: your story, your world. Friends join you with your join code (Players / Invite a friend).");
             if (r.Extra >= 0 && r.Extra < Extras.Count)
             {
                 string help = null;

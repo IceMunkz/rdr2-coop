@@ -33,6 +33,7 @@ static class NetTests
         Run("co-op menu: the scroll window, stepping past headings, settings' values and details, key names", MenuLayoutRules);
         Run("help: what fits now first, the role's first steps, keys from [Keys], no markup; the welcome card once per role", HelpBookRules);
         Run("status line: where you stand, what needs you first, Alerts and No, names without markup", SessionHudRules);
+        Run("message box: trailing key hints split off as caps, the rest left whole", MessagePartsRules);
         Run("name tags: ~codes~ out, long names cut, smaller further away", NameTagText);
         Run("honor on name tags: the game's 16 steps, labels, the notice round trip, junk refused", HonorOnTags);
         Run("nemesis tags: round trip, cleaned, under a notice's size, ranks and whose nemesis from enRage's lines", NemesisTags);
@@ -2801,6 +2802,19 @@ static class NetTests
         Check(Line(new SessionFacts { Connected = true, Host = true, Players = 2, HostDistance = 299f }) == "Hosting - 2 of 4/Normal", "the host has no leash");
         Check(Line(new SessionFacts { Connected = true, Players = 2, HostName = "~r~A<b>", DownPartner = "<x>" }).IndexOfAny(new[] { '~', '<', '>' }) < 0, "names without markup");
         Check(Line(new SessionFacts { Connected = true, Players = 2 }) == "With the host - 2 of 4/Normal", "the host's name not known yet");
+    }
+
+    static void MessagePartsRules()
+    {
+        string Show((string text, System.Collections.Generic.List<(string key, string what)> hints) p) => p.text + " |" + string.Concat(p.hints.Select(h => " [" + h.key + "] " + h.what));
+        Check(Show(MessageParts.Split("Co-op: too far from Arthur - back with them in 8 s.   Y: go now")) == "Co-op: too far from Arthur - back with them in 8 s. | [Y] go now", "one hint after three spaces");
+        Check(Show(MessageParts.Split("Co-op: bring back your money, horse and items from it?   Y: yes   N: no")) == "Co-op: bring back your money, horse and items from it? | [Y] yes [N] no", "two hints");
+        Check(Show(MessageParts.Split("Co-op: Sadie offers you a rifle: Y accept / N decline")) == "Co-op: Sadie offers you a rifle | [Y] accept [N] decline", "a slashed pair");
+        Check(Show(MessageParts.Split("Co-op: Sadie is down - follow the marker on your map")) == "Co-op: Sadie is down - follow the marker on your map |", "no hint: whole");
+        Check(Show(MessageParts.Split("Co-op: send your logs? Y = yes, N = no. Addresses are removed first.")) == "Co-op: send your logs? Y = yes, N = no. Addresses are removed first. |", "a hint mid-line stays");
+        Check(Show(MessageParts.Split("   Y: go now")) == "Y: go now |" || MessageParts.Split("   Y: go now").hints.Count == 0, "nothing but a hint: kept as text");
+        Check(Show(MessageParts.Split("Co-op: 3 of 4   here: now")) == "Co-op: 3 of 4   here: now |", "lower-case words aren't keys");
+        Check(Show(MessageParts.Split(null)) == " |", "null");
     }
 
     static void NameTagText()

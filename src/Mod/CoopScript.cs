@@ -1674,7 +1674,7 @@ namespace RDR2Coop.Mod
                     (_builtIn != null ? " | " + _builtIn.Status : "") + (_updater?.Available != null ? $" | {_updater.Available} is out" : "") +
                     (!CommunityBuild.On && _logs?.Status(_clock.ElapsedMilliseconds) is string ls ? " | " + ls : ""));
                 Notify.Say(_byNameNote ?? CoopText.Status(_link.State == LinkState.Connected, _link.Roster.Count, _link.State == LinkState.Connected ? null : "trying",
-                                                          _statusKey.ToString(), _browserKey == Keys.None, _updater?.Available != null ? $"{_updater.Available} is out: co-op menu > More" : null),
+                                                          _statusKey.ToString(), _browserKey == Keys.None, _updater?.Available != null ? $"{_updater.Available} is out: co-op menu / More" : null),
                            SayLevel.Important);
             }
             else if (e.KeyCode == _pokerFoldKey) Say(PokerWatch.ArmFold());
@@ -1869,17 +1869,17 @@ namespace RDR2Coop.Mod
                                      "or set up Tailscale (run the co-op setup again), then look here again.";
             return (_joinSameNetwork ? "Friends on your home network join with this code (for friends elsewhere, your router needs UPnP on, or use Tailscale):"
                                      : "Send your friend this join code, privately (it has your password in it):") +
-                   "\n" + code + "\nThey paste it in their co-op setup, or type it in their co-op menu: Join > Join with a code.\nEnter copies it, to paste into a chat.";
+                   "\n" + code + "\nThey paste it in their co-op setup, or type it in their co-op menu: Join / Join with a code.\nEnter copies it, to paste into a chat.";
         }
 
         void CopyJoinCode()
         {
             string code = JoinCodeNow();
-            if (code == null) { Notify.Say("Co-op: no address for your friends yet - see the co-op menu > Invite a friend", SayLevel.Important); return; }
+            if (code == null) { Notify.Say("Co-op: no address for your friends yet - see the co-op menu / Invite a friend", SayLevel.Important); return; }
             bool ok = false;
             try { ok = Ui.CopyText(code); } catch (Exception e) { Log("invite: copying the code: " + e.Message); }
             Notify.Say(ok ? "Co-op: your join code is copied - paste it to your friend (it has your password in it)"
-                          : "Co-op: couldn't copy it - the code is in the co-op menu > Invite a friend", SayLevel.Important);
+                          : "Co-op: couldn't copy it - the code is in the co-op menu / Invite a friend", SayLevel.Important);
         }
 
         // [Testing] TraceJoins=Yes: for 20 s after anyone joins or leaves, or a
