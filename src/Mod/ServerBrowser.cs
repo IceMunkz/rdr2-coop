@@ -31,8 +31,12 @@ namespace RDR2Coop.Mod
         public readonly Func<string> Help;  // what it does, for the menu's details panel (null: the label says it)
         public readonly bool Top;   // listed first in its tab (Players: above the mission switch)
         public readonly bool KeepOpen;      // Enter acts and the menu stays open, the row's label redrawn (an on/off setting; from upstream 0.9.0-beta.8.13)
+        public bool Header { get; private set; }   // a group's heading (Settings): drawn, never picked
         public MenuExtra(Func<string> label, Action act, string section = PlayTogether, Func<string> help = null, bool top = false, bool keepOpen = false)
         { Label = label; Act = act; Section = section; Help = help; Top = top; KeepOpen = keepOpen; }
+
+        /// <summary>A heading over a group of rows in a tab.</summary>
+        public static MenuExtra Heading(string text, string section) => new MenuExtra(() => text, null, section) { Header = true };
     }
 
     sealed class ServerBrowser
@@ -303,6 +307,8 @@ namespace RDR2Coop.Mod
 
         static bool IsServer(Room r) => r.Extra < 0 && !r.Update && !r.Party && !r.HostHere && !r.ByCode;
 
+        static bool IsHeading(Room r) => r.Extra >= 0 && r.Extra < Extras.Count && Extras[r.Extra].Header;
+
         static readonly string[] Tabs = CoopMenu.Tabs;
 
         static string TabOfExtra(int i) => CoopMenu.TabOf(CoopMenu.Row.Extra, Extras[i].Section);
@@ -323,14 +329,21 @@ namespace RDR2Coop.Mod
             return rows;
         }
 
-        int FirstIn(int tab) { var rows = RowsIn(tab); return rows.Count > 0 ? rows[0] : -1; }
+        // The first row that can be picked (not a heading), or -1.
+        int FirstIn(int tab)
+        {
+            var rooms = Shown();
+            var rows = RowsIn(tab, rooms);
+            int k = MenuView.Step(rows.Select(i => !IsHeading(rooms[i])).ToList(), -1, 1);
+            return k < 0 ? -1 : rows[k];
+        }
 
         void Step(int by)
         {
-            var rows = RowsIn(_tab);
-            if (rows.Count == 0) { _selected = -1; return; }
-            int at = rows.IndexOf(_selected);
-            _selected = rows[at < 0 ? 0 : (at + by + rows.Count) % rows.Count];
+            var rooms = Shown();
+            var rows = RowsIn(_tab, rooms);
+            int k = MenuView.Step(rows.Select(i => !IsHeading(rooms[i])).ToList(), rows.IndexOf(_selected), by);
+            _selected = k < 0 ? -1 : rows[k];
         }
 
         void SwitchTab(int by)
@@ -339,46 +352,26 @@ namespace RDR2Coop.Mod
             _selected = FirstIn(_tab);
         }
 
-        // Layout on the 1280x720 grid, in the game's own pause-menu style: a framed panel on its ink texture, the game's
-        // title and body fonts, tabs along the top, the list on the left, what the chosen row does on the right, and
-        // the keys along the bottom. Colours: near-black panel, cream text, dimmer grey for the secondary, Rockstar red.
+        // Layout on the 1280x720 grid, in the game's own pause-menu style: a framed panel on the pause menu's ink brush,
+        // the title on an ink-roller stroke, the game's title and body fonts, tabs along the top with Q and E caps, the
+        // list on the left (a scroll bar when it runs long; settings show their value on the right), what the chosen row
+        // does on the right, and the keys along the bottom. Text widths are estimates (src/Net/TextFit.cs): rows and
+        // details are cut and wrapped by pixel width, not by letter count.
         const float X0 = 110f, Y0 = 56f, W = 1060f, H = 608f, Pad = 30f, RowH = 30f, ListW = 560f, PersonH = 42f;
-        static readonly Color Cream = Color.FromArgb(255, 237, 233, 223), Text = Color.FromArgb(255, 220, 216, 206),   // bone
-                              Dim = Color.FromArgb(255, 148, 143, 134), Faint = Color.FromArgb(255, 104, 100, 94),     // ash
-                              Red = Color.FromArgb(255, 176, 26, 24), Back = Color.FromArgb(238, 10, 9, 8),             // Rockstar red, ink
-                              Ink = Color.FromArgb(248, 8, 7, 6), Glass = Color.FromArgb(140, 10, 9, 8), Card = Color.FromArgb(170, 26, 25, 23),
-                              Chosen = Color.FromArgb(200, 58, 55, 50), KeyCap = Color.FromArgb(255, 214, 211, 204),   // parchment
-                              KeyText = Color.FromArgb(255, 22, 21, 19), RuleC = Color.FromArgb(255, 79, 75, 69),       // smoke
-                              Alert = Color.FromArgb(255, 222, 110, 70);
-        const string InkDict = "pausemenu_textures", InkTexture = "menu_ink_large1";
-
-        // Rough text widths on the grid, per character at scale 1 (the game has no text measuring native we use): for right
-        // alignment and the tab strip.
-        const float BodyEm = 22f, TitleEm = 19f;
-        static float Width(string text, float scale, float em) => (text ?? "").Length * em * scale;
-
-        // A key cap (parchment, dark letters); returns its width.
-        static float Cap(string key, float x, float y)
-        {
-            float s = key.Length == 1 ? 0.34f : 0.26f;   // a single letter reads better a little bigger
-            float em = Visuals.GameFont ? BodyEm : BodyEm * 1.25f;   // the plain font's capitals are wider (ENTER ran off its cap)
-            float w = Math.Max(26f, 12f + Width(key, s, em));
-            Ui.Box(x, y, w, 24f, KeyCap);
-            Ui.TextAt(key, x + (w - Width(key, s, em)) / 2f, y + (key.Length == 1 ? 0f : 2f), s, KeyText, Ui.TitleFont);
-            return w;
-        }
+        const float DetailX = X0 + Pad + ListW + 34f, DetailW = X0 + W - Pad - DetailX, RowScale = 0.34f, BodyScale = 0.32f;
+        static readonly Color Cream = Theme.Cream, Text = Theme.Text, Dim = Theme.Dim, Faint = Theme.Faint, Red = Theme.Red,
+                              Chosen = Theme.Chosen, RuleC = Theme.Rule, Alert = Theme.Alert;
 
         // The frame every screen of the menu uses: the panel on its ink, the title, the status line.
         void Frame(float height, bool status)
         {
-            // The pause menu's ink brush behind the panel gives it the game's rough edges; a plain box until it has loaded.
-            bool ink = Ui.Sprite(InkDict, InkTexture, X0 - 24f, Y0 - 16f, W + 48f, height + 32f, Ink);
-            Ui.Box(X0, Y0, W, height, ink ? Glass : Back);
+            Ui.InkPanel(X0, Y0, W, height);
+            Ui.Stroke(X0 + Pad - 14f, Y0 + 12f, 300f, 52f);   // the ink-roller stroke the game puts behind its menu titles
             Ui.TextAt("RDR2 Co-op", X0 + Pad, Y0 + 14f, 0.80f, Cream, Ui.TitleFont);
             if (!status) return;
             string line = null;
             try { line = Status?.Invoke(); } catch (Exception e) { CoopScript.Log("menu status: " + e.Message); }
-            if (line != null) Ui.TextAt(line, X0 + Pad, Y0 + 62f, 0.30f, Dim, Ui.BodyFont);
+            if (line != null) Ui.TextAt(Ui.Fit(line, W - 2 * Pad - 380f, 0.30f), X0 + Pad, Y0 + 64f, 0.30f, Dim, Ui.BodyFont);
         }
 
         static void RunAction(Action act, string what)
@@ -402,24 +395,24 @@ namespace RDR2Coop.Mod
 
             // The tab strip, as the game's own menus have it: top right, Q and E caps either side, the open tab bright
             // with a red line under it.
-            float ty = Y0 + 24f, gap = 30f, total = 0f;
-            foreach (var t in Tabs) total += Width(t, 0.40f, TitleEm) + gap;
-            float tx = X0 + W - Pad - total - 2 * 30f;
-            tx += Cap("Q", tx, ty + 4f) + 14f;
+            float ty = Y0 + 24f, gap = 26f, total = 0f;
+            foreach (var t in Tabs) total += Ui.Width(t, 0.40f, Ui.TitleFont) + gap;
+            float tx = X0 + W - Pad - total - Ui.CapWidth("Q") - Ui.CapWidth("E") - 14f;
+            tx += Ui.Cap("Q", tx, ty + 4f) + 14f;
             for (int t = 0; t < Tabs.Length; t++)
             {
                 bool on = t == _tab;
-                float w = Width(Tabs[t], 0.40f, TitleEm);
+                float w = Ui.Width(Tabs[t], 0.40f, Ui.TitleFont);
                 Ui.TextAt(Tabs[t], tx, ty, 0.40f, on ? Cream : Dim, Ui.TitleFont);
                 if (on) Ui.Box(tx, ty + 31f, w, 3f, Red);
                 tx += w + gap;
             }
-            Cap("E", tx - gap + 14f, ty + 4f);
+            Ui.Cap("E", tx - gap + 14f, ty + 4f);
             float top = Y0 + 96f;
             Ui.Box(X0 + Pad, top, W - 2 * Pad, 1f, RuleC);
             float fy = Y0 + H - 46f;   // the footer's line
 
-            // The Players tab starts with who's here, the way the party list words it.
+            // The Players tab starts with who's here: a card per player (src/Net/PlayerCard.cs).
             float ly = top + 20f;
             if (Tabs[_tab] == CoopMenu.Players)
             {
@@ -442,47 +435,73 @@ namespace RDR2Coop.Mod
             if (Tabs[_tab] == CoopMenu.Join)
             {
                 if (_filter.Length > 0) notes.Add($"Showing games named \"{_filter}\". F changes it.");
-                if (_message != null) notes.AddRange(Ui.Wrap(_message, 66));
+                if (_message != null) notes.AddRange(Ui.WrapW(_message, ListW - 28f, 0.30f));
             }
             if (rows.Count == 0 && notes.Count == 0) notes.Add("Nothing here right now.");
+            float listTop = ly;
             int maxRows = Math.Max(3, (int)((fy - 20f - ly - notes.Count * 26f) / RowH));
-            int at = Math.Max(0, rows.IndexOf(_selected));
-            int first = Math.Max(0, Math.Min(at - maxRows / 2, rows.Count - maxRows));
-            int last = Math.Min(rows.Count, first + maxRows);
-            if (first > 0) Ui.TextAt("More above", X0 + Pad + ListW - 90f, ly - 18f, 0.26f, Faint, Ui.BodyFont);
-            for (int k = first; k < last; k++) { Row(rooms[rows[k]], rows[k] == _selected, ly); ly += RowH; }
-            if (last < rows.Count) { Ui.TextAt("More below", X0 + Pad + ListW - 90f, ly, 0.26f, Faint, Ui.BodyFont); ly += 22f; }
+            var view = MenuView.Window(rows.Count, rows.IndexOf(_selected), maxRows);
+            for (int k = view.First; k < view.Last; k++) { Row(rooms[rows[k]], rows[k] == _selected, ly); ly += RowH; }
+            if (view.Scrolls)   // a thin scroll bar right of the list: where the window is in the whole
+            {
+                float trackH = view.Shown * RowH - 6f, trackX = X0 + Pad + ListW + 6f;
+                Ui.Box(trackX, listTop - 4f, 3f, trackH, Theme.BarBack);
+                Ui.Box(trackX, listTop - 4f + trackH * view.ThumbStart, 3f, Math.Max(10f, trackH * view.ThumbSize), Red);
+            }
             ly += 6f;
             foreach (var n in notes) { Ui.TextAt(n, X0 + Pad + 14f, ly, 0.30f, Dim, Ui.BodyFont); ly += 26f; }
 
             // What the chosen row does, beside the list.
-            float dx = X0 + Pad + ListW + 34f, dy = top + 20f;
-            Ui.Box(dx - 18f, top + 12f, 1f, H - (top - Y0) - 80f, RuleC);
+            float dy = top + 20f;
+            Ui.Box(DetailX - 18f, top + 12f, 1f, H - (top - Y0) - 80f, RuleC);
             if (_selected >= 0 && _selected < rooms.Count && SectionOf(rooms[_selected]) == Tabs[_tab])
             {
                 var (title, body) = Details(rooms[_selected]);
-                Ui.TextAt(title, dx, dy - 4f, 0.48f, Cream, Ui.TitleFont);
-                float by = dy + 40f;
-                foreach (var line in Ui.Wrap(body, 46)) { if (by > fy - 34f) break; Ui.TextAt(line, dx, by, 0.32f, Text, Ui.BodyFont); by += 23f; }
+                var titleLines = Ui.WrapW(title, DetailW, 0.48f, Ui.TitleFont).Take(2).ToList();
+                foreach (var tl in titleLines) { Ui.TextAt(tl, DetailX, dy - 4f, 0.48f, Cream, Ui.TitleFont); dy += 34f; }
+                Ui.Box(DetailX, dy + 2f, 40f, 2f, Red);
+                float by = dy + 16f;
+                foreach (var line in DetailLines(body))
+                {
+                    if (by > fy - 34f) { Ui.TextAt("...", DetailX, by - 8f, BodyScale, Dim, Ui.BodyFont); break; }
+                    if (line.Length > 0) Ui.TextAt(line, DetailX, by, BodyScale, DetailColor(line), Ui.BodyFont);
+                    by += line.Length > 0 ? 23f : 10f;   // an empty line is a small gap between paragraphs
+                }
             }
 
-            // The keys, bottom right, label then cap, as in the game's menus; the version bottom left.
+            // The keys, bottom right, label then cap(s), as in the game's menus; the version bottom left.
             Ui.Box(X0 + Pad, fy - 14f, W - 2 * Pad, 1f, RuleC);
             Ui.TextAt(BuildInfo.Version, X0 + Pad, fy + 2f, 0.28f, Faint, Ui.BodyFont);
-            var keys = new List<(string what, string key)> { ("Select", "ENTER") };
-            if (Tabs[_tab] == CoopMenu.Join) { keys.Add(("Find", "F")); keys.Add(("Look again", "R")); }
-            keys.Add(("Close", _closeKey.ToString()));
+            var keys = new List<(string what, string[] caps)> { ("Tabs", new[] { "Q", "E" }), ("Select", new[] { "ENTER" }) };
+            if (Tabs[_tab] == CoopMenu.Join) { keys.Add(("Find", new[] { "F" })); keys.Add(("Look again", new[] { "R" })); }
+            keys.Add(("Close", new[] { KeyName(_closeKey) }));
             float fx = X0 + W - Pad;
             for (int i = keys.Count - 1; i >= 0; i--)
             {
-                float cw = Math.Max(26f, 12f + Width(keys[i].key, keys[i].key.Length == 1 ? 0.34f : 0.26f, BodyEm));
-                fx -= cw;
-                Cap(keys[i].key, fx, fy);
-                fx -= 8f + Width(keys[i].what, 0.30f, BodyEm);
+                for (int c = keys[i].caps.Length - 1; c >= 0; c--) { fx -= Ui.CapWidth(keys[i].caps[c]); Ui.Cap(keys[i].caps[c], fx, fy); fx -= 4f; }
+                fx -= 4f + Ui.Width(keys[i].what, 0.30f);
                 Ui.TextAt(keys[i].what, fx, fy + 1f, 0.30f, Dim, Ui.BodyFont);
-                fx -= 26f;
+                fx -= 24f;
             }
         }
+
+        // The details panel's lines: wrapped to its width; a blank line between paragraphs.
+        static List<string> DetailLines(string body)
+        {
+            var lines = new List<string>();
+            foreach (var para in (body ?? "").Replace("\r", "").Split('\n'))
+            {
+                if (para.Trim().Length == 0) { lines.Add(""); continue; }
+                lines.AddRange(Ui.WrapW(para, DetailW, BodyScale));
+            }
+            return lines;
+        }
+
+        // A line saying what a setting is now, or where it lives in the file, is quieter than the explanation.
+        static Color DetailColor(string line) => SettingsRows.IsFootnote(line) ? Dim : Text;
+
+        // A key as players know it ("Return" is Enter).
+        static string KeyName(Keys k) => KeyBook.Show(k.ToString()).ToUpperInvariant();
 
         // One player's card in the Players tab: a health bar, the name with HOST / YOU, what's up with them on the right
         // (orange when they're down or lost), and under the name how they travel, where, and their signal.
@@ -492,23 +511,23 @@ namespace RDR2Coop.Mod
             if (p.Health >= 0f) Ui.Bar(x, y + 10f, 40f, 5f, p.Health, p.StateTone == CardTone.Alert ? Alert : Theme.Health, Theme.BarBack);
             else Ui.Box(x, y + 12f, 40f, 1f, Faint);
             float nx = x + 52f;
-            Ui.TextAt(p.Name, nx, y, 0.34f, alert ? Alert : Cream, Ui.BodyFont);
-            float tagX = nx + Ui.Width(p.Name, 0.34f) + 10f;
-            if (p.Tag.Length > 0) Ui.TextAt(p.Tag.ToUpperInvariant(), tagX, y + 5f, 0.22f, p.Tag.Contains("host") ? Red : Dim, Ui.TitleFont);
             string state = p.State.Length > 0 ? p.State : p.Health >= 0f ? PlayerCard.Percent(p.Health) : "";
+            float stateW = Ui.Width(state, 0.30f);
+            string name = Ui.Fit(p.Name, w - 52f - stateW - 70f, 0.34f);
+            Ui.TextAt(name, nx, y, 0.34f, alert ? Alert : Cream, Ui.BodyFont);
+            if (p.Tag.Length > 0) Ui.TextAt(p.Tag.ToUpperInvariant(), nx + Ui.Width(name, 0.34f) + 10f, y + 5f, 0.22f, p.Tag.Contains("host") ? Red : Dim, Ui.TitleFont);
             if (state.Length > 0) Ui.TextRight(state, x + w, y + 1f, 0.30f, PartyList.ToneColor(p.StateTone == CardTone.Normal ? CardTone.Quiet : p.StateTone));
             string under = p.Hint != null ? p.Hint + (p.Where.Length > 0 ? "  -  " + p.Where : "") : p.Details();
             Ui.TextAt(Ui.Fit(under, w - 52f, 0.27f), nx, y + 21f, 0.27f, p.Hint != null ? Alert : p.SignalTone == CardTone.Alert ? Alert : Dim, Ui.BodyFont);
         }
 
         // The chosen row's title and what it does.
-        // A row's name as a heading: before any ": state" or "(note)", at most 28 letters.
+        // A row's name as a heading: before any ": state" or "(note)".
         static string Short(string name)
         {
             name = name ?? "";
             int cut = name.IndexOfAny(new[] { ':', '(' });
-            string t = (cut > 0 ? name.Substring(0, cut) : name).Trim();
-            return t.Length > 28 ? t.Substring(0, 26) + "..." : t;
+            return (cut > 0 ? name.Substring(0, cut) : name).Trim();
         }
 
         (string title, string body) Details(Room r)
@@ -516,7 +535,7 @@ namespace RDR2Coop.Mod
             if (r.Update) return ("Update", "Downloads the new version (only ones signed by the mod) and keeps your settings. Press Insert afterwards to load it.");
             if (r.Party) return ("Friends join your missions", CoopMenu.PartyHelp);
             if (r.ByCode) return ("Join with a code", "Type the join code your friend sent you (from their setup, or their co-op menu > Invite a friend). " +
-                                                     "It looks like 100.101.102.103:27460/password. You leave the game you're in now.");
+                                                     "It looks like 100.101.102.103:27460/password.\n\nYou leave the game you're in now.");
             if (r.HostHere) return ("Host your own game", "Start your own co-op game on this PC: your story, your world. Friends join you with your join code (Players > Invite a friend).");
             if (r.Extra >= 0 && r.Extra < Extras.Count)
             {
@@ -528,29 +547,43 @@ namespace RDR2Coop.Mod
             string can = r.Version != Protocol.Version ? "It runs another version of the mod: you can't join it."
                        : r.Players >= r.Max ? "It's full right now."
                        : "Enter joins it (you'll be asked for its password).";
-            string name = r.Name ?? "";
-            return (name.Length > 28 ? name.Substring(0, 26) + "..." : name, $"{r.Players} of {r.Max} players, {where}.\n{can}");
+            return (r.Name ?? "", $"{r.Players} of {r.Max} players, {where}.\n\n{can}");
         }
 
         void Row(Room r, bool chosen, float y)
         {
+            float x = X0 + Pad, right = X0 + Pad + ListW - 12f;
+            if (IsHeading(r))   // a group heading (Settings): small capitals over a rule, not a row to pick
+            {
+                Ui.TextAt((r.Name ?? "").ToUpperInvariant(), x + 14f, y + 6f, 0.26f, Faint, Ui.TitleFont);
+                Ui.Box(x + 14f, y + 25f, ListW - 28f, 1f, RuleC);
+                return;
+            }
             bool off = IsServer(r) && (r.Version != Protocol.Version || r.Players >= r.Max);
             bool info = r.Extra >= 0 && r.Extra < Extras.Count && Extras[r.Extra].Act == null;
-            float x = X0 + Pad;
             if (chosen) { Ui.Box(x, y - 4f, ListW, RowH - 2f, Chosen); Ui.Box(x, y - 4f, 3f, RowH - 2f, Red); }
             var c = off ? Faint : chosen ? Cream : info ? Dim : Text;
             x += 14f;
             int unused = 0;
             string name = r.Name ?? "";
-            if (r.Update) Ui.TextAt(SafeLabel(_updateLabel, "update", ref unused) ?? "Updated: press Insert to load it", x, y, 0.34f, chosen ? Cream : Red, Ui.BodyFont);
-            else if (r.Party) Ui.TextAt(SafeLabel(_partyLabel, "party", ref unused) ?? "Friends join your missions (host only)", x, y, 0.34f, c, Ui.BodyFont);
-            else if (!IsServer(r)) Ui.TextAt(name, x, y, 0.34f, c, Ui.BodyFont);
-            else
+            float room = right - x;
+            if (r.Update) Ui.TextAt(Ui.Fit(SafeLabel(_updateLabel, "update", ref unused) ?? "Updated: press Insert to load it", room, RowScale), x, y, RowScale, chosen ? Cream : Red, Ui.BodyFont);
+            else if (r.Party) Ui.TextAt(Ui.Fit(SafeLabel(_partyLabel, "party", ref unused) ?? "Friends join your missions (host only)", room, RowScale), x, y, RowScale, c, Ui.BodyFont);
+            else if (IsServer(r))
             {
-                Ui.TextAt(name.Length > 34 ? name.Substring(0, 32) + "..." : name, x, y, 0.34f, c, Ui.BodyFont);
-                Ui.TextAt($"{r.Players}/{r.Max}", X0 + Pad + ListW - 150f, y, 0.32f, c, Ui.BodyFont);
-                Ui.TextAt(r.Version != Protocol.Version ? "other version" : r.Players >= r.Max ? "full" : r.Lan ? "home" : "online", X0 + Pad + ListW - 90f, y, 0.30f, Dim, Ui.BodyFont);
+                string status = r.Version != Protocol.Version ? "other version" : r.Players >= r.Max ? "full" : r.Lan ? "home" : "online";
+                Ui.TextAt(Ui.Fit(name, room - 170f, RowScale), x, y, RowScale, c, Ui.BodyFont);
+                Ui.TextRight($"{r.Players}/{r.Max}", right - 96f, y, 0.32f, c);
+                Ui.TextRight(status, right, y + 1f, 0.30f, off ? Faint : Dim);
             }
+            else if (Tabs[_tab] == CoopMenu.Settings && SettingsRows.SplitValue(name, out string label, out string value))
+            {
+                // A setting: its name on the left, its value on the right (On bright, Off quiet).
+                float vw = Ui.Width(value, 0.32f);
+                Ui.TextAt(Ui.Fit(label, room - vw - 24f, RowScale), x, y, RowScale, c, Ui.BodyFont);
+                Ui.TextRight(value, right, y + 1f, 0.32f, SettingsRows.ValueIsOff(value) ? (chosen ? Dim : Faint) : chosen ? Cream : Theme.Parchment);
+            }
+            else Ui.TextAt(Ui.Fit(name, room, RowScale), x, y, RowScale, c, Ui.BodyFont);
         }
 
         // The password, code and search screens: the same frame, a title and a line or two.
@@ -559,10 +592,14 @@ namespace RDR2Coop.Mod
             Ui.Centered(true);
             try
             {
-                float h = 120f + lines.Count * 30f;
-                Frame(h, false);
+                var wrapped = new List<(string text, bool title)>();
                 for (int i = 0; i < lines.Count; i++)
-                    Ui.TextAt(lines[i], X0 + Pad, Y0 + 70f + i * 32f, i == 0 ? 0.44f : 0.32f, i == 0 ? Cream : Text, i == 0 ? Ui.TitleFont : Ui.BodyFont);
+                    if (i == 0) wrapped.Add((lines[i], true));
+                    else foreach (var l in Ui.WrapW(lines[i], W - 2 * Pad, 0.32f)) wrapped.Add((l, false));
+                float h = 120f + wrapped.Count * 30f;
+                Frame(h, false);
+                for (int i = 0; i < wrapped.Count; i++)
+                    Ui.TextAt(wrapped[i].text, X0 + Pad, Y0 + 70f + i * 32f, wrapped[i].title ? 0.44f : 0.32f, wrapped[i].title ? Cream : Text, wrapped[i].title ? Ui.TitleFont : Ui.BodyFont);
             }
             finally { Ui.Centered(false); }
         }

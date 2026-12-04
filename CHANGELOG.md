@@ -11,6 +11,14 @@ the server's relay.py together with the mod.
     train, behind a partner), how far and which way, and their signal (good, uneven, slow,
     lost: how their positions arrive; there's no true ping in protocol 14). Down or lost
     partners turn orange and pop the list up.
+  - The co-op menu: rows and the details panel are cut and wrapped by width (a long join code
+    or name no longer runs off), a scroll bar shows where you are in a long list, the footer
+    shows every key (Q E tabs, Enter, the close key), and the title sits on the game's
+    ink-roller stroke. Settings come in groups (Connection, Playing the story together, The
+    shared world, On your screen, Tools) with each value on the right, and the details say
+    what a setting does, what it is now and by default, when a change counts and where it is
+    in RDR2Coop.ini. New rows: Hit markers, and The game's textures on co-op panels
+    (`[Visuals] GameTextures`, on: the panels use the game's own ink textures; No: plain boxes).
 - Story co-op is locked to the host: 1-4 players move with them. A guest roams up to 300 m;
   past that a 10-second countdown brings them back (Y: now). The host's fast travel, sleep,
   cutscenes, loading screens and story missions take everyone along. "Go off on my own" and

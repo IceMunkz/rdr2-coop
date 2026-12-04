@@ -30,6 +30,7 @@ static class NetTests
         Run("F10 > Settings: rows read like the mod reads the file; slow motion cycles; text kept to one line", SettingsRowRules);
         Run("text fitting: widths by letter, cut with ..., wrapped by width, long words split", TextFitRules);
         Run("player cards: down, paused, away, loading, activity; travel; distance; signal from what arrives", PlayerCardRules);
+        Run("co-op menu: the scroll window, stepping past headings, settings' values and details, key names", MenuLayoutRules);
         Run("name tags: ~codes~ out, long names cut, smaller further away", NameTagText);
         Run("honor on name tags: the game's 16 steps, labels, the notice round trip, junk refused", HonorOnTags);
         Run("nemesis tags: round trip, cleaned, under a notice's size, ranks and whose nemesis from enRage's lines", NemesisTags);
@@ -2687,6 +2688,46 @@ static class NetTests
         var y = PlayerCard.Make(new PlayerFacts { Name = "Me", You = true, State = st, Me = me });
         var order = PlayerCard.Order(new[] { (a, false, false), (h, false, true), (b, false, false), (y, true, false) });
         Check(order.Select(o => o.Name).SequenceEqual(new[] { "Me", "Host", "Amy", "zed" }), "us, the host, then by name");
+    }
+
+    static void MenuLayoutRules()
+    {
+        var w = MenuView.Window(5, 2, 10);
+        Check(w.First == 0 && w.Last == 5 && !w.Scrolls && w.ThumbSize == 1f, "all fit: no scroll bar");
+        w = MenuView.Window(30, 0, 10);
+        Check(w.First == 0 && w.Last == 10 && w.Scrolls && w.ThumbStart == 0f && Math.Abs(w.ThumbSize - 1f / 3f) < 0.001f, "the top of a long list");
+        w = MenuView.Window(30, 15, 10);
+        Check(w.First == 10 && w.Last == 20 && Math.Abs(w.ThumbStart - 1f / 3f) < 0.001f, "the chosen row kept in the middle");
+        w = MenuView.Window(30, 29, 10);
+        Check(w.First == 20 && w.Last == 30 && Math.Abs(w.ThumbStart + w.ThumbSize - 1f) < 0.001f, "the end: never past it");
+        Check(MenuView.Window(30, -1, 10).First == 0 && MenuView.Window(0, -1, 10).Shown == 0, "nothing chosen; nothing at all");
+        var pick = new[] { false, true, true, false, true };   // a heading, two rows, a heading, a row
+        Check(MenuView.Step(pick, -1, 1) == 1 && MenuView.Step(pick, -1, -1) == 4, "nothing chosen: the first or last row, not a heading");
+        Check(MenuView.Step(pick, 2, 1) == 4 && MenuView.Step(pick, 4, 1) == 1 && MenuView.Step(pick, 1, -1) == 4, "down skips a heading; round both ends");
+        Check(MenuView.Step(new[] { false, false }, -1, 1) == -1 && MenuView.Step(new bool[0], 0, 1) == -1, "nothing to pick");
+
+        Check(SettingsRows.SplitValue("Friendly fire: On", out string l, out string v) && l == "Friendly fire" && v == "On", "a setting's name and value");
+        Check(SettingsRows.SplitValue("Your name: Ann: the Bold", out l, out v) && l == "Your name: Ann" && v == "the Bold", "the last ': ' splits");
+        Check(!SettingsRows.SplitValue("Invite a friend", out l, out v) && l == "Invite a friend" && !SettingsRows.SplitValue("Odd: ", out l, out v), "no value");
+        Check(SettingsRows.ValueIsOff("Off") && SettingsRows.ValueIsOff("(none)") && !SettingsRows.ValueIsOff("On") && !SettingsRows.ValueIsOff("Shared"), "quiet values");
+        string d = SettingsRows.Describe("Partners can hurt each other.", "Gameplay", "FriendlyFire", "Off", "Off", false);
+        var dl = d.Split('\n');
+        Check(dl[0] == "Partners can hurt each other." && dl[1] == "" && dl[2] == "Now: Off (default Off)" && dl[3] == "A change counts at once."
+              && dl[4] == "In RDR2Coop.ini: [Gameplay] FriendlyFire", "details: what, now, when, where: " + d.Replace("\n", " | "));
+        Check(SettingsRows.Describe("x", "Coop", "Name", "Ann", null, true).Contains("when you next host or join") && !SettingsRows.Describe("x", "Coop", "Name", "Ann", null, true).Contains("default"), "next game; no default");
+        Check(dl.Skip(2).All(SettingsRows.IsFootnote) && !SettingsRows.IsFootnote(dl[0]), "the footnotes are told apart");
+
+        Check(KeyBook.Show("Return") == "Enter" && KeyBook.Show("D1") == "1" && KeyBook.Show("NumPad5") == "Num 5" && KeyBook.Show("Oemtilde") == "Tilde"
+              && KeyBook.Show("F10") == "F10" && KeyBook.Show("None") == "" && KeyBook.Show(null) == "" && KeyBook.Show("Next") == "Page Down", "key names players know");
+        foreach (var k in new[] { "Oemtilde", "OemOpenBrackets", "OemPipe", "Oemcomma", "Escape", "Capital" })
+            Check(KeyBook.Show(k).IndexOfAny(new[] { '~', '<', '>' }) < 0, "no game markup in a key name: " + k);
+        var book = new KeyBook();
+        Check(book.MenuKeys == "F10 twice" && new KeyBook { Menu = "F6" }.MenuKeys == "F6" && new KeyBook { Menu = "None" }.MenuKeys == "F10 twice", "how the menu opens");
+        var list = book.List();
+        Check(list[0].key == "F10" && list[1].key == "F10 twice" && list.Any(x => x.key == "T") && list.Any(x => x.key == "F7") && list.Any(x => x.key == "Y / N"), "the default keys");
+        Check(!list.Any(x => x.what.Contains("ping")) && new KeyBook { Ping = "G" }.List().Any(x => x.key == "G" && x.what.Contains("mark")), "unset keys left out, set ones in");
+        Check(!new KeyBook { Chat = "None", Revive = "" }.List().Any(x => x.what.Contains("chat") || x.what.Contains("revive")), "switched off: left out");
+        Check(new KeyBook { Status = "D5" }.List()[0].key == "5" && new KeyBook { Status = "D5" }.MenuKeys == "5 twice", "keys shown by their names");
     }
 
     static void NameTagText()

@@ -191,6 +191,28 @@ namespace RDR2Coop.Mod
         /// <summary>A key cap's width, without drawing it.</summary>
         public static float CapWidth(string key, float h = 24f) => Math.Max(h + 2f, 12f + Width(key ?? "", CapScale(key ?? ""), TitleFont));
 
+        // ---- the game's own textures ([Visuals] GameTextures) --------------------------------------------------------
+        // The pause menu's ink brush (proven: the co-op menu has drawn it since 0.9.0) behind the big panels, and the ink-roller
+        // stroke the game puts behind menu titles. Each is drawn over a plain box, so a texture that's missing or still
+        // loading only loses the decoration, never the text. GameTextures=No: plain boxes only.
+        const string InkDict = "pausemenu_textures", InkTexture = "menu_ink_large1";
+        const string StrokeDict = "generic_textures", StrokeTexture = "inkroller_1a";   // unverified in game: decoration only
+
+        /// <summary>A large panel in the pause menu's look: the ink brush with rough edges past the box, the box over it
+        /// (see-through where the ink shows, solid where it doesn't).</summary>
+        public static void InkPanel(float x, float y, float w, float h)
+        {
+            float px = Math.Min(24f, w * 0.04f), py = Math.Min(16f, h * 0.05f);
+            bool ink = Visuals.GameTextures && Sprite(InkDict, InkTexture, x - px, y - py, w + 2 * px, h + 2 * py, Theme.Ink);
+            Box(x, y, w, h, ink ? Theme.Glass : Theme.Back);
+        }
+
+        /// <summary>The game's ink-roller stroke under a title (nothing when GameTextures=No or it isn't there).</summary>
+        public static void Stroke(float x, float y, float w, float h)
+        {
+            if (Visuals.GameTextures) Sprite(StrokeDict, StrokeTexture, x, y, w, h, Color.FromArgb(150, 0, 0, 0));
+        }
+
         /// <summary>A bar on the grid filled to fraction (0-1) from the left: health, a countdown.</summary>
         public static void Bar(float x, float y, float w, float h, float fraction, Color fill, Color back)
         {
