@@ -6294,6 +6294,8 @@ static class NetTests
         Check(!HorseAlongRules.ShouldBring(true, false, false, false, false, false, far) && !HorseAlongRules.ShouldBring(true, false, true, true, false, false, far), "gone or dead: left");
         Check(!HorseAlongRules.ShouldBring(true, false, true, false, true, false, far) && !HorseAlongRules.ShouldBring(true, false, true, false, false, true, far), "someone on it, or tied to something: left");
         Check(!HorseAlongRules.ShouldBring(true, false, true, false, false, false, HorseAlongRules.LeftBehindM), "near enough to whistle: left");
+        Check(HorseAlongRules.SameZone(500f, -1000f) && HorseAlongRules.SameZone(-5000f, -5200f), "same side of the sea: may be brought");
+        Check(!HorseAlongRules.SameZone(500f, -5000f) && !HorseAlongRules.SameZone(-5000f, 500f), "never across the sea to or from Guarma");
         var (dx, dy) = HorseAlongRules.Spot(0f);
         Check(dy < -3.5f && dx > 1f, $"facing north: behind (south) and to the right (east): {dx:0.0},{dy:0.0}");
         (dx, dy) = HorseAlongRules.Spot(90f);   // facing west

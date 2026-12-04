@@ -40,6 +40,8 @@ the server's relay.py together with the mod.
 - The host's sleep or time skip (or a mission setting the hour) reaches the guests at once, so
   their clock is set while the host's fade still covers them, instead of the sky jumping up to
   5 s after the black screen lifted. The log says each skip on both sides.
+- Your horse comes along (HorseComesAlong) never across the sea to or from Guarma: brought to a
+  host there, your mainland horse was put on the island and left there afterwards.
 - From Erekle2909's fork (beta.21, from players' logs): a guest now waits 10 s of silence
   before leaving the session (was 8 s) and the server 15 s (was 10 s), so a link that goes
   quiet for a few seconds rides it out; their logs had guests dropped 25-45 s after joining.
