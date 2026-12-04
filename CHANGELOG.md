@@ -34,6 +34,9 @@ the server's relay.py together with the mod.
   countdown. Before, the co-op moved them beside the host 10 s later with no fade and no wait
   for the ground there (or, respawned far off, out of the blue later on), and past 300 m the
   countdown moved them again. Nothing moves a guest while they're dead any more.
+- Back in your own story after a session with a host in Guarma: Guarma's horizon and sea are
+  switched off again where you stand (only co-op's own moves set them, so they could stay on
+  over the mainland).
 - From Erekle2909's fork (beta.21, from players' logs): a guest now waits 10 s of silence
   before leaving the session (was 8 s) and the server 15 s (was 10 s), so a link that goes
   quiet for a few seconds rides it out; their logs had guests dropped 25-45 s after joining.
