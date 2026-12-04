@@ -2,6 +2,10 @@
 // back to <host> - Y: go now") puts them beside the host. The host's fades (fast travel, sleeping, a shop), cutscenes and
 // missions take everyone close by along. There's no way to play apart in a host's session any more (that's the free-world
 // server mode's job); [Gameplay] KeepTogether=No on the host is the one off switch.
+// Moving through the story and travelling together (rules: src/Net/StoryTravel.cs): the host's jumps with no fade (a
+// respawn, a mission's own move) take guests along too, a guest respawned by their own game goes straight back, and the
+// arrival lands on clear floor at the host's current spot once the ground and their interior are in, or takes a free
+// seat in the wagon, coach, boat or train the host sits in.
 // Playing the host's story together (the rules: src/Net/Together.cs). Players don't manage anything: a guest in the
 // session is with the host. Their screen goes black while the host is in a cutscene or a faded transition (drawn by
 // the mod with a line saying why, bug #23: the game's own fade hid any text), and they're put next to the host when it
