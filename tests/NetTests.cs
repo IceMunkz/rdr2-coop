@@ -6511,6 +6511,11 @@ static class NetTests
         Check(src.Next("saloon1", "bad label", "", "x").Label == null, "a bad label isn't sent");
         var midway = new CardSource();
         Check(midway.Next("saloon1", "SAL1", "", "Find Lenny").Objective == "Find Lenny", "the mod started mid-mission: the line is current");
+        // A failed mission restarting at its checkpoint (the log: odriscolls1 ended, running again 10 s later): its line is its own.
+        Check(src.Next(null, null, null, "Kill the O'Driscolls") == null, "the mission failed: no card meanwhile");
+        Check(src.Next("saloon1", "SAL1", "A Quiet Time", "Kill the O'Driscolls").Objective == "Kill the O'Driscolls", "the same mission again: the line counts at once");
+        src.Next(null, null, null, "Kill the O'Driscolls");
+        Check(src.Next("odriscolls1", "ODR1", "Old Friends", "Kill the O'Driscolls").Objective == "", "another mission: the line there is still the last one's");
 
         // Guest: the title once, each objective once, the latest only.
         var w = new CardWatch();

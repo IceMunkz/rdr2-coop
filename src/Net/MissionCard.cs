@@ -82,10 +82,13 @@ namespace RDR2Coop.Net
     }
 
     /// <summary>Host: the card to send now. The objective log keeps the last mission's final line until the new mission
-    /// sets its first, so a line already there when a mission starts (while we watched) isn't this mission's yet.</summary>
+    /// sets its first, so a line already there when a mission starts (while we watched) isn't this mission's yet. The
+    /// same mission starting again (a failed one restarting at its checkpoint) is the exception: the line there is its
+    /// own, and the checkpoint often sets the same one again, which never counted as a change, so guests got the title
+    /// back after every retry with no objective.</summary>
     public sealed class CardSource
     {
-        string _mission, _stale;
+        string _mission, _stale, _lastMission;
         bool _watched;
 
         /// <summary>mission: the story mission running (null: none); objective: the game's objective line now.
@@ -95,8 +98,10 @@ namespace RDR2Coop.Net
             objective = MissionCard.Clean(objective);
             if (mission != _mission)
             {
-                _stale = mission != null && _watched ? objective : null;   // a mission already running when we started: its line is current
+                bool again = mission != null && mission == _lastMission;   // the same mission back: a checkpoint restart
+                _stale = mission != null && _watched && !again ? objective : null;   // a mission already running when we started: its line is current
                 _mission = mission;
+                if (mission != null) _lastMission = mission;
             }
             _watched = true;
             if (mission == null) return null;

@@ -4,6 +4,9 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased (next community build) - protocol 14
+- The host's mission card on guests' screens after a failed mission restarts at its checkpoint: the title comes with
+  the objective again. Before, the objective line already up was taken for the last mission's, and a checkpoint that
+  set the same line again showed guests the title alone after every retry.
 - Down when your own story mission cuts to a cutscene (your partner finished the fight): you're up at once and the
   scene plays. Before, you were knocked back to the ground under the scene every half second until 10 s of calm had
   passed, and a mission that waits for the player to be on their feet before its scene waited that long too.
