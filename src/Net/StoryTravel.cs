@@ -79,7 +79,8 @@ namespace RDR2Coop.Net
 
         /// <summary>Just into the host's story (HostWorld's restore, a live catch-up, back after a dropped link): the party
         /// moves us behind the black screen when we're not next to the host, or when they sit in a wagon, coach, boat or
-        /// train we're not in (the seat). Else the screen just comes back. Before, HostWorld put us beside the host once,
+        /// train we're not in (the seat; the caller passes hostSeated only when our copy of it has a free seat: right by
+        /// them, a move for no seat gains nothing). Else the screen just comes back. Before, HostWorld put us beside the host once,
         /// in one blocking tick, on the ground by their vehicle, and lifted its fade over the host's cutscene.</summary>
         public static bool PlaceOnJoin(float distance, bool hostSeated, bool inHostVehicle) =>
             StoryPull.NeedsPlacing(distance) || (hostSeated && !inHostVehicle);

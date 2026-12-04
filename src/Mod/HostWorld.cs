@@ -385,10 +385,18 @@ namespace RDR2Coop.Mod
             if (!StoryTravel.PlaceByHostWorld(now - _placeSinceMs)) return;   // the party's to do (MissionParty.JoinPlace)
             if (_placeFaded)
             {
+                // Still black from the restore: moved under it, then the screen comes back (no fade in and out again).
                 _placeFaded = false;
+                CoopScript.Log($"host world: the party didn't place us within {StoryTravel.JoinPlaceMs / 1000} s: placing us ourselves");
+                var p = Game.Player.Character;
+                if (_stateOf(_host) is PlayerState h0 && p != null && p.Exists() && !ENTITY.IS_ENTITY_DEAD(p.Handle) && !Activities.Busy)
+                {
+                    _placePending = false;
+                    float d0 = p.Position.DistanceTo(CoopScript.ToGame(h0.Position));
+                    if (StoryPull.NeedsPlacing(d0)) { MissionParty.MoveTo(h0, link.MyId); CoopScript.Log($"host world: put next to {link.NameOf(_host)} ({d0:0} m away)"); }
+                }
                 CAM.DO_SCREEN_FADE_IN(800);
-                CoopScript.Log($"host world: the party didn't place us within {StoryTravel.JoinPlaceMs / 1000} s: screen back, placing us ourselves");
-                return;   // the fade-in starts; the move below fades out again
+                return;
             }
             if (!(_stateOf(_host) is PlayerState host)) return;
             var me = Game.Player.Character;

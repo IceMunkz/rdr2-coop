@@ -551,8 +551,11 @@ namespace RDR2Coop.Mod
             var me = Game.Player.Character;
             bool seated = StoryTravel.HostSeated(host) && !_down;
             bool inIt = seated && Peds.Exists(_hostVehicle) && PED.IS_PED_IN_VEHICLE(me.Handle, _hostVehicle, false);
+            // Right by them: moved only for a free seat in our copy of their vehicle (no copy, or full: nothing to gain).
+            bool seatHere = seated && !inIt && Peds.Exists(_hostVehicle)
+                            && Riding.FreePassengerSeat(VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(_hostVehicle), s => VEHICLE.GET_PED_IN_VEHICLE_SEAT(_hostVehicle, s) != 0) >= 0;
             bool faded = CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_OUT();
-            if (_arrive != Arrive.None || !StoryTravel.PlaceOnJoin(dist, seated, inIt))
+            if (_arrive != Arrive.None || !StoryTravel.PlaceOnJoin(dist, seatHere, inIt))
             {
                 CoopScript.Log($"together: in {name}'s story, {dist:0} m from them: " + (_arrive != Arrive.None ? "already on our way to them" : inIt ? "in their vehicle already" : "next to them already"));
                 if (faded) { if (_hidden) _alpha = 255f; CAM.DO_SCREEN_FADE_IN(800); }   // hidden for their cutscene: our black screen, with its line, stays
