@@ -1,6 +1,7 @@
 // The status line (the in-game UI overhaul, Dec 2026): one short line top right, above the party list, that says
 // where you stand in co-op at a glance: "Hosting - 2 of 4", "With Arthur - 3 of 4", "Connecting...", and what needs
 // you now, first and in colour: a partner down, no word from the host, nearing the edge of the 300 m leash.
+// In an open world (the server mode with no host) it says "Open world - 3 of 4" and has no host or leash alerts.
 // [Visuals] StatusLine: Yes (both), Alerts (only what needs you), No (never). Pure: the tests run it; the drawing and
 // when it's hidden (pause menu, cutscenes, fades, menus, the game's HUD hidden) are src/Mod/CoopHud.cs's.
 using System;
@@ -15,6 +16,7 @@ namespace RDR2Coop.Net
     public sealed class SessionFacts
     {
         public bool Connected, Connecting, Reconnecting, Host;
+        public bool OpenWorld;               // the server runs an open world: no host, no leash, everyone in their own save
         public int Players, Max = 4;
         public string HostName;              // a guest's host, null when unknown
         public float HostDistance = -1f;     // a guest: metres to the host; -1 unknown
@@ -49,9 +51,9 @@ namespace RDR2Coop.Net
             (string, CardTone)? alert = null;
             if (f.Reconnecting) alert = ("Co-op: reconnecting...", CardTone.Alert);
             else if (f.Connected && f.DownPartner != null) alert = (Clean(f.DownPartner) + " is down", CardTone.Alert);
-            else if (f.Connected && !f.Host && f.HostSilentMs > PlayerCard.LostMs) alert = ($"No word from {host} ({Seconds(f.HostSilentMs)} s)", CardTone.Alert);
-            else if (f.Connected && f.Host && f.Silent != null) alert = ($"No word from {Clean(f.Silent)}", CardTone.Notice);
-            else if (NearEdge(f))
+            else if (f.Connected && !f.Host && !f.OpenWorld && f.HostSilentMs > PlayerCard.LostMs) alert = ($"No word from {host} ({Seconds(f.HostSilentMs)} s)", CardTone.Alert);
+            else if (f.Connected && (f.Host || f.OpenWorld) && f.Silent != null) alert = ($"No word from {Clean(f.Silent)}", CardTone.Notice);
+            else if (!f.OpenWorld && NearEdge(f))
                 alert = ($"{host} {(int)f.HostDistance} m away, limit {(int)f.Leash} m", f.HostDistance >= f.Leash * 0.9f ? CardTone.Alert : CardTone.Notice);
             if (alert.HasValue) parts.Add(alert.Value);
             if (mode == StatusMode.Alerts) return parts;
@@ -61,7 +63,8 @@ namespace RDR2Coop.Net
             else if (f.Connected)
             {
                 string count = $"{Math.Max(1, f.Players)} of {f.Max}";
-                parts.Add(f.Host ? (f.Players <= 1 ? ("Hosting - no one else yet", CardTone.Quiet) : ($"Hosting - {count}", CardTone.Normal))
+                if (f.OpenWorld) parts.Add(f.Players <= 1 ? ("Open world - no one else yet", CardTone.Quiet) : ($"Open world - {count}", CardTone.Normal));
+                else parts.Add(f.Host ? (f.Players <= 1 ? ("Hosting - no one else yet", CardTone.Quiet) : ($"Hosting - {count}", CardTone.Normal))
                                  : ($"With {host} - {count}", CardTone.Normal));
             }
             return parts;

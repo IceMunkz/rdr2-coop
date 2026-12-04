@@ -21,7 +21,7 @@ namespace RDR2Coop.Mod
         static List<string> _lines;
         static List<(string key, string what)> _keys;
         static string _helpLine;
-        static bool _host, _remember;
+        static bool _host, _openWorld, _remember;
         static int _openedAt, _drawnAt;
 
         public static bool IsOpen => _title != null;
@@ -31,12 +31,12 @@ namespace RDR2Coop.Mod
         public static bool Hidden;
 
         /// <summary>Show the card. remember: closing it marks this role as welcomed in RDR2Coop.ini.</summary>
-        public static void Open(KeyBook keys, bool host, string hostName, float leash, bool remember)
+        public static void Open(KeyBook keys, bool host, string hostName, float leash, bool remember, bool openWorld = false)
         {
-            var card = HelpBook.Welcome(keys, host, hostName, leash);
+            var card = HelpBook.Welcome(keys, host, hostName, leash, openWorld);
             _title = card.title; _lines = card.lines; _keys = card.keys;
             _helpLine = "More any time: co-op menu (" + (keys ?? new KeyBook()).MenuKeys + ") / Help";
-            _host = host; _remember = remember;
+            _host = host; _openWorld = openWorld; _remember = remember;
             _openedAt = _drawnAt = Environment.TickCount;
         }
 
@@ -45,7 +45,7 @@ namespace RDR2Coop.Mod
             if (!IsOpen) return;
             _title = null;
             if (!_remember) return;
-            string seen = HelpBook.WelcomeRead(Visuals.WelcomeSeen, _host);
+            string seen = HelpBook.WelcomeRead(Visuals.WelcomeSeen, _host, _openWorld);
             Visuals.WelcomeSeen = seen;   // at once, whether or not the file takes it
             SettingsTab.Save("Visuals", "WelcomeSeen", seen);
         }

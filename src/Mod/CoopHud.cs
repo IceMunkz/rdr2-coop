@@ -45,7 +45,7 @@ namespace RDR2Coop.Mod
             if (!Connected) _connectedSince = -1;
             else if (_connectedSince < 0) _connectedSince = now;
             if (!WelcomeCard.IsOpen && Connected && Visuals.Welcome && now - _connectedSince > WelcomeAfterMs
-                && HelpBook.WelcomeDue(Visuals.WelcomeSeen, _link.IAmHost) && QuietScreen(me))
+                && HelpBook.WelcomeDue(Visuals.WelcomeSeen, _link.IAmHost, Free) && QuietScreen(me))
                 OpenWelcome(true);
             WelcomeCard.Hidden = HUD.IS_PAUSE_MENU_ACTIVE() || CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_OUT() || MissionProbe.InMissionScene
                                  || Cutscenes.Playing || _party.Blacked || _browser.IsOpen || PickList.IsOpen;
@@ -111,6 +111,7 @@ namespace RDR2Coop.Mod
             f.Connecting = _link.State == LinkState.Connecting;
             f.Reconnecting = _reconnect.Waiting && !f.Connected;
             f.Host = _link.IAmHost;
+            f.OpenWorld = Free;
             f.Players = _link.Roster.Count;
             if (!f.Connected) return f;
             if (!f.Host && _link.HostId != 0) f.HostName = _link.NameOf(_link.HostId);
@@ -125,7 +126,7 @@ namespace RDR2Coop.Mod
                     f.HostSilentMs = _groupPause.Holds(e.Id) ? -1 : quiet;   // paused: the pause line says so
                     if (at.HasValue) f.HostDistance = Vec3.Distance(at.Value, r.Last.Position);
                 }
-                else if (f.Host && f.Silent == null && quiet > PlayerCard.LostMs && !_groupPause.Holds(e.Id)) f.Silent = e.Name;
+                else if ((f.Host || f.OpenWorld) && f.Silent == null && quiet > PlayerCard.LostMs && !_groupPause.Holds(e.Id)) f.Silent = e.Name;
             }
             return f;
         }
@@ -133,8 +134,8 @@ namespace RDR2Coop.Mod
         void OpenWelcome(bool remember)
         {
             if (!Connected) return;
-            WelcomeCard.Open(KeyBookNow(), _link.IAmHost, _link.IAmHost || _link.HostId == 0 ? null : _link.NameOf(_link.HostId), GuestTogether.FarM, remember);
-            Log($"welcome card: shown ({(_link.IAmHost ? "host" : "guest")}{(remember ? "" : ", from Help")})");
+            WelcomeCard.Open(KeyBookNow(), _link.IAmHost, _link.IAmHost || _link.HostId == 0 ? null : _link.NameOf(_link.HostId), GuestTogether.FarM, remember, Free);
+            Log($"welcome card: shown ({HelpBook.Role(_link.IAmHost, Free)}{(remember ? "" : ", from Help")})");
         }
 
         // Nothing else on screen or going on: the player is standing about in the world, in control, not in a menu,
@@ -183,6 +184,7 @@ namespace RDR2Coop.Mod
             c.Connected = _link.State == LinkState.Connected;
             c.LinkTrouble = _link.State != LinkState.Connected && _link.State != LinkState.Closed;   // connecting or reconnecting
             c.Host = _link.IAmHost;
+            c.OpenWorld = Free;
             c.Players = _link.Roster.Count;
             c.MeDown = _down.IsDown;
             c.Blacked = _party.Blacked;
@@ -194,7 +196,7 @@ namespace RDR2Coop.Mod
             {
                 if (e.Id == _link.MyId || !_remotes.TryGetValue(e.Id, out var r) || !r.HasLast) continue;
                 if (c.DownPartner == null && (r.Last.Flags & StateFlags.Downed) != 0) c.DownPartner = e.Name;
-                if (now - r.HeardMs > PlayerCard.LostMs && (c.Host || e.Id == _link.HostId)) c.LinkTrouble = true;
+                if (now - r.HeardMs > PlayerCard.LostMs && (c.Host || c.OpenWorld || e.Id == _link.HostId)) c.LinkTrouble = true;
                 if (e.Id == _link.HostId && at.HasValue) c.HostDistance = Vec3.Distance(at.Value, r.Last.Position);
             }
             return c;

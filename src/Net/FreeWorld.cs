@@ -17,7 +17,7 @@ namespace RDR2Coop.Net
         public const byte ModeFreeWorld = 1;             // Welcome: the room is a free world
 
         // A Reject's reason is cut at 32 bytes (Relay.ShortString): older builds show it as "disconnected (refused: ...)".
-        public const string Refusal = "free world: needs a newer mod";
+        public const string Refusal = "open world: needs a newer mod";
 
         /// <summary>Does a free-world server let this Hello in? Its features byte must say it can play one.</summary>
         public static bool Admits(byte features) => (features & FeatureFreeWorld) != 0;

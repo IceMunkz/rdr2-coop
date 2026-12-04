@@ -243,6 +243,7 @@ namespace RDR2Coop.Mod
             _browser = new ServerBrowser(listServer, IsOwnServer, () => _builtIn == null, () => _hostPassword,
                                          () => null, () => { }, _browserKey != Keys.None ? _browserKey : _statusKey,   // no host switch: guests are always with the host (MissionParty.cs)
                                          () => _updater?.MenuLabel, () => _updater?.Begin());
+            ServerBrowser.Hosting = () => _builtIn == null ? (bool?)null : _freeWorldServer;
             _spectate.Key = _teleportKey; ServerBrowser.Extras.Add(new MenuExtra(() => _spectate.MenuLabel, () => _spectate.MenuAct(), help: () => "Watch a partner through their camera while you're down or dead."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _emotes.MenuLabel(_link), () => _emotes.Open(), help: () => "Wave, tip your hat, point, clap and more. Your partners see it."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _groupPause.MenuLabel(_link), () => _groupPause.MenuAct(_link, _clock.ElapsedMilliseconds), help: () => _groupPause.MenuHelp));
@@ -301,7 +302,7 @@ namespace RDR2Coop.Mod
                 () => "The mod is free. Every tip at ko-fi.com/rdr2_coop goes to the Wildlife Conservation Society."));
             ServerBrowser.Status = () => _link == null ? null
                 : _link.State != LinkState.Connected ? (_link.State == LinkState.Closed ? "Not connected: pick a game in Join, or host your own" : "Connecting to the game...")
-                : _link.FreeWorld ? (_link.Roster.Count > 1 ? "You're in a free world (test mode): your own save and story" : "You're in a free world (test mode). Nobody else is here yet")
+                : _link.FreeWorld ? (_link.Roster.Count > 1 ? "You're in an open world (test mode): your own save and story" : "You're in an open world (test mode). Nobody else is here yet")
                 : _link.IAmHost ? (_link.Roster.Count > 1 ? "You're hosting" : "You're hosting. Nobody else is here yet: Invite a friend")
                 : $"You're in {_link.NameOf(_link.HostId)}'s game" + (_party.WithHost ? $": you go with {_link.NameOf(_link.HostId)} into their missions" : ": you're off on your own");
             ServerBrowser.People = () => _link != null && _link.State == LinkState.Connected ? _partyList.People : null;
@@ -428,7 +429,7 @@ namespace RDR2Coop.Mod
                 else if (_builtIn == null) Say("Co-op: connected");   // who's there comes with the roster; a host hears from its own server's note
                 _roster = new List<string>();
                 Log($"joined {server}:{port} as player {_link.MyId}, " + (_link.FreeWorld ? "a free world (no host, our own save)" : $"host {_link.HostId}"));
-                if (_link.FreeWorld) Say("Co-op: a free world (test mode) - you play your own save and story; others' people show where you meet");
+                if (_link.FreeWorld) Say("Co-op: open world (test mode) - you play your own save and story; partners and their people show where you meet");
             };
             _link.RosterChanged += OnRoster;
             _link.Disconnected += reason =>
@@ -655,11 +656,13 @@ namespace RDR2Coop.Mod
 
         // From the server browser: leave the room we're in and host our own
         // game again (our server, our story world).
-        void HostOwn(string password)
+        // openWorld: the kind of game (FreeWorld in RDR2Coop.ini): an open world, or story co-op.
+        void HostOwn(string password, bool openWorld)
         {
             if (string.IsNullOrEmpty(password)) password = _hostPassword;   // Enter on an empty box keeps the saved one
             if (string.IsNullOrEmpty(password)) { Say("Co-op: your game needs a room password to host"); return; }
-            Log("browser: hosting our own game again");
+            Log("browser: hosting our own game again, " + (openWorld ? "an open world (test mode)" : "story co-op"));
+            _freeWorldServer = openWorld;
             _link?.Dispose();
             ClearSession();
             _builtIn?.Dispose();
@@ -668,7 +671,8 @@ namespace RDR2Coop.Mod
             try
             {
                 Ini.SetCoop(_iniPath, new Dictionary<string, string> { { "RunServer", "Yes" }, { "Server", "127.0.0.1" }, { "Port", _hostPort.ToString() },
-                                                                       { "Password", password }, { "HostPassword", password }, { "HostPort", _hostPort.ToString() } });
+                                                                       { "Password", password }, { "HostPassword", password }, { "HostPort", _hostPort.ToString() },
+                                                                       { "FreeWorld", openWorld ? "Yes" : "No" } });
             }
             catch (Exception e) { Log("couldn't save hosting to the settings file: " + e.Message); }
             Connect("127.0.0.1", _hostPort, password);
@@ -676,7 +680,7 @@ namespace RDR2Coop.Mod
 
         void SwitchTo(Room room, string password)
         {
-            if (room.HostHere) { HostOwn(password); return; }
+            if (room.HostHere) { HostOwn(password, room.OpenWorld); return; }
             Log($"browser: joining '{room.Name}' at {room.Address}:{room.Port}");
             _link?.Dispose();
             ClearSession();

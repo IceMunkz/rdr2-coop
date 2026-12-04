@@ -2798,6 +2798,16 @@ static class NetTests
               && !HelpBook.WelcomeDue(" Host , junk", true), "due once per role");
         Check(HelpBook.WelcomeRead("", true) == "host" && HelpBook.WelcomeRead("host", false) == "guest,host" && HelpBook.WelcomeRead("guest,host", false) == "guest,host"
               && HelpBook.WelcomeRead("junk guest", false) == "guest", "remembered, tidy");
+        // Open world: its own topic first, nothing about a host to follow, its own welcome card and role.
+        var ow = HelpBook.Topics(keys, new HelpContext { Connected = true, OpenWorld = true, Players = 3, Blacked = true, HostDistance = 290f });
+        Check(ow[0].Id == "openworld" && !ow.Any(t => t.Id == "story" || t.Id == "leash" || t.Id == "black" || t.Id == "votes") && !ow.Any(t => t.Now),
+              "open world: how it works first; no story, leash, black-screen or vote topics, nothing 'right now' from them");
+        Check(!HelpBook.Topics(keys, guest).Any(t => t.Id == "openworld") && !HelpBook.Topics(keys, new HelpContext()).Any(t => t.Id == "openworld"), "story co-op: no open-world topic");
+        Check(HelpBook.Topics(keys, new HelpContext { Connected = true, OpenWorld = true, MeDown = true })[0].Id == "down", "open world: being down still comes first");
+        var wo = HelpBook.Welcome(keys, false, null, 300f, true);
+        Check(wo.title.Contains("Open world") && !wo.lines.Any(l => l.Contains("300 m") || l.Contains("the host") || l.Contains("Lift the black")) && wo.lines.All(l => l.IndexOfAny(new[] { '<', '>', '~' }) < 0), "the open-world welcome");
+        Check(HelpBook.WelcomeDue("guest,host", false, true) && !HelpBook.WelcomeDue("openworld", false, true) && HelpBook.WelcomeDue("openworld", false)
+              && HelpBook.WelcomeRead("guest", false, true) == "guest,openworld" && HelpBook.Role(true, true) == "openworld", "open world: a role of its own");
     }
 
     static void SessionHudRules()
@@ -2807,6 +2817,11 @@ static class NetTests
         string Line(SessionFacts f, StatusMode m = StatusMode.Yes) => string.Join(" | ", SessionHud.Line(f, m).Select(p => p.text + "/" + p.tone));
         Check(Line(new SessionFacts()) == "", "nothing outside a session");
         Check(Line(new SessionFacts { Connecting = true }) == "Co-op: connecting.../Notice", "connecting");
+        Check(Line(new SessionFacts { Connected = true, OpenWorld = true, Players = 3 }) == "Open world - 3 of 4/Normal"
+              && Line(new SessionFacts { Connected = true, OpenWorld = true, Players = 1 }) == "Open world - no one else yet/Quiet", "open world: no host named");
+        Check(Line(new SessionFacts { Connected = true, OpenWorld = true, Players = 2, HostDistance = 299f, HostSilentMs = 60000 }) == "Open world - 2 of 4/Normal"
+              && Line(new SessionFacts { Connected = true, OpenWorld = true, Players = 2, Silent = "Sadie" }, StatusMode.Alerts) == "No word from Sadie/Notice",
+              "open world: no leash or host alerts, a quiet partner still shows");
         Check(Line(new SessionFacts { Reconnecting = true, Connecting = true }) == "Co-op: reconnecting.../Alert", "reconnecting, said once");
         Check(Line(new SessionFacts { Connected = true, Host = true, Players = 1 }) == "Hosting - no one else yet/Quiet", "a host alone");
         Check(Line(new SessionFacts { Connected = true, Host = true, Players = 3 }) == "Hosting - 3 of 4/Normal", "a host with friends");

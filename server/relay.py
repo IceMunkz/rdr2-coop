@@ -88,7 +88,7 @@ GUEST, HOST = 0, 1
 # Free world (src/Net/FreeWorld.cs is the C# twin: keep them the same).
 FEATURE_FREE_WORLD = 1    # Hello, after the build: the game can play a free world
 MODE_FREE_WORLD = 1       # Welcome, after the host id: this room is one
-FREE_WORLD_REFUSAL = "free world: needs a newer mod"   # a Reject's reason is cut at 32 bytes
+FREE_WORLD_REFUSAL = "open world: needs a newer mod"   # a Reject's reason is cut at 32 bytes
 DAY_SECONDS = 86400
 GAME_SECONDS_PER_REAL_SECOND = 30   # the game's own rate: 2 real seconds a game minute
 CLOCK_START = 9 * 3600
@@ -972,7 +972,7 @@ def main():
     ap.add_argument("--list-key", default=os.environ.get("ROOM_LIST_KEY"),
                     help="the list server's announce key (default: the ROOM_LIST_KEY environment variable)")
     ap.add_argument("--status-file", help="write who's in the room to this JSON file every few seconds")
-    ap.add_argument("--free-world", action="store_true",
+    ap.add_argument("--free-world", "--open-world", dest="free_world", action="store_true",
                     help="test mode: a free world (no host, everyone in their own save, the server's clock)")
     ap.add_argument("--clock", help="free world: the time of day to start at, HH:MM (default: the world file's, else 09:00)")
     ap.add_argument("--world-file", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "free-world.txt"),

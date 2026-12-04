@@ -25,6 +25,7 @@ namespace RDR2Coop.Net
         [DataMember(Name = "version")] public int Version;
         public bool Lan;
         public bool HostHere;   // the browser's "host your own game" row, not a server
+        public bool OpenWorld;  // that row hosts an open world (no host, everyone in their own save) instead of story co-op
         public bool Party;      // the browser's mission party row (host only)
         public bool Update;     // the browser's "Update to x" row
         public bool ByCode;     // the browser's "Join with a code" row

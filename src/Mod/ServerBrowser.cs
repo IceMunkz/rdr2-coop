@@ -47,6 +47,7 @@ namespace RDR2Coop.Mod
         public static readonly List<MenuExtra> Extras = new List<MenuExtra>();
         public static Func<string> Status;   // one line under the title: hosting, in whose game, or connecting
         public static Func<IList<PlayerCard>> People;   // the Players tab's top: one card per player (src/Net/PlayerCard.cs)
+        public static Func<bool?> Hosting;   // our own server runs now: true an open world, false story co-op; null: not hosting
 
         enum Mode { Closed, List, Password, Search, Code }
         const int KeyboardPassword = 2;   // KTEXTTYPE_PASSWORD
@@ -127,7 +128,19 @@ namespace RDR2Coop.Mod
                     }
                 }
             actions.Add(new Room { Name = "Join with a code", Version = Protocol.Version, Max = 4, ByCode = true });
-            try { if (_canHost()) actions.Add(new Room { Name = "Host your own game here", Version = Protocol.Version, Max = 4, HostHere = true }); }
+            // Two kinds of game to host (story co-op, or an open world on our own server); hosting one, the other is a switch.
+            try
+            {
+                bool? hosting = _canHost() ? (bool?)null : Hosting?.Invoke();
+                if (_canHost())
+                {
+                    actions.Add(new Room { Name = "Host story co-op here", Version = Protocol.Version, Max = 4, HostHere = true });
+                    actions.Add(new Room { Name = "Host an open world here (test)", Version = Protocol.Version, Max = 4, HostHere = true, OpenWorld = true });
+                }
+                else if (hosting.HasValue)
+                    actions.Add(hosting.Value ? new Room { Name = "Switch your game to story co-op", Version = Protocol.Version, Max = 4, HostHere = true }
+                                              : new Room { Name = "Switch your game to an open world (test)", Version = Protocol.Version, Max = 4, HostHere = true, OpenWorld = true });
+            }
             catch (Exception e) { errors++; CoopScript.Log($"menu row (host): {e.GetType().Name}: {e.Message}"); }
             if (SafeLabel(_updateLabel, "update", ref errors) != null) actions.Add(new Room { Name = "Update", Version = Protocol.Version, Max = 4, Update = true });
             _rooms = actions;
@@ -539,7 +552,18 @@ namespace RDR2Coop.Mod
             if (r.Party) return ("Friends join your missions", CoopMenu.PartyHelp);
             if (r.ByCode) return ("Join with a code", "Type the join code your friend sent you (from their setup, or their co-op menu / Invite a friend). " +
                                                      "It looks like 100.101.102.103:27460/password.\n\nYou leave the game you're in now.");
-            if (r.HostHere) return ("Host your own game", "Start your own co-op game on this PC: your story, your world. Friends join you with your join code (Players / Invite a friend).");
+            if (r.HostHere)
+            {
+                bool switching = !_canHost();
+                string after = switching ? "\n\nYour server restarts in the new mode; everyone in your game drops for a moment and reconnects by themselves."
+                                         : "\n\nYou leave the game you're in now. Friends join you with your join code (Players / Invite a friend).";
+                return r.OpenWorld
+                    ? ("Open world (test mode)", "A server on this PC with no host: everyone plays their own save, story, missions and money, " +
+                       "rides where they like, and meets the others in one shared world. The server keeps the time of day and what's left " +
+                       "behind. Not yet played in game: send your logs." + after)
+                    : ("Story co-op", "Your story is the shared one: friends play it with you, in your chapter, camp and missions, and stay " +
+                       "near you; your fast travel, cutscenes and missions take them along." + after);
+            }
             if (r.Extra >= 0 && r.Extra < Extras.Count)
             {
                 string help = null;

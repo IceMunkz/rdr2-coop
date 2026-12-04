@@ -3,6 +3,8 @@
 // moment: you're down -> how to get revived; a partner is down -> how to revive them; your screen is black -> how to
 // lift it; you're near the 300 m edge -> what happens; no word from the host -> connection help. Then what fits your
 // role (a host alone: invite a friend; a guest: how story co-op works), then the rest in a fixed order.
+// In an open world (the server mode with no host) "How open world works" replaces the story, leash, black-screen and
+// vote topics, and the welcome card has its own words and its own role ("openworld") in WelcomeSeen.
 // The welcome card shows once per role (guest, host) the first time you're in a session; WelcomeSeen in
 // [Visuals] remembers it. Pure: the tests run it. No ~ < > anywhere: the game reads those as markup, so a menu path is
 // written "co-op menu / Players / Invite a friend".
@@ -16,6 +18,7 @@ namespace RDR2Coop.Net
     public sealed class HelpContext
     {
         public bool Connected, Host, MeDown, Blacked, LinkTrouble;
+        public bool OpenWorld;           // the server runs an open world: no host, no leash, everyone in their own save
         public int Players;
         public string HostName;          // the host's name (a guest's view), null when unknown
         public string DownPartner;       // a partner who's down now, or null
@@ -73,6 +76,13 @@ namespace RDR2Coop.Net
                   "yours, and your own saves are kept safe." +
                   $"\n\nRoam up to {leash} m from {host}. Their fast travel, sleep, cutscenes and missions take you along: your screen goes " +
                   "black for a moment (or the cutscene plays for you too) and you're put next to them. Your own story missions don't start.");
+            Add("openworld", "How open world works",
+                "Everyone here plays their own save: your own story, chapter, missions, money and horse. There's no host and no " +
+                "distance limit: ride where you like, and partners show wherever you meet.\n\nThe people, horses and wagons around " +
+                "you are shared: one game runs each, and when its player rides off another game nearby takes it over, so nobody sees " +
+                "doubles. The server keeps the time of day and remembers what's left behind (bodies, loose horses, wagons) to put back " +
+                "when someone returns.\n\nYour own story missions start as usual; partners nearby see them but can't join them yet. " +
+                "Open world is a test mode: send scripts\\RDR2Coop.log if something looks wrong.");
             Add("keys", "Keys", string.Join("\n", k.List().Select(x => x.key + ": " + x.what)) + "\n\nChange them under [Keys] in scripts\\RDR2Coop.ini.");
             Add("invite", "Invite a friend",
                 "Players / Invite a friend copies your join code (address:port/password) to paste into a private chat: it has your " +
@@ -116,10 +126,11 @@ namespace RDR2Coop.Net
             var now = new List<string>();
             if (c.MeDown) now.Add("down");
             if (c.DownPartner != null) now.Add("revive");
-            if (c.Blacked && !c.Host) now.Add("black");
-            if (NearEdge(c)) now.Add("leash");
+            if (c.Blacked && !c.Host && !c.OpenWorld) now.Add("black");
+            if (!c.OpenWorld && NearEdge(c)) now.Add("leash");
             if (c.LinkTrouble) now.Add("connection");
             var role = !c.Connected ? new[] { "join", "invite" }
+                     : c.OpenWorld ? new[] { "openworld", "keys" }
                      : c.Host ? (c.Players <= 1 ? new[] { "invite", "story" } : new[] { "story", "invite" })
                      : new[] { "story", "keys" };
             var rest = new[] { "story", "keys", "leash", "revive", "down", "black", "ride", "social", "money", "pause", "votes",
@@ -127,18 +138,29 @@ namespace RDR2Coop.Net
             var order = new List<string>();
             foreach (var id in now.Concat(role).Concat(rest)) if (!order.Contains(id)) order.Add(id);
             if (c.Host) order.Remove("black");   // the host's own screen isn't blacked by co-op
+            if (c.OpenWorld) foreach (var id in new[] { "story", "leash", "black", "votes" }) order.Remove(id);   // no host to follow
+            else order.Remove("openworld");
             return order.Select(id => { var t = all[id]; t.Now = now.Contains(id); return t; }).ToList();
         }
 
         // ---- the welcome card ----------------------------------------------------------------------------------------
 
         /// <summary>The welcome card: a title, a few short lines, and the keys to show as caps.</summary>
-        public static (string title, List<string> lines, List<(string key, string what)> keys) Welcome(KeyBook k, bool host, string hostName, float leash = 300f)
+        public static (string title, List<string> lines, List<(string key, string what)> keys) Welcome(KeyBook k, bool host, string hostName, float leash = 300f, bool openWorld = false)
         {
             k = k ?? new KeyBook();
             string h = Plain(hostName).Length == 0 ? "the host" : Plain(hostName), m = ((int)leash).ToString();
             string revive = KeyBook.Has(k.Revive) ? KeyBook.Show(k.Revive) : "the revive key";
-            var lines = host
+            var lines = openWorld
+                ? new List<string>
+                {
+                    "Everyone plays their own save here: your story, missions, money and horse stay yours.",
+                    "No host and no distance limit: ride where you like. Partners show wherever you meet.",
+                    "People, horses and wagons near you are shared, and the server remembers what's left behind.",
+                    "Your own story missions start as usual; partners can't join them yet (test mode).",
+                    $"Down instead of dead: a partner revives you by holding {revive} next to you.",
+                }
+                : host
                 ? new List<string>
                 {
                     "It's your story: friends who join play it with you, in your chapter, camp and missions.",
@@ -160,17 +182,20 @@ namespace RDR2Coop.Net
             keys.Add((k.MenuKeys, "co-op menu and Help"));
             if (KeyBook.Has(k.Chat)) keys.Add((KeyBook.Show(k.Chat), "chat"));
             if (KeyBook.Has(k.Revive)) keys.Add((KeyBook.Show(k.Revive), "revive"));
-            return (host ? "You're hosting story co-op" : $"Story co-op with {h}", lines, keys);
+            return (openWorld ? "Open world (test mode)" : host ? "You're hosting story co-op" : $"Story co-op with {h}", lines, keys);
         }
 
         /// <summary>[Visuals] WelcomeSeen holds the roles already welcomed ("guest", "host"): show the card for this one?</summary>
-        public static bool WelcomeDue(string seen, bool host) => !Roles(seen).Contains(host ? "host" : "guest");
+        public static bool WelcomeDue(string seen, bool host, bool openWorld = false) => !Roles(seen).Contains(Role(host, openWorld));
+
+        /// <summary>The role a welcome card is for: openworld (no host there), host or guest.</summary>
+        public static string Role(bool host, bool openWorld) => openWorld ? "openworld" : host ? "host" : "guest";
 
         /// <summary>The value to write once the card was read.</summary>
-        public static string WelcomeRead(string seen, bool host)
+        public static string WelcomeRead(string seen, bool host, bool openWorld = false)
         {
             var roles = Roles(seen);
-            string r = host ? "host" : "guest";
+            string r = Role(host, openWorld);
             if (!roles.Contains(r)) roles.Add(r);
             return string.Join(",", roles.OrderBy(x => x, StringComparer.Ordinal));
         }
@@ -180,6 +205,6 @@ namespace RDR2Coop.Net
 
         static List<string> Roles(string seen) =>
             (seen ?? "").Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim().ToLowerInvariant())
-                        .Where(s => s == "guest" || s == "host").Distinct().ToList();
+                        .Where(s => s == "guest" || s == "host" || s == "openworld").Distinct().ToList();
     }
 }
