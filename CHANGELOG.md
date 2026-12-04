@@ -10,6 +10,13 @@ the server's relay.py together with the mod.
   N on the countdown are gone (playing apart in one world is for a planned server mode);
   F10 twice > "Lift the black screen" frees a guest stuck on a black screen. test6's free
   roam change (the host's fades leaving guests alone, the fast-travel offer) is undone.
+- Story co-op, arriving next to the host (after their cutscene, loading, fast travel or the 300 m
+  countdown): put where the host is once the screen is black (on a horse they were metres on
+  by then), held still till the ground and the host's interior (a saloon, a shop, a house)
+  have loaded, then landed on clear floor beside them, as the move into the host's story
+  already was: not on a table, wagon, roof or the host. Out of your own wagon first. While
+  the host's cutscene or loading still goes on you stay black till it ends (the screen came
+  back for a moment). The log says how long each arrival waited and where it landed.
 - From Erekle2909's fork (beta.21, from players' logs): a guest now waits 10 s of silence
   before leaving the session (was 8 s) and the server 15 s (was 10 s), so a link that goes
   quiet for a few seconds rides it out; their logs had guests dropped 25-45 s after joining.

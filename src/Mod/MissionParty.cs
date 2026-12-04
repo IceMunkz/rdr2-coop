@@ -72,7 +72,6 @@ namespace RDR2Coop.Mod
         // Our black screen (drawn by the mod: the game's fade covered any text, bug #23), faded in step with the host's.
         const int CoverInMs = 400, CoverOutMs = 700;
         const float JoinDistance = 20f;     // further than this from the host when a transition ends: put next to them
-        const int ArriveMaxMs = 3000;       // waiting for the ground under us after a move, at most
         const int HostDeadMs = 6000;        // dead this long in their mission: failing (DownState may bring a host back before)
         float _alpha;
         long _alphaMs;
@@ -82,6 +81,7 @@ namespace RDR2Coop.Mod
         Arrive _arrive;
         long _arriveMs;
         Vector3 _arriveAt;
+        int _mover;            // what the arrival moved: our horse with us on it, else us
         string _arriveSay;
         bool _down;            // we're down (DownState): a move or the end of a cutscene doesn't hand our controls back
         long _hostMissionMs = -1, _hostDeadSince = -1, _transitionMs;
@@ -380,14 +380,16 @@ namespace RDR2Coop.Mod
                                && (Recent(now, 60000) == TransitionKind.Fail || now - _hostDeadSince > HostDeadMs);
             bool far = dist > FarDistance;
             Near = !far;
+            // Black till the host's cutscene, loading or failed mission is over, unless the guest lifted it from the menu.
+            bool stayCovered = StoryTravel.StayCovered(hostHidden, hostFailing, _lifted);
 
-            if (_arrive != Arrive.None) { ArriveTick(name, now); return; }   // being put next to the host, under the black
+            if (_arrive != Arrive.None) { ArriveTick(name, host, stayCovered, now); return; }   // being put next to the host, under the black
 
             // Rejoin from the menu: next to the host now, behind the black screen.
             if (_rejoinNow)
             {
                 _rejoinNow = false;
-                if (dist > JoinDistance && !hostFailing) { Hide(); BeginArrive(host, $"Co-op: you're with {name} again"); ArriveTick(name, now); return; }
+                if (dist > JoinDistance && !hostFailing) { Hide(); BeginArrive(host, $"Co-op: you're with {name} again"); ArriveTick(name, host, stayCovered, now); return; }
                 Say($"Co-op: you're with {name} again");
             }
 
@@ -413,7 +415,7 @@ namespace RDR2Coop.Mod
                 if (hostFailing && !_upAfter) { _upAfter = true; CoopScript.Log($"together: {name} died in their mission: us held till they're back"); }
                 // Far (the countdown ran out, or the host was moved far off under their fade): over to them now, still
                 // black, so their cutscene can play here too. Not to a dead host: they come back at the checkpoint.
-                if (far && !hostFailing) { BeginArrive(host, null); ArriveTick(name, now); return; }
+                if (far && !hostFailing) { BeginArrive(host, null); ArriveTick(name, host, stayCovered, now); return; }
                 bool cutscene = (host.Flags & StateFlags.InCutscene) != 0;
                 if (cutscene && !hostFailing && Cutscenes.Watching) return;   // the host's cutscene plays here too (Cutscenes.cs): no black screen
                 _coverWanted = true;
@@ -428,7 +430,7 @@ namespace RDR2Coop.Mod
             if (_hidden)
             {
                 // The cutscene or transition is over: join the host while it's still black, then show.
-                if (dist > JoinDistance) { BeginArrive(host, null); ArriveTick(name, now); return; }
+                if (dist > JoinDistance) { BeginArrive(host, null); ArriveTick(name, host, stayCovered, now); return; }
                 Show();
                 return;
             }
@@ -436,41 +438,64 @@ namespace RDR2Coop.Mod
             {
                 Hide();
                 BeginArrive(host, missionNow ? $"Co-op: you're with {name} for their mission" : $"Co-op: back with {name}");
-                ArriveTick(name, now);
+                ArriveTick(name, host, stayCovered, now);
             }
         }
 
-        // Next to the host, once our screen is black: placed, then held still till the ground is there (never more than
-        // ArriveMaxMs), then shown. A tick at a time: the old move waited inside one tick, and nothing was drawn meanwhile.
+        // Next to the host, once our screen is black: placed at the host's spot as it is then, held still till the ground
+        // and the host's interior are there (never more than StoryTravel.GroundWaitMs), landed on clear floor round the
+        // host, then shown (or kept black while the host's cutscene or loading goes on). A tick at a time: the old move
+        // waited inside one tick, and nothing was drawn meanwhile. The rules: src/Net/StoryTravel.cs.
         void BeginArrive(PlayerState host, string say)
         {
             _arrive = Arrive.Waiting;
-            _arriveAt = Beside(host, _myId);
+            _arriveAt = Beside(host, _myId);   // for now: placed where the host is once the screen is black
             _arriveSay = say;
         }
 
-        void ArriveTick(string name, long now)
+        // host: the host's latest state; stayCovered: their cutscene, loading or failed mission goes on (StoryTravel.StayCovered).
+        void ArriveTick(string name, PlayerState host, bool stayCovered, long now)
         {
             _coverWanted = true;
             _line1 = $"joining {name}"; _line2 = null;
             var me = Game.Player.Character;
-            int mover = RideDouble.Mover(me);
-            STREAMING.REQUEST_COLLISION_AT_COORD(_arriveAt);
+            var hostAt = CoopScript.ToGame(host.Position);
             if (_arrive == Arrive.Waiting)
             {
                 if (_alpha < 255f) return;   // not till the screen is black
+                // Out of a wagon or boat of our own first: the move is ours, not the vehicle's (a ped moved from a seat
+                // can take it along or be left half in it).
+                if (PED.IS_PED_IN_ANY_VEHICLE(me.Handle, false)) TASK.CLEAR_PED_TASKS_IMMEDIATELY(me.Handle, false, true);
+                _mover = RideDouble.Mover(me);
+                _arriveAt = Beside(host, _myId);   // where the host is now: on a horse or a train they're metres on since the fade began
                 EnsureWorldZone(_arriveAt);
-                ENTITY.SET_ENTITY_COORDS(mover, _arriveAt, false, false, false, false);
-                ENTITY.FREEZE_ENTITY_POSITION(mover, true);   // our horse too, till the ground loads
+                STREAMING.REQUEST_COLLISION_AT_COORD(_arriveAt);
+                ENTITY.SET_ENTITY_COORDS(_mover, _arriveAt, false, false, false, false);
+                ENTITY.FREEZE_ENTITY_POSITION(_mover, true);   // our horse too, till the ground loads
                 _arrive = Arrive.Placed; _arriveMs = now;
-                CoopScript.Log($"together: moved next to the host at {_arriveAt}");
+                CoopScript.Log($"together: moved next to the host at {_arriveAt}" + (_mover != me.Handle ? " (on our horse)" : ""));
                 return;
             }
-            if (!ENTITY.HAS_COLLISION_LOADED_AROUND_ENTITY(mover) && now - _arriveMs < ArriveMaxMs) return;
-            SnapToGround(mover, _arriveAt);
-            if (mover != me.Handle) ENTITY.FREEZE_ENTITY_POSITION(mover, false);
+            if (!Peds.Exists(_mover)) _mover = me.Handle;
+            STREAMING.REQUEST_COLLISION_AT_COORD(hostAt);
+            // The host inside (a saloon, a shop, a house): its floor loads after the map's, and a guest landed before it
+            // fell through. GET_INTERIOR_AT_COORDS is 0 outdoors.
+            int interior = INTERIOR.GET_INTERIOR_AT_COORDS(hostAt.X, hostAt.Y, hostAt.Z);
+            bool inside = interior != 0 && INTERIOR.IS_VALID_INTERIOR(interior);
+            bool groundLoaded = ENTITY.HAS_COLLISION_LOADED_AROUND_ENTITY(_mover), interiorReady = !inside || INTERIOR.IS_INTERIOR_READY(interior);
+            long since = now - _arriveMs;
+            if (StoryTravel.AfterPlaced(since, groundLoaded, interiorReady) == ArriveStep.Wait) return;
+            // Clear floor round the host at their level (Mod/Landing.cs: not on a table, wagon, horse, roof or the host),
+            // else the ground under the spot (Erekle2909's fork lands its party moves the same way).
+            bool landed = LandingSpot.Land(_mover, hostAt, host.Heading, _myId, "together");
+            if (!landed) SnapToGround(_mover, _arriveAt);
+            if (_mover != me.Handle) ENTITY.FREEZE_ENTITY_POSITION(_mover, false);
             _arrive = Arrive.None;
+            CoopScript.Log($"together: arrived after {since} ms (ground {(groundLoaded ? "loaded" : "not loaded")}"
+                           + (inside ? $", interior {(interiorReady ? "ready" : "not ready")}" : "") + $", {(landed ? "clear floor" : "ground under the spot")}"
+                           + (stayCovered ? "; the host's cutscene or loading goes on: still black" : "") + ")");
             HorseAlong.Follow("moved to the host");
+            if (stayCovered) return;   // the hidden branch keeps us black and still till the host's is over
             Show();
             if (_arriveSay != null) Say(_arriveSay);
         }
@@ -524,7 +549,7 @@ namespace RDR2Coop.Mod
 
         void CancelArrive()
         {
-            if (_arrive == Arrive.Placed) ENTITY.FREEZE_ENTITY_POSITION(RideDouble.Mover(Game.Player.Character), false);
+            if (_arrive == Arrive.Placed && Peds.Exists(_mover) && _mover != Game.Player.Character.Handle) ENTITY.FREEZE_ENTITY_POSITION(_mover, false);   // us: Show() unfreezes
             _arrive = Arrive.None;
         }
 

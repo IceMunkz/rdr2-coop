@@ -58,6 +58,7 @@ static class NetTests
         Run("together: the mission countdown, N stays, Y goes now, no 5-minute hold", ComeAlongRules);
         Run("together: a guest is with the host by default, goes off and rejoins from the menu, rides back, host alone, new host", GuestTogetherRules);
         Run("together: locked to the host, past 300 m brought back, a silent host, the notice, the host's guest list", TogetherRules);
+        Run("story travel: the arrival waits for the ground and the host's interior (3 s at most), black while the host's cutscene goes on", StoryArriveRules);
         Run("appearance round trip, signature notices changes", AppearanceRoundTrip);
         Run("wear: water wets, it dries, stand-ins dressed again only on real changes", WearRules);
         Run("emotes: a stand-in plays the scenario only while its player stands by it", EmoteWant);
@@ -5663,6 +5664,17 @@ static class NetTests
         Check(Together.Guests(new byte[] { 1 }, 1, solo).Count == 0, "alone: nobody");
         Check(GuestTogether.FarM == Authority.LeaveRadius && StoryPull.NextToM <= GuestTogether.BackM, "far is where the host's world ends; back is a bit more than next to them");
     }
+    static void StoryArriveRules()
+    {
+        Check(StoryTravel.AfterPlaced(0, false, true) == ArriveStep.Wait && StoryTravel.AfterPlaced(StoryTravel.GroundWaitMs - 1, false, true) == ArriveStep.Wait, "the ground not loaded yet: wait under the black screen");
+        Check(StoryTravel.AfterPlaced(100, true, false) == ArriveStep.Wait, "the host's interior not loaded yet: wait (a guest landed before its floor fell through)");
+        Check(StoryTravel.AfterPlaced(100, true, true) == ArriveStep.Land, "ground and interior there: land at once");
+        Check(StoryTravel.AfterPlaced(StoryTravel.GroundWaitMs, false, false) == ArriveStep.Land, "never more than 3 s: land on what there is");
+        Check(StoryTravel.StayCovered(true, false, false) && StoryTravel.StayCovered(false, true, false), "the host's cutscene or loading, or their failed mission, goes on: still black after the move");
+        Check(!StoryTravel.StayCovered(false, false, false), "the host is back: the screen lifts");
+        Check(!StoryTravel.StayCovered(true, true, true), "lifted from the menu: never black again for this one");
+    }
+
     static void OnlineRoomIsNotExtra()
     {
         var json = System.Text.Encoding.UTF8.GetBytes("{\"rooms\":[{\"name\":\"Anu\",\"ip\":\"10.0.0.9\",\"port\":27460,\"players\":1,\"max\":4,\"version\":13}]}");
