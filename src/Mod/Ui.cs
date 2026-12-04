@@ -10,6 +10,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using RDR2.Native;
+using RDR2Coop.Net;
 
 namespace RDR2Coop.Mod
 {
@@ -154,22 +155,48 @@ namespace RDR2Coop.Mod
             return true;
         }
 
-        // Text cut into lines of at most `width` characters, at spaces.
-        public static List<string> Wrap(string text, int width)
+        // Text cut into lines of at most `width` characters, at spaces (a word longer than a line is split: src/Net/TextFit.cs).
+        public static List<string> Wrap(string text, int width) => TextFit.WrapChars(text, width);
+
+        // ---- measured text (estimates: src/Net/TextFit.cs) ----------------------------------------------------------
+
+        // The font a text is drawn in, as TextFit knows it: the game's default font when GameFont=False.
+        public static UiFont FontOf(string font) => !Visuals.GameFont || font == null ? UiFont.Plain : font == TitleFont ? UiFont.Title : UiFont.Body;
+
+        /// <summary>Estimated width of text on the 1280x720 grid.</summary>
+        public static float Width(string text, float scale, string font = BodyFont) => TextFit.Width(text, scale, FontOf(font));
+
+        /// <summary>The text cut with "..." to fit maxW grid pixels.</summary>
+        public static string Fit(string text, float maxW, float scale, string font = BodyFont) => TextFit.Fit(text, maxW, scale, FontOf(font));
+
+        /// <summary>Lines no wider than maxW grid pixels.</summary>
+        public static List<string> WrapW(string text, float maxW, float scale, string font = BodyFont) => TextFit.Wrap(text, maxW, scale, FontOf(font));
+
+        /// <summary>Text on the grid that ends at right (an estimate: it can land a few pixels off).</summary>
+        public static void TextRight(string text, float right, float y, float scale, Color c, string font = BodyFont) =>
+            TextAt(text, right - Width(text, scale, font), y, scale, c, font);
+
+        /// <summary>A key cap on the grid, as the game's menus show keys: parchment, dark letters. Returns its width.</summary>
+        public static float Cap(string key, float x, float y, float h = 24f)
         {
-            var lines = new List<string>();
-            foreach (var para in (text ?? "").Split('\n'))
-            {
-                var line = new StringBuilder();
-                foreach (var word in para.Split(' '))
-                {
-                    if (line.Length > 0 && line.Length + 1 + word.Length > width) { lines.Add(line.ToString()); line.Clear(); }
-                    if (line.Length > 0) line.Append(' ');
-                    line.Append(word);
-                }
-                lines.Add(line.ToString());
-            }
-            return lines;
+            key = key ?? "";
+            float s = CapScale(key), tw = Width(key, s, TitleFont), w = CapWidth(key, h);
+            Box(x, y, w, h, Theme.KeyCap);
+            TextAt(key, x + (w - tw) / 2f, y + (h - 24f) / 2f + (key.Length == 1 ? 0f : 2f), s, Theme.KeyText, TitleFont);
+            return w;
+        }
+
+        static float CapScale(string key) => key.Length == 1 ? 0.34f : 0.26f;   // a single letter reads better a little bigger
+
+        /// <summary>A key cap's width, without drawing it.</summary>
+        public static float CapWidth(string key, float h = 24f) => Math.Max(h + 2f, 12f + Width(key ?? "", CapScale(key ?? ""), TitleFont));
+
+        /// <summary>A bar on the grid filled to fraction (0-1) from the left: health, a countdown.</summary>
+        public static void Bar(float x, float y, float w, float h, float fraction, Color fill, Color back)
+        {
+            Box(x, y, w, h, back);
+            float f = Math.Max(0f, Math.Min(1f, fraction));
+            if (f > 0f) Box(x, y, w * f, h, fill);
         }
 
         [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr owner);
@@ -220,5 +247,25 @@ namespace RDR2Coop.Mod
             for (int i = 0; i < lines.Count; i++)
                 Text(lines[i].text, x / 1280f, (y + i * line) / 720f, i == 0 ? 0.40f : 0.36f, lines[i].color);
         }
+    }
+
+    // The co-op UI's colours, the game's pause menu's: near-black ink, bone and cream text, ash for the quiet parts,
+    // Rockstar red for what's chosen, parchment key caps. Alerts (down, lost) are a warm orange, notices a pale gold,
+    // good news a muted green.
+    static class Theme
+    {
+        public static readonly Color Cream = Color.FromArgb(255, 237, 233, 223), Text = Color.FromArgb(255, 220, 216, 206),   // bone
+                                     Dim = Color.FromArgb(255, 148, 143, 134), Faint = Color.FromArgb(255, 104, 100, 94),     // ash
+                                     Red = Color.FromArgb(255, 176, 26, 24), Back = Color.FromArgb(238, 10, 9, 8),             // Rockstar red, ink
+                                     Ink = Color.FromArgb(248, 8, 7, 6), Glass = Color.FromArgb(140, 10, 9, 8), Card = Color.FromArgb(170, 26, 25, 23),
+                                     Chosen = Color.FromArgb(200, 58, 55, 50), KeyCap = Color.FromArgb(255, 214, 211, 204),   // parchment
+                                     KeyText = Color.FromArgb(255, 22, 21, 19), Rule = Color.FromArgb(255, 79, 75, 69),       // smoke
+                                     Alert = Color.FromArgb(255, 222, 110, 70), Notice = Color.FromArgb(255, 226, 190, 120),
+                                     Good = Color.FromArgb(255, 150, 176, 120), Parchment = Color.FromArgb(255, 232, 214, 170),
+                                     Panel = Color.FromArgb(205, 10, 9, 8), BarBack = Color.FromArgb(170, 60, 57, 52),
+                                     Health = Color.FromArgb(255, 196, 60, 48);
+
+        /// <summary>A colour at a fraction of its opacity.</summary>
+        public static Color Fade(Color c, float a) => Color.FromArgb((int)(c.A * Math.Max(0f, Math.Min(1f, a))), c.R, c.G, c.B);
     }
 }

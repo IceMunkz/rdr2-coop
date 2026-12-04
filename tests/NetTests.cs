@@ -28,6 +28,7 @@ static class NetTests
         Run("co-op text: who came and went, why the link dropped, the status line, plain lines", CoopTextLines);
         Run("co-op menu: four tabs, each row in its own, the keys list", CoopMenuTabs);
         Run("F10 > Settings: rows read like the mod reads the file; slow motion cycles; text kept to one line", SettingsRowRules);
+        Run("text fitting: widths by letter, cut with ..., wrapped by width, long words split", TextFitRules);
         Run("name tags: ~codes~ out, long names cut, smaller further away", NameTagText);
         Run("honor on name tags: the game's 16 steps, labels, the notice round trip, junk refused", HonorOnTags);
         Run("nemesis tags: round trip, cleaned, under a notice's size, ranks and whose nemesis from enRage's lines", NemesisTags);
@@ -2597,6 +2598,37 @@ static class NetTests
         string keys = CoopText.KeysHelp("F10", "T", "F7", "F9", "Insert");
         Check(keys.StartsWith("F10: ") && keys.Contains("T: chat") && keys.Contains("F7: revive") && keys.Contains("Y / N") && !keys.EndsWith("\n"), keys);
         Check(!CoopText.KeysHelp("F10", null, "F7", "None", "Insert").Contains("chat") && !CoopText.KeysHelp("F10", null, "F7", "None", null).Contains("None"), "keys switched off are left out");
+    }
+
+    static void TextFitRules()
+    {
+        Check(TextFit.Width("", 1f) == 0f && TextFit.Width(null, 1f) == 0f, "nothing is no width");
+        Check(TextFit.Width("mmmm", 0.3f) > TextFit.Width("iiii", 0.3f) * 2.5f, "m is far wider than i");
+        Check(TextFit.Width("ABC", 0.3f) > TextFit.Width("abc", 0.3f), "capitals are wider in the body font");
+        Check(Math.Abs(TextFit.Width("ABC", 0.3f, UiFont.Title) - TextFit.Width("abc", 0.3f, UiFont.Title)) < 0.01f, "the title font is all capitals");
+        Check(TextFit.Width("hello", 0.5f) * 2 - TextFit.Width("hello", 1f) < 0.01f, "width scales with size");
+        Check(TextFit.Width("hello", 0.3f, UiFont.Plain) > TextFit.Width("hello", 0.3f), "the plain font is wider");
+        // A sentence comes out near the old guess (22 px a character at scale 1), so boxes sized before still fit.
+        string s = "Your screen back now, if it's stuck black.";
+        float w = TextFit.Width(s, 1f), old = s.Length * 22f;
+        Check(w > old * 0.75f && w < old * 1.1f, $"a sentence near the old guess: {w} vs {old}");
+        Check(TextFit.Fit("short", 500f, 0.3f) == "short", "fits: whole");
+        string cut = TextFit.Fit("Friends join your missions when the host starts one", 200f, 0.34f);
+        Check(cut.EndsWith("...") && TextFit.Width(cut, 0.34f) <= 200f && cut.Length > 10, "cut to fit: " + cut);
+        Check(!cut.Contains(" ..."), "no space before the dots: " + cut);
+        Check(TextFit.Fit("Supercalifragilistic", 80f, 0.34f).EndsWith("...") && TextFit.Width(TextFit.Fit("Supercalifragilistic", 80f, 0.34f), 0.34f) <= 80f, "one long word cut mid-word");
+        Check(TextFit.Fit("anything", 1f, 0.34f) == "", "no room at all: nothing");
+        var lines = TextFit.Wrap("Story co-op keeps everyone with the host. Stray past 300 m and a countdown brings you back.", 220f, 0.32f);
+        Check(lines.Count >= 3 && lines.All(l => TextFit.Width(l, 0.32f) <= 220f), "wrapped by width: " + string.Join(" | ", lines));
+        Check(string.Join(" ", lines) == "Story co-op keeps everyone with the host. Stray past 300 m and a countdown brings you back.", "no words lost");
+        var para = TextFit.Wrap("one\ntwo", 500f, 0.3f);
+        Check(para.Count == 2 && para[0] == "one" && para[1] == "two", "\\n starts a line");
+        var code = TextFit.Wrap("Code: 100.101.102.103:27460/Ab3dE7fG9hJ2kL4mAb3dE7fG9hJ2kL4m", 150f, 0.32f);
+        Check(code.All(l => TextFit.Width(l, 0.32f) <= 150f) && string.Concat(code).Replace("Code:", "Code: ") .Contains("27460/Ab3dE7"), "a join code longer than a line is split: " + string.Join(" | ", code));
+        var chars = TextFit.WrapChars("aaaa bbbbbbbbbbbb cc", 5);
+        Check(chars.All(l => l.Length <= 5) && string.Concat(chars).Replace(" ", "") == "aaaabbbbbbbbbbbbcc", "by characters too: " + string.Join("|", chars));
+        Check(TextFit.WrapChars("Ann and Bob", 46).Count == 1 && TextFit.WrapChars(null, 10).Count == 1, "short and empty");
+        Check(Math.Abs(TextFit.RightX("abc", 1000f, 0.3f) + TextFit.Width("abc", 0.3f) - 1000f) < 0.01f, "right-aligned text ends at the edge");
     }
 
     static void NameTagText()
