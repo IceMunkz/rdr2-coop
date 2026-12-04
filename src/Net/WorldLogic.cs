@@ -26,6 +26,10 @@ namespace RDR2Coop.Net
 
         public int GraveCount => _grave.Count;
 
+        /// <summary>Free world: new ids come from the server's blocks (IdPool.Next) instead of our own counter; 0 from
+        /// it means none left, and IdFor returns 0 (the entity waits for the next block).</summary>
+        public Func<ushort> Allocate;
+
         public ushort IdFor(int handle, long nowMs)
         {
             if (_byHandle.TryGetValue(handle, out var id)) return id;
@@ -34,9 +38,40 @@ namespace RDR2Coop.Net
                 _grave.Remove(handle);
                 if (!_byHandle.ContainsValue(g.Id)) { _byHandle[handle] = g.Id; return g.Id; }
             }
-            do { id = _next++; if (_next == 0) _next = 1; } while (_byHandle.ContainsValue(id));
+            if (Allocate != null)
+            {
+                do { id = Allocate(); } while (id != 0 && _byHandle.ContainsValue(id));
+                if (id == 0) return 0;
+            }
+            else do { id = _next++; if (_next == 0) _next = 1; } while (_byHandle.ContainsValue(id));
             _byHandle[handle] = id;
             return id;
+        }
+
+        /// <summary>Free world: this handle goes by this id from now on (an entity handed to us keeps its server id).</summary>
+        public void Assign(int handle, ushort id)
+        {
+            if (id == 0) return;
+            foreach (var h in _byHandle.Where(kv => kv.Value == id && kv.Key != handle).Select(kv => kv.Key).ToList()) _byHandle.Remove(h);
+            foreach (var h in _grave.Where(kv => kv.Value.Id == id).Select(kv => kv.Key).ToList()) _grave.Remove(h);
+            _grave.Remove(handle);
+            _byHandle[handle] = id;
+        }
+
+        /// <summary>Free world: no longer ours (handed to another game): forgotten at once, no graveyard (it mustn't come
+        /// back under this id from our side).</summary>
+        public void Release(int handle)
+        {
+            _byHandle.Remove(handle);
+            _grave.Remove(handle);
+        }
+
+        /// <summary>Everything forgotten (the id source changes: a free world joined or left).</summary>
+        public void Reset()
+        {
+            _byHandle.Clear();
+            _grave.Clear();
+            _next = 1;
         }
 
         public bool TryGet(int handle, out ushort id) => _byHandle.TryGetValue(handle, out id);

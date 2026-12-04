@@ -356,5 +356,61 @@ namespace RDR2Coop.Net
         public const float LastingScan = 150f;       // lasting entities this close are reported even with nobody linked
 
         public static GoneReason WhyGone(float distanceToPlayer) => distanceToPlayer < DestroyedWithin ? GoneReason.Destroyed : GoneReason.Culled;
+
+        /// <summary>A streamed NPC or animal as the record's entry. horse: a horse's model; ridden: someone rides it;
+        /// scripted: a game script's own (a mission entity, a known mission role). A player's horse, a mission's ally or
+        /// anyone blipped counts as the mission's too: never handed over, never kept.</summary>
+        public static FwEntry FromState(EntityState e, bool horse, bool ridden, bool scripted)
+        {
+            var flags = FwEntityFlags.None;
+            if (e.Dead) flags |= FwEntityFlags.Dead;
+            if (scripted || (e.Flags & (EntityFlags.PlayerHorse | EntityFlags.Protected | EntityFlags.Blipped)) != 0) flags |= FwEntityFlags.Mission;
+            if (ridden) flags |= FwEntityFlags.Ridden;
+            var kind = (e.Flags & EntityFlags.Animal) == 0 ? FwEntityKind.Human : horse ? FwEntityKind.Horse : FwEntityKind.Animal;
+            return new FwEntry { Id = e.Id, Kind = kind, Flags = flags, Model = e.Model, Position = e.Position, Heading = e.Heading };
+        }
+
+        /// <summary>A streamed wagon, cart or boat (a player in it, or a mission's: the mission's own).</summary>
+        public static FwEntry FromVehicle(VehicleState v, bool scripted)
+        {
+            var flags = FwEntityFlags.None;
+            if ((v.Flags & VehicleFlags.Destroyed) != 0) flags |= FwEntityFlags.Dead;
+            if (scripted || (v.Flags & VehicleFlags.Blipped) != 0) flags |= FwEntityFlags.Mission;
+            return new FwEntry { Id = v.Id, Kind = FwEntityKind.Vehicle, Flags = flags, Model = v.Model, Position = v.Position, Heading = v.Rotation.Z };
+        }
+    }
+
+    // The game's reports to the server, once a second: everything it owns and streams (Report), and what it streamed
+    // last time and doesn't now (Gone: destroyed if it vanished near our player, else culled). An empty Report still
+    // goes: it tells the server we're reporting, so what we stopped naming goes stale there.
+    public sealed class FwReporter
+    {
+        public const int EveryMs = 1000;
+
+        Dictionary<ushort, Vec3> _last = new Dictionary<ushort, Vec3>();
+        long _sentMs = long.MinValue / 2;
+
+        public bool Due(long nowMs) => nowMs - _sentMs >= EveryMs;
+
+        /// <summary>This round's bodies to send. handedAway: ids we gave another game since (no Gone for those).</summary>
+        public List<byte[]> Round(IList<FwEntry> current, Vec3 me, long nowMs, ICollection<ushort> handedAway = null)
+        {
+            _sentMs = nowMs;
+            var bodies = new List<byte[]>();
+            var batches = FreeWorldWire.Batches(current, FreeWorldWire.MaxEntries);
+            if (batches.Count == 0) bodies.Add(FreeWorldWire.Entries(FwKind.Report, new FwEntry[0]));
+            foreach (var b in batches) bodies.Add(FreeWorldWire.Entries(FwKind.Report, b));
+            var now = new Dictionary<ushort, Vec3>();
+            foreach (var e in current) now[e.Id] = e.Position;
+            var gone = new List<KeyValuePair<ushort, GoneReason>>();
+            foreach (var kv in _last)
+                if (!now.ContainsKey(kv.Key) && (handedAway == null || !handedAway.Contains(kv.Key)))
+                    gone.Add(new KeyValuePair<ushort, GoneReason>(kv.Key, FreeWorldRules.WhyGone(Vec3.Distance(kv.Value, me))));
+            foreach (var b in FreeWorldWire.Batches(gone, FreeWorldWire.MaxIds)) bodies.Add(FreeWorldWire.Gone(b));
+            _last = now;
+            return bodies;
+        }
+
+        public void Clear() { _last.Clear(); _sentMs = long.MinValue / 2; }
     }
 }

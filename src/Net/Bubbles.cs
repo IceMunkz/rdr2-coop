@@ -25,8 +25,13 @@ namespace RDR2Coop.Net
             return d <= LinkAt || (wasLinked && d <= UnlinkAt);
         }
 
-        /// <summary>Who spawns ambient life in an overlap: the host, then the lowest id (Authority's own order).</summary>
-        public static bool Outranks(byte other, byte me, byte host) => Authority.Better(other, me, host);
+        /// <summary>Free world: the server's spawn order (FwKind.Rank: a player in a story mission, then the one settled
+        /// longest); null in story co-op.</summary>
+        public static IList<byte> Order;
+
+        /// <summary>Who spawns ambient life in an overlap: the host, then the lowest id (Authority's own order); in a free
+        /// world, the server's order.</summary>
+        public static bool Outranks(byte other, byte me, byte host) => Order != null ? SpawnRank.Outranks(Order, other, me) : Authority.Better(other, me, host);
 
         /// <summary>Should our game stop spawning ambient life: a linked, higher-priority player within SpawnBlock.</summary>
         public static bool BlockSpawning(byte me, Vec3 myPos, byte host, IDictionary<byte, OtherPlayer> linked)

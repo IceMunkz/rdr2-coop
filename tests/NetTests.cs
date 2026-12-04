@@ -151,6 +151,9 @@ static class NetTests
         Run("free world record: culled, destroyed and stale; kept ones put back near a player; claims; mission entities", FreeWorldRecordLasting);
         Run("free world record: spawn order sent, ids leased, the world file round trip", FreeWorldRecordRankAndFile);
         Run("free world relay: ids at join, positions to the referee, offers routed, a leaver's things offered before the roster, a rebind keeps its own", FreeWorldRelayRecord);
+        Run("free world game side: entity ids from the server's blocks, a handed entity keeps its id, given away forgotten at once", FreeWorldEntityIds);
+        Run("free world game side: reports once a second, Gone for what left (destroyed near us, else culled), entries from the stream", FreeWorldReports);
+        Run("free world game side: the server's spawn order decides who outranks whom in an overlap", FreeWorldSpawnOrder);
         Run("law: crime and lawmen hashes are the game's own names", LawHashes);
         Run("law: who gets charged with what", LawCharges);
         Run("law: notice text round trip, bad text refused", LawNoticeText);
@@ -6933,5 +6936,74 @@ static class NetTests
         const string twin = "rdr2coop-world 1\nclock 21605\ne 300 3 0 2882343476 1.50 0.00 0.00 90.0 3600\ne 302 4 1 2882343476 -3.25 0.00 0.00 90.0 21600\n";
         var tw = new WorldRecord();
         Check(tw.Load(twin, 0) == 21605 && tw.Save(21605, 0) == twin, "the same world file as relay.py's (server/test_relay.py has this one too)");
+    }
+
+    static void FreeWorldEntityIds()
+    {
+        var pool = new IdPool();
+        var ids = new EntityIds { Allocate = pool.Next };
+        Check(ids.IdFor(10, 0) == 0 && !ids.TryGet(10, out _), "no block yet: no id, nothing kept");
+        pool.Add(512, 3);
+        Check(ids.IdFor(10, 0) == 512 && ids.IdFor(11, 0) == 513 && ids.IdFor(10, 0) == 512, "ids from the block, each once");
+        ids.Assign(20, 700);
+        Check(ids.IdFor(20, 0) == 700 && ids.HandleFor(700) == 20, "handed to us: it keeps the server's id");
+        ids.Assign(21, 700);
+        Check(ids.HandleFor(700) == 21 && !ids.TryGet(20, out _), "one handle an id");
+        ids.KeepOnly(new[] { 10, 21 }, 0);
+        Check(ids.IdFor(11, 1000) == 513, "the graveyard still gives a returning handle its id");
+        ids.Release(10);
+        Check(!ids.TryGet(10, out _) && ids.IdFor(10, 1000) == 514, "given away: forgotten at once, a new id if it ever comes back");
+        Check(ids.IdFor(30, 1000) == 0, "the block used up: none until the next");
+        ids.Reset();
+        Check(!ids.TryGet(21, out _) && ids.GraveCount == 0, "reset: all forgotten");
+        var story = new EntityIds();
+        Check(story.IdFor(1, 0) == 1 && story.IdFor(2, 0) == 2, "story co-op: our own counter as before");
+    }
+
+    static void FreeWorldReports()
+    {
+        var r = new FwReporter();
+        Check(r.Due(0), "due at once");
+        var first = r.Round(new FwEntry[0], V(0), 0);
+        Check(first.Count == 1 && FreeWorldWire.ReadEntries(first[0], FwKind.Report, out var none) && none.Count == 0, "nothing owned: an empty report all the same");
+        Check(!r.Due(999) && r.Due(1000), "once a second");
+        var many = Enumerable.Range(0, 60).Select(i => FwE((ushort)(300 + i), i)).ToList();
+        var two = r.Round(many, V(0), 1000);
+        Check(two.Count == 2 && two.TrueForAll(b => FreeWorldWire.KindOf(b) == FwKind.Report), "60 entries: two reports");
+        var left = many.Where(x => x.Id != 300 && x.Id != 359 && x.Id != 358).ToList();
+        var bodies = r.Round(left, V(-50), 2000, new[] { (ushort)358 });
+        var gone = bodies.Where(b => FreeWorldWire.KindOf(b) == FwKind.Gone).ToList();
+        Check(gone.Count == 1 && FreeWorldWire.ReadGone(gone[0], out var g) && g.Count == 2
+              && g.Exists(x => x.Key == 300 && x.Value == GoneReason.Destroyed) && g.Exists(x => x.Key == 359 && x.Value == GoneReason.Culled),
+              "gone: near us destroyed, far culled; the one we handed away not said");
+        Check(r.Round(left, V(0), 3000).All(b => FreeWorldWire.KindOf(b) == FwKind.Report), "said once");
+        var person = new EntityState { Id = 5, Model = 9, Position = V(3), Heading = 45, Flags = EntityFlags.Dead };
+        var e = FreeWorldRules.FromState(person, false, false, false);
+        Check(e.Kind == FwEntityKind.Human && e.Dead && !e.Mission && e.Position.X == 3 && e.Heading == 45, "a body");
+        var horse = new EntityState { Id = 6, Flags = EntityFlags.Animal };
+        Check(FreeWorldRules.FromState(horse, true, true, false).Kind == FwEntityKind.Horse && FreeWorldRules.FromState(horse, true, true, false).Flags == FwEntityFlags.Ridden, "a ridden horse");
+        Check(FreeWorldRules.FromState(horse, false, false, false).Kind == FwEntityKind.Animal, "an animal");
+        Check(FreeWorldRules.FromState(new EntityState { Id = 7, Flags = EntityFlags.Animal | EntityFlags.PlayerHorse }, true, false, false).Mission
+              && FreeWorldRules.FromState(new EntityState { Id = 8, Flags = EntityFlags.Protected }, false, false, false).Mission
+              && FreeWorldRules.FromState(person, false, false, true).Mission, "a player's horse, a mission's ally, a script's own: the mission's");
+        var wagon = FreeWorldRules.FromVehicle(new VehicleState { Id = 9, Model = 4, Position = V(7), Rotation = new Vec3(0, 0, 90), Flags = VehicleFlags.Draft }, false);
+        Check(wagon.Kind == FwEntityKind.Vehicle && wagon.Flags == FwEntityFlags.None && wagon.Heading == 90 && Lasting.Of(wagon.Kind, wagon.Flags), "a wagon lasts");
+        Check(FreeWorldRules.FromVehicle(new VehicleState { Id = 9, Flags = VehicleFlags.Blipped }, false).Mission, "a mission's wagon doesn't");
+    }
+
+    static void FreeWorldSpawnOrder()
+    {
+        try
+        {
+            Check(Bubbles.Outranks(2, 1, 2) && Bubbles.Outranks(1, 2, 0) && !Bubbles.Outranks(2, 1, 0), "story co-op: the host, then the lowest id");
+            Bubbles.Order = new byte[] { 3, 1, 2 };
+            Check(Bubbles.Outranks(3, 1, 0) && !Bubbles.Outranks(1, 3, 0) && Bubbles.Outranks(1, 2, 0), "free world: the server's order");
+            Check(Bubbles.Outranks(2, 9, 0) && !Bubbles.Outranks(9, 2, 0), "a player the order doesn't name yet comes last");
+            var linked = new System.Collections.Generic.Dictionary<byte, OtherPlayer> { { 3, new OtherPlayer { Position = V(50) } } };
+            Check(Bubbles.BlockSpawning(1, V(0), 0, linked), "near the first in the order: we stop spawning");
+            Bubbles.Order = new byte[] { 1, 3 };
+            Check(!Bubbles.BlockSpawning(1, V(0), 0, linked), "first ourselves: we spawn");
+        }
+        finally { Bubbles.Order = null; }
     }
 }
