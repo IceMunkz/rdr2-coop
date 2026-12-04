@@ -1256,7 +1256,7 @@ namespace RDR2Coop.Mod
             _party.Tick(_link, TableGames.Busy ? null : hostState, hr != null && hr.HasLast ? now - hr.HeardMs : 0, _missionProbe.Running, _down.IsDown, _browser.IsOpen || PickList.IsOpen, now);   // at a table: no fading or fetching us
             Trace("tick: cutscenes");
             if (_link.IAmHost) _cutscenes.HostTick(_link, _owned, _missionProbe.Running ?? _missionProbe.Intro ?? MissionProbe.TestMission, _party.IsHosting, now);
-            else _cutscenes.GuestTick(_party.SharesScenes, bubble ? BubbleMirror(_link.HostId) : _mirror, id => _remotes.TryGetValue(id, out var cr) && cr.Puppet != null && cr.Puppet.Exists ? cr.Puppet.Handle : 0, _link.HostId, now,
+            else _cutscenes.GuestTick(_party.WithHost && _party.Near, bubble ? BubbleMirror(_link.HostId) : _mirror, id => _remotes.TryGetValue(id, out var cr) && cr.Puppet != null && cr.Puppet.Exists ? cr.Puppet.Handle : 0, _link.HostId, now,
                                       hostState.HasValue && (hostState.Value.Flags & StateFlags.InCutscene) != 0);
             Trace("tick: dialogue");
             if (_link.IAmHost) _dialogues.HostTick(_link, _owned, _missionProbe.Running, now);

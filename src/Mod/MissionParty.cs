@@ -8,9 +8,6 @@
 // again. The host has no switch to forget: [Gameplay] KeepTogether=No in the ini is the only off switch.
 // (Before: a "mission party" the host started and could switch off, a 30 s "going to the host" question whenever a
 // member was 300 m off even in free roam, and N holding it off for 5 minutes, then asking again.)
-// Free roam is each player's own (4 Dec): the host's sleep, shop, camp and fast-travel fades no longer black out and
-// freeze a guest close by; only the host's story mission does that (and a cutscene of theirs right next to them).
-// When the host fast travels away from a guest who was with them, the guest gets "Y: go to them" for 20 s instead.
 // The mission itself only runs in the host's game; guests take part through the copied NPCs and vehicles.
 // Transitions (community build): the black screen fades in and out with the host's (CoverInMs, CoverOutMs) instead of
 // snapping, says what the host's mission is doing (the host's Transition notice: src/Net/Transition.cs), and a guest is
@@ -61,8 +58,6 @@ namespace RDR2Coop.Mod
         byte _host;
         uint _hostParty;       // the host's party id from its Invite: older hosts check it on Accept/Decline
         readonly ComeAlong _countdown = new ComeAlong();
-        readonly TravelOffer _travel = new TravelOffer();
-        bool _travelNow;       // Y on the travel offer: next to the host, under the black screen
         bool _goNow, _rejoinNow, _hostWasInMission, _goneSaid;
         long _lastSay, _lastChoiceSent = -RepeatMs, _nowMs;
         byte _myId;            // our player id: our own spot beside the host
@@ -92,9 +87,6 @@ namespace RDR2Coop.Mod
         /// <summary>Guest: kept with the host (the default): covered for their cutscenes, brought to their missions.</summary>
         public bool WithHost => _together.With;
         public bool Near { get; private set; }   // with the host and within reach of them
-        /// <summary>Guest: the host's cutscenes play here too (Cutscenes): with them in their mission, or right next to
-        /// them in free roam (Together.Covers).</summary>
-        public bool SharesScenes { get; private set; }
         /// <summary>Guest, this tick: the host is down or dead in their story mission, so our own death waits (DownState).</summary>
         public bool HoldOwnDeath { get; private set; }
         /// <summary>Guest, one tick: we're back with the host after their mission failed and restarted (DownState gets us up).</summary>
@@ -166,9 +158,7 @@ namespace RDR2Coop.Mod
         // Y/N while the countdown is on screen. True when the key was ours.
         public bool OnKey(System.Windows.Forms.Keys key, ServerLink link)
         {
-            if (_host == 0) return false;
-            if (key == System.Windows.Forms.Keys.Y && !_countdown.Asking && !Activities.Busy && _travel.Take(_nowMs)) { _travelNow = true; return true; }
-            if (!_countdown.Asking) return false;
+            if (_host == 0 || !_countdown.Asking) return false;
             if (key == System.Windows.Forms.Keys.N && _countdown.Stay()) { GoSolo(link, link.NameOf(_host), "N on the countdown"); return true; }
             if (key == System.Windows.Forms.Keys.Y && _countdown.GoNow()) { _goNow = true; return true; }
             return false;
@@ -323,14 +313,13 @@ namespace RDR2Coop.Mod
             if (!_together.SetHost(host, host != 0 ? link.NameOf(host) : null)) return;
             Clear();
             _host = host; _hostParty = 0; _hostWasInMission = false; _goneSaid = false;
-            _travel.Forget(); _travelNow = false;
             if (host != 0) CoopScript.Log($"together: with {link.NameOf(host)} (the host)");
         }
 
         void GuestTick(ServerLink link, PlayerState? hostState, long hostSilentMs, long now)
         {
             SyncHost(link);
-            if (_host == 0) { HoldOwnDeath = false; Near = false; SharesScenes = false; return; }
+            if (_host == 0) { HoldOwnDeath = false; Near = false; return; }
             if (now - _lastChoiceSent >= RepeatMs) SendChoice(link, now, false);
             if (hostState == null) return;   // (HoldOwnDeath as last known: a tick at a table doesn't let our death through)
             var host = hostState.Value;
@@ -343,13 +332,12 @@ namespace RDR2Coop.Mod
             float dist = me.Position.DistanceTo(CoopScript.ToGame(host.Position));
             bool hostDead = (host.Flags & StateFlags.Dead) != 0, hostDown = hostDead || (host.Flags & StateFlags.Downed) != 0;
             // A host who's down or dead isn't in a cutscene, whatever their screen shows: we stay free to revive them.
-            bool hostCutscene = (host.Flags & StateFlags.InCutscene) != 0, hostFaded = (host.Flags & StateFlags.ScreenFaded) != 0;
-            bool hostHidden = (hostCutscene || hostFaded) && !hostDown;
+            bool hostHidden = (host.Flags & (StateFlags.InCutscene | StateFlags.ScreenFaded)) != 0 && !hostDown;
 
             if (!_together.With)
             {
                 // On our own, or the host's game doesn't bring guests along: nothing covers or moves us.
-                HoldOwnDeath = false; Near = false; SharesScenes = false; _countdown.Reset(); CancelArrive(); Show(); _travel.Reset(); _travelNow = false;
+                HoldOwnDeath = false; Near = false; _countdown.Reset(); CancelArrive(); Show();
                 if (_together.CameBack(dist, hostHidden))
                 {
                     SendChoice(link, now, true);
@@ -378,12 +366,6 @@ namespace RDR2Coop.Mod
 
             long sinceMission = _hostMissionMs < 0 ? -1 : now - _hostMissionMs;
             bool missionNow = sinceMission >= 0 && sinceMission < GuestTogether.MissionWindowMs;
-            // What of theirs blacks us out too: in their mission, their cutscenes and fades; in free roam only a cutscene
-            // right next to them. Their sleep, shops, camp and fast travel are theirs alone (Together.Covers).
-            hostHidden = Together.Covers(hostCutscene, hostFaded, missionNow, dist) && !hostDown;
-            // They fast travelled away from us: ask, don't take (Y: go to them).
-            if (_travel.Tick(host.Position, CoopScript.ToNet(me.Position), missionNow, now))
-                CoopScript.Log($"together: {name} travelled {_travel.Distance:0} m away: offered to go to them");
             HoldOwnDeath = PartyHold.WaitForHost(true, hostDown, sinceMission);
             if (!hostDead) _hostDeadSince = -1; else if (_hostDeadSince < 0) _hostDeadSince = now;
             // The host's mission is failing: dead (not down: that we could revive) in it, past the seconds DownState
@@ -392,21 +374,8 @@ namespace RDR2Coop.Mod
                                && (Recent(now, 60000) == TransitionKind.Fail || now - _hostDeadSince > HostDeadMs);
             bool far = dist > FarDistance;
             Near = !far;
-            SharesScenes = !far && (missionNow || dist <= Together.SceneWithM);
 
             if (_arrive != Arrive.None) { ArriveTick(name, now); return; }   // being put next to the host, under the black
-
-            // Y on the travel offer: next to the host, behind the black screen.
-            if (_travelNow)
-            {
-                _travelNow = false;
-                if (dist > JoinDistance && !hostFailing) { Hide(); BeginArrive(host, $"Co-op: you're with {name} again"); ArriveTick(name, now); return; }
-            }
-            if (_travel.Open(now) && !_hidden && !Activities.Busy && now - _lastSay > 1000)
-            {
-                _lastSay = now;   // a kept line while the offer stands
-                Notify.Keep("travel", $"Co-op: {name} travelled {Km(_travel.Distance)} away.   Y: go to them", ttlMs: 1600);
-            }
 
             // Rejoin from the menu: next to the host now, behind the black screen.
             if (_rejoinNow)
@@ -567,13 +536,11 @@ namespace RDR2Coop.Mod
             _upAfter = false;
             HoldOwnDeath = false;
             Near = false;
-            SharesScenes = false;
             _hostMissionMs = -1;
             Show();
             _alpha = 0;
             _countdown.Reset();
             _goNow = false; _rejoinNow = false;
-            _travel.Reset(); _travelNow = false;
             _transition = null;
             _guests.Clear();
             _solo.Clear();
@@ -632,7 +599,5 @@ namespace RDR2Coop.Mod
         }
 
         static void Say(string text) => Notify.Say(text);
-
-        static string Km(float m) => m >= 1000f ? $"{m / 1000f:0.0} km" : $"{m:0} m";
     }
 }

@@ -24,7 +24,7 @@ namespace RDR2Coop.Mod
         {
             T("Coop", "UPnP", "Ask my router to open the port", "When you host on your own internet address: asks your router to open UDP 27460 for friends. Off: forward it yourself, or use Tailscale.", true, true),
             T("Coop", "PreferHost", "Prefer to host the story", "Your story, missions and enRage world are the shared ones whenever you're in the game.", false, true),
-            T("Gameplay", "KeepTogether", "Bring guests along (host)", "Guests come along with you into your story missions and their cutscenes. Free roam is everyone's own: when you fast travel away, a guest is asked whether to follow. Off: they aren't brought to you.", true, false),
+            T("Gameplay", "KeepTogether", "Bring guests along (host)", "Guests come along with you into cutscenes, loading screens and your story missions. Off: they aren't brought to you.", true, false),
             new Toggle { Section = "Gameplay", Key = "GroupPause", AlsoKey = "HostPauseForAll", Label = "A pause holds everyone", Default = true,
                          Help = "When a partner pauses (pause menu, map, alt-tab), your game holds still until they're back; your own pauses hold them. Off: nobody holds you, and your pauses aren't announced." },
             T("Gameplay", "Markers", "Host's mission markers on my map", "Where the host's story missions start.", true, false),

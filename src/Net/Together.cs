@@ -9,10 +9,6 @@
 //    A guest on their own is reminded when the host starts a mission, and is with the host again by themselves once
 //    they ride back to them;
 //  - nothing a host can switch off and forget: [Gameplay] KeepTogether=No in the ini is the only off switch.
-// Free roam is each player's own (the user, 4 Dec: "outside of mission we should be able to openworld happily, play the
-// game as normal"): the host's fades there (sleeping, a shop, camp, fast travel) never black out or freeze a guest, and
-// a guest only shares a free-roam cutscene standing right with the host (Together.Covers). When the host fast travels
-// away from a guest who was with them, the guest is asked whether to go along (TravelOffer: Y within 20 s).
 // Wire (protocol 14, no change): the old Invite/Accept/Decline/End still go out so older builds behave as before; the
 // guest's choice goes to the host as NoticeKind.Together "own"/"with" (older hosts ignore it). Pure: tested.
 using System.Collections.Generic;
@@ -141,13 +137,6 @@ namespace RDR2Coop.Net
         /// <summary>A far guest the host's fades and cutscenes leave alone: free roam (fast travel, sleeping, a shop).</summary>
         public static bool LeaveAlone(bool far, bool covered, bool hostInMission) => far && !covered && !hostInMission;
 
-        /// <summary>What of the host's makes our screen go black with theirs (a guest with them, not down). In their story
-        /// mission: their cutscenes and their fades. In free roam: only a cutscene, and only standing right with them;
-        /// their sleep, shop, camp or fast-travel fades are theirs alone.</summary>
-        public static bool Covers(bool cutscene, bool faded, bool hostInMission, float distance) =>
-            hostInMission ? cutscene || faded : cutscene && distance <= SceneWithM;
-        public const float SceneWithM = 50f;
-
         /// <summary>The host has been silent this long while we're covered for them: the black screen lifts (a host
         /// game that froze or closed in a cutscene never ends it). Longer than any loading screen.</summary>
         public const int SilentMs = 120000;
@@ -167,56 +156,5 @@ namespace RDR2Coop.Net
             foreach (byte id in session) if (id != host && id != 0 && !solo.Contains(id) && !l.Contains(id)) l.Add(id);
             return l;
         }
-    }
-
-    /// <summary>Free roam: the host fast travelled (or was moved) away from a guest who was with them. Their fade no longer
-    /// takes the guest along, so the guest is asked instead: "Y: go to them", for OfferMs. Seen from the guest's side
-    /// alone, as the host's position jumping: far, faster than any ride or train, from near us.</summary>
-    public sealed class TravelOffer
-    {
-        public const float JumpM = 150f;       // the host moved at least this far...
-        public const float JumpSpeed = 100f;   // ...faster than this (m/s): fast travel, a respawn or a move, not a ride or a train
-        public const float WithM = GuestTogether.FarM;   // we were this close to where they were: travelling together
-        public const int OfferMs = 20000;
-
-        Vec3 _last;
-        bool _has;
-        long _lastAt, _openedAt = -1;
-
-        /// <summary>Metres from us to the host at the last tick.</summary>
-        public float Distance { get; private set; }
-
-        public bool Open(long now) => _openedAt >= 0 && now - _openedAt < OfferMs;
-
-        /// <summary>Each tick with the host's position and ours. hostInMission: no offer (the mission countdown brings
-        /// a guest along there). True when an offer opened this tick.</summary>
-        public bool Tick(Vec3 host, Vec3 me, bool hostInMission, long now)
-        {
-            bool opened = false;
-            Distance = Vec3.Distance(me, host);
-            if (!_has) { _last = host; _lastAt = now; _has = true; return false; }
-            float jump = Vec3.Distance(_last, host);
-            if (jump > 0.01f)   // a new position of theirs (one arrives a few times a second, not every tick)
-            {
-                float dt = System.Math.Max(0.05f, (now - _lastAt) / 1000f);
-                if (!hostInMission && jump >= JumpM && jump / dt >= JumpSpeed && Vec3.Distance(me, _last) <= WithM) { _openedAt = now; opened = true; }
-                _last = host; _lastAt = now;
-            }
-            if (hostInMission || Distance <= StoryPull.NextToM) _openedAt = -1;   // the countdown's job, or we're with them already
-            return opened;
-        }
-
-        /// <summary>Y: true when there was an offer to take (it's gone then).</summary>
-        public bool Take(long now)
-        {
-            if (!Open(now)) return false;
-            _openedAt = -1;
-            return true;
-        }
-
-        public void Reset() => _openedAt = -1;
-
-        /// <summary>Another host, or none: their old position means nothing.</summary>
-        public void Forget() { _has = false; _openedAt = -1; }
     }
 }
