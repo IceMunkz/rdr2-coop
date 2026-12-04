@@ -250,8 +250,7 @@ namespace RDR2Coop.Mod
             ServerBrowser.Extras.Add(new MenuExtra(() => _hostWorld?.InHostStory == true ? null : _updater?.RcLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.SwitchRc(); }, MenuExtra.More, () => _updater?.RcHelp));
             ServerBrowser.Extras.Add(new MenuExtra(() => CommunityBuild.On ? null : _logs?.MenuLabel, () => _logs?.Toggle(), MenuExtra.More, () => "Sends your co-op logs to the developer so bugs get found and fixed sooner. Addresses and folders are removed first. Enter switches it on or off."));   // a community build uploads nothing: no switch
             ServerBrowser.Extras.Add(new MenuExtra(() => _builtIn != null ? "Invite a friend" : null, () => CopyJoinCode(), help: () => InviteHelp(), top: true));
-            ServerBrowser.Extras.Add(new MenuExtra(() => "Keys", null, MenuExtra.More, () => CoopText.KeysHelp(_statusKey.ToString(), Extras.Chat ? _chat.Key.ToString() : null,
-                                                                                                         _revive.Key.ToString(), _teleportKey.ToString(), "Insert")));
+            RegisterHud();   // the Help tab and the rest of the UI (CoopHud.cs); its Keys topic replaced More > Keys
             Contests.Register("race", () => new Race(), Races.Setup, Races.View);
             Contests.Register("hunting", () => new Hunting(), Hunts.Setup, Hunts.View);
             Contests.Register("shooting", () => new Shooting(), Shootings.Setup, Shootings.View);

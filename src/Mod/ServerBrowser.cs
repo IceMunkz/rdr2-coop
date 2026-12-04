@@ -32,11 +32,14 @@ namespace RDR2Coop.Mod
         public readonly bool Top;   // listed first in its tab (Players: above the mission switch)
         public readonly bool KeepOpen;      // Enter acts and the menu stays open, the row's label redrawn (an on/off setting; from upstream 0.9.0-beta.8.13)
         public bool Header { get; private set; }   // a group's heading (Settings): drawn, never picked
+        public Func<bool> Urgent;           // drawn in the alert colour while true (Help: what fits right now)
         public MenuExtra(Func<string> label, Action act, string section = PlayTogether, Func<string> help = null, bool top = false, bool keepOpen = false)
         { Label = label; Act = act; Section = section; Help = help; Top = top; KeepOpen = keepOpen; }
 
         /// <summary>A heading over a group of rows in a tab.</summary>
         public static MenuExtra Heading(string text, string section) => new MenuExtra(() => text, null, section) { Header = true };
+        /// <summary>A heading whose text can change, or go (null) with nothing under it.</summary>
+        public static MenuExtra Heading(Func<string> text, string section) => new MenuExtra(text, null, section) { Header = true };
     }
 
     sealed class ServerBrowser
@@ -560,9 +563,12 @@ namespace RDR2Coop.Mod
                 return;
             }
             bool off = IsServer(r) && (r.Version != Protocol.Version || r.Players >= r.Max);
-            bool info = r.Extra >= 0 && r.Extra < Extras.Count && Extras[r.Extra].Act == null;
+            bool info = r.Extra >= 0 && r.Extra < Extras.Count && Extras[r.Extra].Act == null && Extras[r.Extra].Section != CoopMenu.Help;   // help topics read as rows
+            bool urgent = false;
+            if (r.Extra >= 0 && r.Extra < Extras.Count && Extras[r.Extra].Urgent != null)
+                try { urgent = Extras[r.Extra].Urgent(); } catch (Exception e) { CoopScript.Log("menu row urgent: " + e.Message); }
             if (chosen) { Ui.Box(x, y - 4f, ListW, RowH - 2f, Chosen); Ui.Box(x, y - 4f, 3f, RowH - 2f, Red); }
-            var c = off ? Faint : chosen ? Cream : info ? Dim : Text;
+            var c = off ? Faint : urgent ? Alert : chosen ? Cream : info ? Dim : Text;
             x += 14f;
             int unused = 0;
             string name = r.Name ?? "";

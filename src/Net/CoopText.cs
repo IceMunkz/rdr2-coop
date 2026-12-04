@@ -250,7 +250,8 @@ namespace RDR2Coop.Net
     {
         public const string Players = "Players", Join = "Join", More = "More";
         public const string Settings = "Settings";   // the everyday RDR2Coop.ini settings (src/Mod/SettingsTab.cs, from upstream 0.9.0-beta.8.13)
-        public static readonly string[] Tabs = { Players, Join, Settings, More };
+        public const string Help = "Help";       // how-tos and fixes, what fits the moment first (src/Net/HelpBook.cs)
+        public static readonly string[] Tabs = { Players, Join, Settings, Help, More };
 
         public enum Row { Party, HostHere, ByCode, Update, Server, Extra }
 
@@ -262,7 +263,7 @@ namespace RDR2Coop.Net
                 case Row.Party: return Players;
                 case Row.HostHere: case Row.ByCode: case Row.Server: return Join;
                 case Row.Update: return More;
-                default: return extraSection == More ? More : extraSection == Join ? Join : extraSection == Settings ? Settings : Players;
+                default: return extraSection == More ? More : extraSection == Join ? Join : extraSection == Settings ? Settings : extraSection == Help ? Help : Players;
             }
         }
 

@@ -19,6 +19,13 @@ the server's relay.py together with the mod.
     what a setting does, what it is now and by default, when a change counts and where it is
     in RDR2Coop.ini. New rows: Hit markers, and The game's textures on co-op panels
     (`[Visuals] GameTextures`, on: the panels use the game's own ink textures; No: plain boxes).
+  - A Help tab in the co-op menu (Players, Join, Settings, Help, More): how-tos and fixes in
+    plain words, with your own keys from `[Keys]`. What fits the moment comes first, in orange
+    under "Right now": you're down, a partner is down (by name), your screen is black, you're
+    nearing the 300 m edge, no word from the host. Then what fits your role (a host alone:
+    invite a friend; a guest: how story co-op works), then keys, joining, reviving, riding
+    double, chat and pings, money and trade, pausing, votes, an invisible partner, lag, logs.
+    It replaces More > Keys.
 - Story co-op is locked to the host: 1-4 players move with them. A guest roams up to 300 m;
   past that a 10-second countdown brings them back (Y: now). The host's fast travel, sleep,
   cutscenes, loading screens and story missions take everyone along. "Go off on my own" and

@@ -61,19 +61,19 @@ namespace RDR2Coop.Net
         {
             var l = new List<(string, string)>();
             void Add(string key, string what) { if (Has(key)) l.Add((Show(key), what)); }
-            Add(Status, "who's here (the party list) for a few seconds");
-            l.Add((MenuKeys, "the co-op menu: players, joining, settings, help"));
-            Add(Chat, "chat to everyone (Enter sends, Esc cancels)");
-            Add(Revive, "hold next to a partner who's down to revive them");
-            Add(Teleport, "go to the nearest partner you can see (while down: watch a partner)");
-            l.Add(("Y / N", "answer a question on screen (1-4 in a mission vote)"));
-            Add(Ping, "mark the spot you look at for your partners");
-            Add(Emote, "the emote menu (wave, tip your hat...)");
-            Add(RideDouble, "sit behind a partner on their horse (the mount key does too)");
-            Add(PartyList, "keep the party list on screen, or hide it");
-            Add(Scoreboard, "the session's scoreboard");
-            Add(Nemeses, "guests: the host's enRage nemeses after you");
-            Add(Reload, "reload the mod (it rejoins by itself)");
+            Add(Status, "who's here (the party list)");
+            l.Add((MenuKeys, "co-op menu: players, join, settings, help"));
+            Add(Chat, "chat (Enter sends, Esc cancels)");
+            Add(Revive, "hold by a downed partner: revive");
+            Add(Teleport, "go to a partner (down: watch one)");
+            l.Add(("Y / N", "answer a question (1-4: a vote)"));
+            Add(Ping, "ping the spot you look at");
+            Add(Emote, "emotes (wave, tip your hat...)");
+            Add(RideDouble, "ride behind a partner");
+            Add(PartyList, "party list on or off");
+            Add(Scoreboard, "scoreboard");
+            Add(Nemeses, "the host's enRage nemeses");
+            Add(Reload, "reload the mod (rejoins)");
             return l;
         }
     }

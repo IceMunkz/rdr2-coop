@@ -26,11 +26,12 @@ static class NetTests
         Run("messages: one at a time, important first, repeats and old chatter dropped, kept lines on top", SayQueueRules);
         Run("join codes: read and written, the address friends can reach", JoinCodes);
         Run("co-op text: who came and went, why the link dropped, the status line, plain lines", CoopTextLines);
-        Run("co-op menu: four tabs, each row in its own, the keys list", CoopMenuTabs);
+        Run("co-op menu: five tabs, each row in its own, the keys list", CoopMenuTabs);
         Run("F10 > Settings: rows read like the mod reads the file; slow motion cycles; text kept to one line", SettingsRowRules);
         Run("text fitting: widths by letter, cut with ..., wrapped by width, long words split", TextFitRules);
         Run("player cards: down, paused, away, loading, activity; travel; distance; signal from what arrives", PlayerCardRules);
         Run("co-op menu: the scroll window, stepping past headings, settings' values and details, key names", MenuLayoutRules);
+        Run("help: what fits now first, the role's first steps, keys from [Keys], no markup; the welcome card once per role", HelpBookRules);
         Run("name tags: ~codes~ out, long names cut, smaller further away", NameTagText);
         Run("honor on name tags: the game's 16 steps, labels, the notice round trip, junk refused", HonorOnTags);
         Run("nemesis tags: round trip, cleaned, under a notice's size, ranks and whose nemesis from enRage's lines", NemesisTags);
@@ -2589,7 +2590,8 @@ static class NetTests
 
     static void CoopMenuTabs()
     {
-        Check(CoopMenu.Tabs.SequenceEqual(new[] { "Players", "Join", "Settings", "More" }), "the tabs");
+        Check(CoopMenu.Tabs.SequenceEqual(new[] { "Players", "Join", "Settings", "Help", "More" }), "the tabs");
+        Check(CoopMenu.TabOf(CoopMenu.Row.Extra, CoopMenu.Help) == CoopMenu.Help, "help rows in their own tab");
         Check(CoopMenu.TabOf(CoopMenu.Row.Extra, CoopMenu.Settings) == CoopMenu.Settings, "settings rows in their own tab");
         Check(CoopMenu.TabOf(CoopMenu.Row.Party) == CoopMenu.Players && CoopMenu.TabOf(CoopMenu.Row.ByCode) == CoopMenu.Join
               && CoopMenu.TabOf(CoopMenu.Row.HostHere) == CoopMenu.Join && CoopMenu.TabOf(CoopMenu.Row.Server) == CoopMenu.Join
@@ -2725,9 +2727,53 @@ static class NetTests
         Check(book.MenuKeys == "F10 twice" && new KeyBook { Menu = "F6" }.MenuKeys == "F6" && new KeyBook { Menu = "None" }.MenuKeys == "F10 twice", "how the menu opens");
         var list = book.List();
         Check(list[0].key == "F10" && list[1].key == "F10 twice" && list.Any(x => x.key == "T") && list.Any(x => x.key == "F7") && list.Any(x => x.key == "Y / N"), "the default keys");
-        Check(!list.Any(x => x.what.Contains("ping")) && new KeyBook { Ping = "G" }.List().Any(x => x.key == "G" && x.what.Contains("mark")), "unset keys left out, set ones in");
+        Check(!list.Any(x => x.what.Contains("ping")) && new KeyBook { Ping = "G" }.List().Any(x => x.key == "G" && x.what.Contains("ping")), "unset keys left out, set ones in");
         Check(!new KeyBook { Chat = "None", Revive = "" }.List().Any(x => x.what.Contains("chat") || x.what.Contains("revive")), "switched off: left out");
         Check(new KeyBook { Status = "D5" }.List()[0].key == "5" && new KeyBook { Status = "D5" }.MenuKeys == "5 twice", "keys shown by their names");
+    }
+
+    static void HelpBookRules()
+    {
+        var keys = new KeyBook();
+        // Nothing going on, a guest: how story co-op works first, then the keys; nothing marked "now".
+        var guest = new HelpContext { Connected = true, Players = 2, HostName = "Arthur" };
+        var g = HelpBook.Topics(keys, guest);
+        Check(g[0].Id == "story" && g[1].Id == "keys" && !g.Any(t => t.Now), "a guest: story co-op first: " + string.Join(",", g.Select(t => t.Id)));
+        Check(g.Select(t => t.Id).Distinct().Count() == g.Count, "each topic once");
+        Check(g.First(t => t.Id == "story").Body.Contains("Arthur") && g.Any(t => t.Id == "black"), "the host's name; a guest's black screen help");
+        // A host alone: invite first. With friends: how it works first. No black screen help for the host.
+        var alone = HelpBook.Topics(keys, new HelpContext { Connected = true, Host = true, Players = 1 });
+        Check(alone[0].Id == "invite" && !alone.Any(t => t.Id == "black"), "a host alone: invite first");
+        Check(HelpBook.Topics(keys, new HelpContext { Connected = true, Host = true, Players = 3 })[0].Id == "story", "a host with friends: story first");
+        Check(HelpBook.Topics(keys, new HelpContext())[0].Id == "join", "not in a session: joining first");
+        // What fits now comes first, marked, in order of need.
+        var bad = HelpBook.Topics(keys, new HelpContext { Connected = true, Players = 3, HostName = "Arthur", MeDown = true, DownPartner = "Sadie",
+                                                          Blacked = true, HostDistance = 250f, LinkTrouble = true });
+        Check(string.Join(",", bad.Take(5).Select(t => t.Id)) == "down,revive,black,leash,connection" && bad.Take(5).All(t => t.Now) && !bad.Skip(5).Any(t => t.Now),
+              "now first: " + string.Join(",", bad.Select(t => t.Id)));
+        Check(bad[1].Title.StartsWith("Sadie is down"), "the downed partner's name");
+        Check(!HelpBook.NearEdge(new HelpContext { Connected = true, HostDistance = 150f }) && HelpBook.NearEdge(new HelpContext { Connected = true, HostDistance = 200f })
+              && !HelpBook.NearEdge(new HelpContext { Connected = true, Host = true, HostDistance = 299f }) && !HelpBook.NearEdge(new HelpContext { Connected = true }),
+              "near the edge from two thirds of the leash; never the host, never unknown");
+        // Keys come from [Keys]: a changed one shows, a switched-off one doesn't.
+        var mine = new KeyBook { Revive = "G", Chat = "None", Menu = "F6" };
+        var m = HelpBook.Topics(mine, new HelpContext { Connected = true, Players = 2, DownPartner = "Sadie" });
+        Check(m.First(t => t.Id == "revive").Body.Contains("hold G") && !m.Any(t => t.Body.Contains("F7")), "the revive key from [Keys]");
+        Check(!m.First(t => t.Id == "social").Body.Contains("chat to everyone") && m.First(t => t.Id == "join").Body.Contains("(F6)"), "chat off: not offered; the menu key");
+        Check(m.First(t => t.Id == "keys").Body.Contains("G: hold by a downed partner"), "the keys topic lists them");
+        // No game markup anywhere, in any situation.
+        foreach (var c in new[] { guest, new HelpContext(), new HelpContext { Connected = true, Host = true, Players = 2 }, new HelpContext { Connected = true, MeDown = true, DownPartner = "A<b>~", HostName = "~r~X" } })
+            foreach (var t in HelpBook.Topics(keys, c))
+                Check((t.Title + t.Body).IndexOfAny(new[] { '<', '>', '~' }) < 0, "no markup: " + t.Id + ": " + t.Title);
+        // The welcome card: a guest's and a host's, the keys as caps, seen once per role.
+        var wg = HelpBook.Welcome(keys, false, "Arthur");
+        Check(wg.title.Contains("Arthur") && wg.lines.Any(l => l.Contains("300 m")) && wg.keys.Any(k => k.key == "F10 twice") && wg.keys.Any(k => k.key == "F7"), "a guest's welcome");
+        var wh = HelpBook.Welcome(new KeyBook { Revive = "None", Chat = "" }, true, null);
+        Check(wh.title.Contains("hosting") && !wh.keys.Any(k => k.what == "revive" || k.what == "chat") && wh.lines.All(l => l.IndexOfAny(new[] { '<', '>', '~' }) < 0), "a host's welcome, keys switched off left out");
+        Check(HelpBook.WelcomeDue("", false) && HelpBook.WelcomeDue(null, true) && !HelpBook.WelcomeDue("guest", false) && HelpBook.WelcomeDue("guest", true)
+              && !HelpBook.WelcomeDue(" Host , junk", true), "due once per role");
+        Check(HelpBook.WelcomeRead("", true) == "host" && HelpBook.WelcomeRead("host", false) == "guest,host" && HelpBook.WelcomeRead("guest,host", false) == "guest,host"
+              && HelpBook.WelcomeRead("junk guest", false) == "guest", "remembered, tidy");
     }
 
     static void NameTagText()
