@@ -21,6 +21,8 @@ namespace RDR2Coop.Mod
         public static bool LockOnNames = true;      // locking on shows the game's own name prompt: partners' names, enRage's names
         public static bool HitFeedback = true;      // a marker at the crosshair for hits on another game's NPCs; a sure kill drops the copy at once (Erekle2909)
         public static bool GameTextures = true;     // the co-op panels on the game's own textures (the pause menu's ink); No: plain boxes
+        public static bool Welcome = true;          // the welcome card, once per role (src/Mod/WelcomeCard.cs); No: never
+        public static string WelcomeSeen = "";      // the roles it was shown for: "guest", "host" (written when it closes)
 
         public static void Load(Ini ini)
         {
@@ -28,6 +30,7 @@ namespace RDR2Coop.Mod
             Carrying = On(ini, "Carrying"); Names = On(ini, "Names"); Wear = On(ini, "Wear"); Emotes = On(ini, "Emotes");
             NativeNameTags = On(ini, "NativeNameTags"); HonorOnTags = On(ini, "HonorOnTags"); LockOnNames = On(ini, "LockOnNames");
             HitFeedback = On(ini, "HitFeedback"); GameTextures = On(ini, "GameTextures");
+            Welcome = On(ini, "Welcome"); WelcomeSeen = ini.Get("Visuals", "WelcomeSeen", "");
             MirrorWorld.HitFeedback = HitMarker.On = HitFeedback;
             OwnMessages = !ini.Get("Visuals", "Messages", "Box").Trim().StartsWith("sub", StringComparison.OrdinalIgnoreCase);
             // True/False like enRage's own GameFont (players copy that line); No and 0 count as False too.

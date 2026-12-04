@@ -75,6 +75,7 @@ namespace RDR2Coop.Mod
             T("Visuals", "LockOnNames", "Names when you lock on", "Lock on to a partner (hands empty) or an enRage person to see their name.", true, false),
             T("Visuals", "HitFeedback", "Hit markers", "A marker at the crosshair for each hit (white) and kill (red) on people another player's game runs.", true, false),
             T("Visuals", "GameTextures", "The game's textures on co-op panels", "The co-op menu and cards drawn on the game's own ink textures, like its pause menu. Off: plain dark boxes (try it if a panel looks wrong).", true, false),
+            T("Visuals", "Welcome", "Welcome card", "A card that says how story co-op works, the first time you join and the first time you host. Help / Show the welcome card again shows it any time.", true, false),
             T("Visuals", "Aiming", "Partners' aiming and shots", "They raise their gun, and you see and hear their shots.", true, false),
             T("Visuals", "Horses", "Partners' horses stay put", "Their horse stays where they leave it.", true, false),
             T("Visuals", "Stance", "Partners' stance", "Crouching, jumping, climbing, swimming, falling.", true, false),

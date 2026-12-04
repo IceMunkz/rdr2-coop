@@ -26,6 +26,12 @@ the server's relay.py together with the mod.
     invite a friend; a guest: how story co-op works), then keys, joining, reviving, riding
     double, chat and pings, money and trade, pausing, votes, an invisible partner, lag, logs.
     It replaces More > Keys.
+  - A welcome card the first time you join a game, and again the first time you host: five
+    short lines on how story co-op works and the keys that matter as key caps. It waits for a
+    quiet moment (in control, standing about, no menu, cutscene, fade or mission), keys answer
+    it after 2 s (Enter, Space or Esc), and a cutscene or the pause menu puts it aside until
+    they're over. `[Visuals] WelcomeSeen` remembers it (guest, host), `Welcome=No` never shows
+    it, and Help / Show the welcome card again shows it any time.
 - Story co-op is locked to the host: 1-4 players move with them. A guest roams up to 300 m;
   past that a 10-second countdown brings them back (Y: now). The host's fast travel, sleep,
   cutscenes, loading screens and story missions take everyone along. "Go off on my own" and

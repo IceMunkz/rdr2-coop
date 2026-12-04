@@ -1313,6 +1313,7 @@ namespace RDR2Coop.Mod
                          id => _remotes.TryGetValue(id, out var vp) ? vp.Puppet : null, now);
             Trace("tick: party list");
             _partyList.Tick(() => PlayerCards(me, now), MaxPlayers, now, !_browser.IsOpen);   // not drawn while the co-op menu is open (it lists them): it sat over the menu's corner
+            HudTick(me, now);   // the welcome card (CoopHud.cs)
             Kills.Tick(_link, bubble || owner == myId, me.Handle, puppets, now);
             _scoreboard.Tick(_link, now, _contests.Showing);   // the contest panel has the slot while it shows
             _contests.Tick(_link, myPos, now);
@@ -1629,6 +1630,7 @@ namespace RDR2Coop.Mod
                 if (e.KeyCode == (_statusKey == Keys.None ? Keys.F10 : _statusKey) && _status.Length > 0) Say(_status);
                 return;
             }
+            if (WelcomeCard.OnKey(e.KeyCode)) return;   // every key waits while the welcome card is up (CoopHud.cs)
             if (_chat.OnKey(e.KeyCode, _link, _browser.IsOpen || PickList.IsOpen, _clock.ElapsedMilliseconds)) return;
             if (PickList.IsOpen) { PickList.OnKey(e.KeyCode); return; }
             if (_browser.IsOpen && (e.KeyCode == _browserKey || e.KeyCode == _statusKey)) { _browser.Toggle(); return; }

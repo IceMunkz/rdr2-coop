@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using RDR2;
+using RDR2.Native;
 using RDR2Coop.Net;
 using LinkState = RDR2Coop.Net.LinkState;
 
@@ -24,7 +25,43 @@ namespace RDR2Coop.Mod
             for (int i = 0; i < 5; i++) { int k = i; HelpRow(() => k < _helpNow.Count ? _helpNow[k] : null, true); }
             ServerBrowser.Extras.Add(MenuExtra.Heading(() => "Guides and fixes", CoopMenu.Help));
             for (int i = 0; i < HelpSlots; i++) { int k = i; HelpRow(() => k < _helpRest.Count ? _helpRest[k] : null, false); }
+            ServerBrowser.Extras.Add(new MenuExtra(() => Connected ? "Show the welcome card again" : null, () => OpenWelcome(false), CoopMenu.Help,
+                () => "Story co-op in five lines and the keys that matter: the card you saw when you first joined or hosted."));
         }
+
+        bool Connected => _link != null && _link.State == LinkState.Connected;
+
+        // ---- every tick, after the party list: the welcome card ----
+
+        const int WelcomeAfterMs = 4000;   // in the session this long (and the screen quiet) before the card shows
+        long _connectedSince = -1;
+
+        void HudTick(Ped me, long now)
+        {
+            if (!Connected) _connectedSince = -1;
+            else if (_connectedSince < 0) _connectedSince = now;
+            if (!WelcomeCard.IsOpen && Connected && Visuals.Welcome && now - _connectedSince > WelcomeAfterMs
+                && HelpBook.WelcomeDue(Visuals.WelcomeSeen, _link.IAmHost) && QuietScreen(me))
+                OpenWelcome(true);
+            WelcomeCard.Hidden = HUD.IS_PAUSE_MENU_ACTIVE() || CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_OUT() || MissionProbe.InMissionScene
+                                 || Cutscenes.Playing || _party.Blacked || _browser.IsOpen || PickList.IsOpen;
+            WelcomeCard.Tick();
+        }
+
+        void OpenWelcome(bool remember)
+        {
+            if (!Connected) return;
+            WelcomeCard.Open(KeyBookNow(), _link.IAmHost, _link.IAmHost || _link.HostId == 0 ? null : _link.NameOf(_link.HostId), GuestTogether.FarM, remember);
+            Log($"welcome card: shown ({(_link.IAmHost ? "host" : "guest")}{(remember ? "" : ", from Help")})");
+        }
+
+        // Nothing else on screen or going on: the player is standing about in the world, in control, not in a menu,
+        // a cutscene, a fade, a fight they're down in, a mission, a table game, or typing.
+        bool QuietScreen(Ped me) =>
+            me != null && me.Exists() && !me.IsDead && !_down.IsDown && PLAYER.IS_PLAYER_CONTROL_ON(PLAYER.PLAYER_ID())
+            && !HUD.IS_PAUSE_MENU_ACTIVE() && !CAM.IS_SCREEN_FADED_OUT() && !CAM.IS_SCREEN_FADING_OUT()
+            && !MissionProbe.InMissionScene && !MissionProbe.StoryMission && !Cutscenes.Playing && !_party.Blacked
+            && !_browser.IsOpen && !PickList.IsOpen && !Chat.Typing && !Activities.Busy && ENTITY.GET_ENTITY_SPEED(me.Handle) < 2.5f;
 
         static void HelpRow(System.Func<HelpTopic> topic, bool urgent) =>
             ServerBrowser.Extras.Add(new MenuExtra(() => topic()?.Title, null, CoopMenu.Help, () => topic()?.Body) { Urgent = () => urgent });
