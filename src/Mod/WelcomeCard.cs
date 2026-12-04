@@ -22,7 +22,7 @@ namespace RDR2Coop.Mod
         static List<(string key, string what)> _keys;
         static string _helpLine;
         static bool _host, _remember;
-        static int _openedAt;
+        static int _openedAt, _drawnAt;
 
         public static bool IsOpen => _title != null;
 
@@ -37,7 +37,7 @@ namespace RDR2Coop.Mod
             _title = card.title; _lines = card.lines; _keys = card.keys;
             _helpLine = "More any time: co-op menu (" + (keys ?? new KeyBook()).MenuKeys + ") / Help";
             _host = host; _remember = remember;
-            _openedAt = Environment.TickCount;
+            _openedAt = _drawnAt = Environment.TickCount;
         }
 
         public static void Close()
@@ -55,7 +55,7 @@ namespace RDR2Coop.Mod
         /// <summary>True when the key was ours: every key waits while the card is up.</summary>
         public static bool OnKey(Keys key)
         {
-            if (!IsOpen || Hidden) return false;
+            if (!IsOpen || Environment.TickCount - _drawnAt > 500) return false;   // not on screen (hidden, or no session): the keys are the game's
             if (Ready && (key == Keys.Enter || key == Keys.Space || key == Keys.Escape)) Close();
             return true;
         }
@@ -66,7 +66,10 @@ namespace RDR2Coop.Mod
         public static void Tick()
         {
             if (!IsOpen) return;
-            if (Hidden) { _openedAt = Math.Max(_openedAt, Environment.TickCount - ReadMs + 1000); return; }   // a second to read it again after
+            int t = Environment.TickCount;
+            if (Hidden) return;
+            if (t - _drawnAt > 500) _openedAt = Math.Max(_openedAt, t - ReadMs + 1000);   // back after a while away: a second to read it again
+            _drawnAt = t;
             PAD.DISABLE_ALL_CONTROL_ACTIONS(0);
             Ui.Centered(true);
             try { Draw(); }
