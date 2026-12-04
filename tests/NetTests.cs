@@ -59,6 +59,7 @@ static class NetTests
         Run("together: a guest is with the host by default, goes off and rejoins from the menu, rides back, host alone, new host", GuestTogetherRules);
         Run("together: locked to the host, past 300 m brought back, a silent host, the notice, the host's guest list", TogetherRules);
         Run("story travel: the arrival waits for the ground and the host's interior (3 s at most), black while the host's cutscene goes on", StoryArriveRules);
+        Run("story travel: brought to a host in a wagon, coach, boat or train seat you take a free passenger seat; on a moving train you land by their stand-in", StoryRideRules);
         Run("appearance round trip, signature notices changes", AppearanceRoundTrip);
         Run("wear: water wets, it dries, stand-ins dressed again only on real changes", WearRules);
         Run("emotes: a stand-in plays the scenario only while its player stands by it", EmoteWant);
@@ -5673,6 +5674,34 @@ static class NetTests
         Check(StoryTravel.StayCovered(true, false, false) && StoryTravel.StayCovered(false, true, false), "the host's cutscene or loading, or their failed mission, goes on: still black after the move");
         Check(!StoryTravel.StayCovered(false, false, false), "the host is back: the screen lifts");
         Check(!StoryTravel.StayCovered(true, true, true), "lifted from the menu: never black again for this one");
+    }
+
+    static void StoryRideRules()
+    {
+        var onFoot = new PlayerState { Position = new Vec3(0, 0, 0) };
+        var inWagon = new PlayerState { VehicleId = 12, Seat = 0 };
+        var behind = new PlayerState { VehicleId = 0, RidingWith = 3 };
+        Check(StoryTravel.HostSeated(inWagon) && !StoryTravel.HostSeated(onFoot) && !StoryTravel.HostSeated(new PlayerState { VehicleId = 4, RidingWith = 2 }), "seated: in a vehicle, not behind someone on a horse");
+        Check(!StoryTravel.HostSeated(behind), "behind a rider is not a vehicle seat");
+        var train = new PlayerState { Velocity = new Vec3(14f, 6f, 0f) };
+        var sprint = new PlayerState { Velocity = new Vec3(7f, 0f, 0f) };
+        var falling = new PlayerState { Velocity = new Vec3(1f, 0f, -30f) };
+        var galloping = new PlayerState { Flags = StateFlags.Mounted, Velocity = new Vec3(15f, 0f, 0f) };
+        Check(StoryTravel.HostOnMovingFloor(train), "on foot at a train's speed: on a train or a boat");
+        Check(!StoryTravel.HostOnMovingFloor(sprint) && !StoryTravel.HostOnMovingFloor(falling) && !StoryTravel.HostOnMovingFloor(galloping), "not a sprint, a fall or a gallop");
+        Check(!StoryTravel.HostOnMovingFloor(new PlayerState { VehicleId = 5, Velocity = new Vec3(20f, 0f, 0f) }), "in a seat it's the seat, not the floor");
+        Check(StoryTravel.StandInHere(3f) && !StoryTravel.StandInHere(StoryTravel.StandInNearM + 1f) && !StoryTravel.StandInHere(-1f), "their stand-in counts when it's where they are");
+
+        Check(StoryTravel.AfterPlaced(0, false, false, true, true, 0) == ArriveStep.Seat, "the copy of their wagon is here with a free seat: in at once, no ground needed");
+        Check(StoryTravel.AfterPlaced(500, true, true, true, false, -1) == ArriveStep.Wait, "their wagon's copy not here yet: wait under the black screen");
+        Check(StoryTravel.AfterPlaced(StoryTravel.RideWaitMs, true, true, true, false, -1) == ArriveStep.Land, "it never came: land beside them as before");
+        Check(StoryTravel.AfterPlaced(500, true, true, true, true, -1) == ArriveStep.Land, "full: land beside it at once");
+        Check(StoryTravel.AfterPlaced(500, true, true, false, false, -1, true, false) == ArriveStep.Wait, "on a moving train, their stand-in not here yet: wait");
+        Check(StoryTravel.AfterPlaced(500, true, true, false, false, -1, true, true) == ArriveStep.Land, "their stand-in is here: land by it");
+        Check(StoryTravel.AfterPlaced(StoryTravel.RideWaitMs, true, true, false, false, -1, true, false) == ArriveStep.Land, "it never came: land anyway");
+        Check(StoryTravel.AfterPlaced(500, false, true, false, false, -1, true, true) == ArriveStep.Wait, "still the ground first");
+        Check(StoryTravel.RideWaitMs >= StoryTravel.GroundWaitMs, "the vehicle wait covers the ground wait");
+        Check(Landing.Standable(100f, 99f) && !Landing.Standable(100f, 99f, StoryTravel.OnBoardDrop) && Landing.Standable(100f, 99.8f, StoryTravel.OnBoardDrop), "on board: no step down off the side of a train or boat");
     }
 
     static void OnlineRoomIsNotExtra()

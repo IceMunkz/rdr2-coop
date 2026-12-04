@@ -82,6 +82,7 @@ namespace RDR2Coop.Mod
         long _arriveMs;
         Vector3 _arriveAt;
         int _mover;            // what the arrival moved: our horse with us on it, else us
+        int _hostStandIn, _hostVehicle;   // this tick: the host's stand-in here, our copy of the vehicle they sit in (0: none)
         string _arriveSay;
         bool _down;            // we're down (DownState): a move or the end of a cutscene doesn't hand our controls back
         long _hostMissionMs = -1, _hostDeadSince = -1, _transitionMs;
@@ -245,9 +246,12 @@ namespace RDR2Coop.Mod
         // hostState: the host's latest state (null if we have none yet); hostSilentMs: how long since we heard from the
         // host. mission: the story mission running in our own game (the host's transitions). down: we're down (DownState).
         // menuOpen: the co-op menu is up: our black screen isn't drawn over it ("Lift the black screen" is the way out of one).
-        public void Tick(ServerLink link, PlayerState? hostState, long hostSilentMs, string mission, bool down, bool menuOpen, long now)
+        // hostStandIn: the host's stand-in here (0: none); hostVehicle: our copy of the vehicle the host sits in (0: none).
+        public void Tick(ServerLink link, PlayerState? hostState, long hostSilentMs, string mission, bool down, bool menuOpen, long now,
+                         int hostStandIn = 0, int hostVehicle = 0)
         {
             UpWithHost = false;
+            _hostStandIn = hostStandIn; _hostVehicle = hostVehicle;
             _down = down;
             _nowMs = now;
             _myId = link.MyId;
@@ -484,20 +488,45 @@ namespace RDR2Coop.Mod
             bool inside = interior != 0 && INTERIOR.IS_VALID_INTERIOR(interior);
             bool groundLoaded = ENTITY.HAS_COLLISION_LOADED_AROUND_ENTITY(_mover), interiorReady = !inside || INTERIOR.IS_INTERIOR_READY(interior);
             long since = now - _arriveMs;
-            if (StoryTravel.AfterPlaced(since, groundLoaded, interiorReady) == ArriveStep.Wait) return;
-            // Clear floor round the host at their level (Mod/Landing.cs: not on a table, wagon, horse, roof or the host),
-            // else the ground under the spot (Erekle2909's fork lands its party moves the same way).
-            bool landed = LandingSpot.Land(_mover, hostAt, host.Heading, _myId, "together");
-            if (!landed) SnapToGround(_mover, _arriveAt);
-            if (_mover != me.Handle) ENTITY.FREEZE_ENTITY_POSITION(_mover, false);
+            // Travelling together: the host in a wagon, coach, boat or train seat: a free passenger seat in our copy of it;
+            // the host standing on a moving train or boat: by their stand-in here, on our copy of it.
+            bool seated = StoryTravel.HostSeated(host) && !_down, vehicleHere = seated && Peds.Exists(_hostVehicle);
+            int seat = vehicleHere ? Riding.FreePassengerSeat(VEHICLE.GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(_hostVehicle), s => VEHICLE.GET_PED_IN_VEHICLE_SEAT(_hostVehicle, s) != 0) : -1;
+            bool moving = StoryTravel.HostOnMovingFloor(host);
+            bool standIn = Peds.Exists(_hostStandIn) && StoryTravel.StandInHere(Peds.Position(_hostStandIn).DistanceTo(hostAt));
+            var step = StoryTravel.AfterPlaced(since, groundLoaded, interiorReady, seated, vehicleHere, seat, moving, standIn);
+            if (step == ArriveStep.Wait) return;
+            string how;
+            if (step == ArriveStep.Seat)
+            {
+                if (_mover != me.Handle) { ENTITY.FREEZE_ENTITY_POSITION(_mover, false); PED._REMOVE_PED_FROM_MOUNT(me.Handle, true, false); }   // our horse stays here
+                ENTITY.FREEZE_ENTITY_POSITION(me.Handle, false);   // not frozen in a moving seat
+                TASK.CLEAR_PED_TASKS_IMMEDIATELY(me.Handle, false, true);
+                PED.SET_PED_INTO_VEHICLE(me.Handle, _hostVehicle, seat);
+                how = $"in seat {seat} of the host's vehicle {_hostVehicle:X} (model {ENTITY.GET_ENTITY_MODEL(_hostVehicle):X8}), in it now {PED.IS_PED_IN_VEHICLE(me.Handle, _hostVehicle, false)}";
+            }
+            else
+            {
+                // Clear floor round the host at their level (Mod/Landing.cs: not on a table, wagon, horse, roof or the host),
+                // else the ground under the spot (Erekle2909's fork lands its party moves the same way). On a moving train
+                // or boat round their stand-in here, which stands on our copy of it, and never a step down off its side.
+                var anchor = standIn ? Peds.Position(_hostStandIn) : hostAt;
+                bool landed = LandingSpot.Land(_mover, anchor, host.Heading, _myId, "together", moving && standIn);
+                if (!landed) SnapToGround(_mover, _arriveAt);
+                if (_mover != me.Handle) ENTITY.FREEZE_ENTITY_POSITION(_mover, false);
+                how = (landed ? "clear floor" : "ground under the spot") + (standIn ? " by the host's stand-in" : "")
+                    + (moving ? $", the host on a moving floor ({(standIn ? "a train or boat here" : "not seen here")})" : "")
+                    + (seated ? (vehicleHere ? ", the host's vehicle full" : ", the host's vehicle not here") : "");
+            }
             _arrive = Arrive.None;
             CoopScript.Log($"together: arrived after {since} ms (ground {(groundLoaded ? "loaded" : "not loaded")}"
-                           + (inside ? $", interior {(interiorReady ? "ready" : "not ready")}" : "") + $", {(landed ? "clear floor" : "ground under the spot")}"
-                           + (stayCovered ? "; the host's cutscene or loading goes on: still black" : "") + ")");
-            HorseAlong.Follow("moved to the host");
-            if (stayCovered) return;   // the hidden branch keeps us black and still till the host's is over
+                           + (inside ? $", interior {(interiorReady ? "ready" : "not ready")}" : "") + $"): {how}"
+                           + (stayCovered ? "; the host's cutscene or loading goes on: still black" : ""));
+            if (step != ArriveStep.Seat) HorseAlong.Follow("moved to the host");   // (in their wagon: not beside it)
+            if (stayCovered) return;   // the hidden branch keeps us black till the host's is over
             Show();
-            if (_arriveSay != null) Say(_arriveSay);
+            if (step == ArriveStep.Seat) Say($"Co-op: riding along with {name}");
+            else if (_arriveSay != null) Say(_arriveSay);
         }
 
         void Hide()

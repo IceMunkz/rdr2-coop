@@ -15,17 +15,20 @@ namespace RDR2Coop.Mod
         const int Ready = 2;
 
         /// <summary>The first clear spot round the host (feet height), or null when none (collision not loaded yet,
-        /// or a cramped place: the caller falls back).</summary>
-        public static Vector3? Near(Vector3 host, float heading, byte slot, int ignore)
+        /// or a cramped place: the caller falls back). onBoard: the host stands on a moving train or boat
+        /// (StoryTravel.HostOnMovingFloor): their floor is that vehicle's, and no spot may be a step down from it (off its
+        /// side onto the track or into the water).</summary>
+        public static Vector3? Near(Vector3 host, float heading, byte slot, int ignore, bool onBoard = false)
         {
-            float hostFloor = Down(host.X, host.Y, host.Z + 0.5f, host.Z - 3f, 1, ignore) ?? host.Z - 1f;
+            float maxDrop = onBoard ? StoryTravel.OnBoardDrop : Landing.MaxDrop;
+            float hostFloor = Down(host.X, host.Y, host.Z + 0.5f, host.Z - 3f, onBoard ? 1 | 2 : 1, ignore) ?? host.Z - 1f;
             var anchor = new Vec3(host.X, host.Y, host.Z);
             foreach (var o in Landing.Offsets(slot))
             {
                 var p = Landing.At(anchor, heading, o);
-                float top = hostFloor + Landing.ProbeTop, bottom = hostFloor - Landing.MaxDrop - 0.5f;
+                float top = hostFloor + Landing.ProbeTop, bottom = hostFloor - maxDrop - 0.5f;
                 float? floor = Down(p.X, p.Y, top, bottom, Solid, ignore);
-                if (!Landing.Standable(hostFloor, floor)) continue;
+                if (!Landing.Standable(hostFloor, floor, maxDrop)) continue;
                 bool clear = true;
                 float r = Landing.BodyRadius;
                 foreach (var (dx, dy) in new[] { (r, 0f), (-r, 0f), (0f, r), (0f, -r) })
@@ -38,10 +41,11 @@ namespace RDR2Coop.Mod
             return null;
         }
 
-        /// <summary>Moves `mover` to a clear spot round the host: true if one was found (else the mover stays put).</summary>
-        public static bool Land(int mover, Vector3 host, float heading, byte slot, string why)
+        /// <summary>Moves `mover` to a clear spot round the host: true if one was found (else the mover stays put).
+        /// onBoard: on a moving train or boat (see Near).</summary>
+        public static bool Land(int mover, Vector3 host, float heading, byte slot, string why, bool onBoard = false)
         {
-            var at = Near(host, heading, slot, mover);
+            var at = Near(host, heading, slot, mover, onBoard);
             if (!at.HasValue) return false;
             ENTITY.SET_ENTITY_COORDS(mover, at.Value + new Vector3(0f, 0f, 0.5f), false, false, false, false);
             CoopScript.Log($"{why}: landed at {at.Value} ({at.Value.DistanceTo(host):0.0} m from the host)");

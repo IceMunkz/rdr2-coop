@@ -49,7 +49,8 @@ INSTALL (a few minutes; everyone in the game does this)
    players with the host. A guest plays in the host's story and is put next
    to the host. Roam up to 300 m from them; past that a 10-second countdown
    brings you back (Y: go now). The host's fast travel, sleep, cutscenes,
-   loading screens and story missions take you along.
+   loading screens and story missions take you along (into a free seat of
+   their wagon, stagecoach or boat if they sit in one).
 
 Run setup again any time: Enter updates and keeps your settings, C switches
 between host and join, U uninstalls. Setup also lists itself in Windows

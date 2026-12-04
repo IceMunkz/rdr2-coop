@@ -17,6 +17,12 @@ the server's relay.py together with the mod.
   already was: not on a table, wagon, roof or the host. Out of your own wagon first. While
   the host's cutscene or loading still goes on you stay black till it ends (the screen came
   back for a moment). The log says how long each arrival waited and where it landed.
+- Travelling together: brought to a host who sits in a wagon, stagecoach, boat or train seat
+  (after their fast travel, cutscene or loading, or the 300 m countdown), you're put in a free
+  passenger seat of it, never the reins; before, you landed on the road, the track or in the
+  water beside it and it went on without you. Up to 4 s under the black screen for it to
+  turn up; full, or never there, you land beside the host as before. A host standing on a
+  moving train or boat gets you landed by them on it, with no step off its side.
 - From Erekle2909's fork (beta.21, from players' logs): a guest now waits 10 s of silence
   before leaving the session (was 8 s) and the server 15 s (was 10 s), so a link that goes
   quiet for a few seconds rides it out; their logs had guests dropped 25-45 s after joining.

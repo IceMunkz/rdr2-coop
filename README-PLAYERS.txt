@@ -150,7 +150,8 @@ IN GAME
   - When the host fast travels, sleeps, is in a cutscene or loading, your
     screen goes black with a line saying what the host is doing (or the
     cutscene plays in your game too), and you're put next to them when it
-    ends.
+    ends. If they sit in a wagon, stagecoach, boat or train seat, you're put
+    in a free seat with them.
   - When the host starts a story mission, you're brought to it the same
     way: a 10-second countdown, then next to them.
   - Ever stuck on a black screen? F10 twice > Lift the black screen frees

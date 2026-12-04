@@ -10,23 +10,58 @@
 //    landing (Erekle2909's fork lands every party move that way: its Settle);
 //  - a guest moved while the host's cutscene or loading is still going stays behind the black screen till it's over
 //    (before, the arrival lifted it and gave the controls back for a frame, then the next tick put both back).
+//  - travelling together: a host who sits in a wagon, a stagecoach, a boat or a train gets the guest put in a free
+//    passenger seat of that vehicle's copy here (never the driver's: the host's game steers it, StoryMoves), waiting up
+//    to RideWaitMs under the black screen for the copy to turn up; before, the guest was landed on the road, the track
+//    or in the water beside it, and the vehicle went on without them till the next 300 m countdown. A host on foot
+//    moving like a train (standing in a carriage, on a boat's deck) gets the guest landed by their stand-in here, which
+//    stands on our copy of that train or boat, with no step down off its side.
 using System;
 
 namespace RDR2Coop.Net
 {
-    public enum ArriveStep { Wait, Land }
+    public enum ArriveStep { Wait, Seat, Land }
 
     public static class StoryTravel
     {
         /// <summary>The longest a guest waits for the ground (and the host's interior) after a move before landing.</summary>
         public const int GroundWaitMs = 3000;
 
-        /// <summary>After the guest was put at the host's spot (sinceMs ago): wait under the black screen, or land now.
-        /// interiorReady: true when the host isn't in an interior, or its interior has loaded here.</summary>
-        public static ArriveStep AfterPlaced(long sinceMs, bool groundLoaded, bool interiorReady)
+        /// <summary>The longest a guest waits for the copy of the host's vehicle (or their stand-in on a moving train)
+        /// to turn up here after a move.</summary>
+        public const int RideWaitMs = 4000;
+        /// <summary>On foot (not riding, not in a seat) and this fast: the host stands on something moving, a train or a
+        /// boat (a sprint is about 7 m/s).</summary>
+        public const float MovingFloorMs = 9f;
+        /// <summary>The host's stand-in here counts as where the host is when it's this close to their reported spot.</summary>
+        public const float StandInNearM = 10f;
+        /// <summary>On a moving train or boat, a landing spot may be at most this far below the host's floor: never off its side.</summary>
+        public const float OnBoardDrop = 0.3f;
+
+        /// <summary>The host sits in a vehicle (a wagon, coach, boat or train seat; not behind someone on a horse).</summary>
+        public static bool HostSeated(PlayerState host) => host.VehicleId != 0 && host.RidingWith == 0;
+
+        /// <summary>The host is on foot but going as fast as a train: standing on one, or on a boat.</summary>
+        public static bool HostOnMovingFloor(PlayerState host) =>
+            !HostSeated(host) && !host.Mounted && host.RidingWith == 0 && !host.Dead
+            && Math.Sqrt(host.Velocity.X * host.Velocity.X + host.Velocity.Y * host.Velocity.Y) > MovingFloorMs;
+
+        /// <summary>Whether the host's stand-in here (distance from their reported spot, negative: none) shows where they are.</summary>
+        public static bool StandInHere(float standInToHostM) => standInToHostM >= 0f && standInToHostM <= StandInNearM;
+
+        /// <summary>After the guest was put at the host's spot (sinceMs ago): wait under the black screen, take a seat in
+        /// the host's vehicle, or land. interiorReady: true when the host isn't in an interior, or its interior has loaded
+        /// here. hostSeated/vehicleHere/freeSeat: the host sits in a vehicle, its copy is here, its first free passenger
+        /// seat (-1: none). onMovingFloor/standInHere: the host stands on a moving train or boat, their stand-in is here.</summary>
+        public static ArriveStep AfterPlaced(long sinceMs, bool groundLoaded, bool interiorReady,
+                                             bool hostSeated = false, bool vehicleHere = false, int freeSeat = -1,
+                                             bool onMovingFloor = false, bool standInHere = false)
         {
+            if (hostSeated && vehicleHere && freeSeat >= 0) return ArriveStep.Seat;   // the seat takes us there: no ground needed
             if ((!groundLoaded || !interiorReady) && sinceMs < GroundWaitMs) return ArriveStep.Wait;
-            return ArriveStep.Land;
+            bool copyComing = (hostSeated && !vehicleHere) || (onMovingFloor && !standInHere);
+            if (copyComing && sinceMs < RideWaitMs) return ArriveStep.Wait;
+            return ArriveStep.Land;   // (a full vehicle, or its copy never came: beside the host as before)
         }
 
         /// <summary>Once landed: the black screen stays while the host's cutscene, loading or failed mission still
