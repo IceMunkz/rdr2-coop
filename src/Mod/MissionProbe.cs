@@ -48,6 +48,10 @@ namespace RDR2Coop.Mod
         internal static string TestLabel, TestMission;
         public static bool StoryMission => _storyMission;
         static bool _storyMission;
+
+        /// <summary>The script that plays a story mission's opening cutscene before the mission script starts
+        /// ("mudtown3_intro"; guama3's is spelled guarma3_intro), from Erekle2909's fork.</summary>
+        internal static string IntroScript(string mission) => mission == "guama3" ? "guarma3_intro" : mission + "_intro";
         int _lastCheckpoint = -2;
         string _lastScene;
         const int PromptTable = 1945188, PromptSize = 18;   // [n]: .f_3 prompt, .f_4 control, .f_6 point, .f_9 radius, .f_11 ped
