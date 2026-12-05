@@ -26,6 +26,9 @@ namespace RDR2Coop.Mod
 
         public string Status { get; private set; }
         public string ListedAs { get; private set; }   // our address in the online list, once listed
+        // The internet address friends join (the co-op menu's join code, community build): only once the router opened the port.
+        public string RouterIp => _upnp != null && _opened && Upnp.KnownAddress(_upnp.PublicIp) && !Shared(_upnp.PublicIp) ? _upnp.PublicIp : null;
+        volatile bool _opened;   // the router opened the port (and gave an address)
         public int Port => _port;
 
         BuiltInServer(RelayHost host, int port, bool upnp, string roomName, string listServer, string rendezvous)
@@ -70,7 +73,8 @@ namespace RDR2Coop.Mod
             try
             {
                 if (upnp) OpenPort();
-                long nextRenew = Environment.TickCount + RenewMs;
+                var clock = System.Diagnostics.Stopwatch.StartNew();   // not TickCount: past 24.9 days of uptime it wraps and the lease was never renewed (from Erekle2909's fork)
+                long nextRenew = clock.ElapsedMilliseconds + RenewMs;
                 string lastError = "", lastRenewError = null, lastIp = _upnp?.PublicIp;
                 do
                 {
@@ -84,10 +88,11 @@ namespace RDR2Coop.Mod
                         else if (err == null && lastError != null) CoopScript.Log("listed online as '" + _roomName + "'");
                         lastError = err;
                     }
-                    if (_upnp != null && Environment.TickCount - nextRenew >= 0)   // keep the lease alive
+                    if (_upnp != null && clock.ElapsedMilliseconds >= nextRenew)   // keep the lease alive
                     {
                         string err = _upnp.Open(_port);
-                        nextRenew = Environment.TickCount + RenewMs;
+                        nextRenew = clock.ElapsedMilliseconds + RenewMs;
+                        _opened = err == null;
                         if (err != null && err != lastRenewError) Note("Co-op: the router stopped opening UDP " + _port + " (" + err + "): friends can't join until it's open again or forwarded by hand.");
                         lastRenewError = err;
                         if (err == null && _upnp.PublicIp != lastIp)   // the provider gave a new address: the old join address is wrong now
@@ -147,6 +152,7 @@ namespace RDR2Coop.Mod
             }
             else
             {
+                _opened = true;
                 Status += $", friends join {u.PublicIp}:{_port}";
                 Note($"Co-op server open to the internet: friends join {u.PublicIp} port {_port}");
             }

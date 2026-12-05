@@ -35,11 +35,12 @@ namespace RDR2Coop.Mod
         public static Func<string> Status;   // one line under the title: connected or not, who's here, whose world this is
         const string Session = "Session", Games = "Games";
 
-        enum Mode { Closed, List, Password, Search }
+        enum Mode { Closed, List, Password, Search, Code }
         const int Rows = 12;
         const int KeyboardPassword = 2;   // KTEXTTYPE_PASSWORD
         const int KeyboardText = 0;       // KTEXTTYPE_DEFAULT
         const int SearchChars = 30;
+        const int CodeChars = 120;        // address:port/password (community build: Net/JoinCode.cs)
 
         readonly string _listServer;          // empty: online list off
         readonly Func<Room, bool> _isOwn;     // our own built-in server, left out
@@ -57,6 +58,8 @@ namespace RDR2Coop.Mod
         int _tab;   // index into Tabs
         string _filter = "";
         Room _picked;
+        Room _pasted;           // a room from a join code (copied or typed), joined on the next tick
+        string _codePassword = "";
         long _keyboardSince;
 
         public ServerBrowser(string listServer, Func<Room, bool> isOwn, Func<bool> canHost, Func<string> hostPassword,
@@ -86,7 +89,7 @@ namespace RDR2Coop.Mod
 
         void Close()
         {
-            if (_mode == Mode.Password || _mode == Mode.Search) MISC.CANCEL_ONSCREEN_KEYBOARD();
+            if (_mode == Mode.Password || _mode == Mode.Search || _mode == Mode.Code) MISC.CANCEL_ONSCREEN_KEYBOARD();
             _mode = Mode.Closed;
         }
 
@@ -105,6 +108,9 @@ namespace RDR2Coop.Mod
             if (SafeLabel(_partyLabel, "party", ref errors) != null) actions.Add(new Room { Name = "Mission party", Version = Protocol.Version, Max = 4, Party = true });
             try { if (_canHost()) actions.Add(new Room { Name = "Host your own game here", Version = Protocol.Version, Max = 4, HostHere = true }); }
             catch (Exception e) { errors++; CoopScript.Log($"menu row (host): {e.GetType().Name}: {e.Message}"); }
+            // Joining by the host's join code (community build): from the clipboard, or typed.
+            actions.Add(new Room { Name = "Join with the copied code", Version = Protocol.Version, Max = 4, ByCode = true, Paste = true });
+            actions.Add(new Room { Name = "Join with a code", Version = Protocol.Version, Max = 4, ByCode = true });
             foreach (var section in new[] { MenuExtra.PlayTogether, MenuExtra.Settings, MenuExtra.More })   // grouped under their headings
                 for (int i = 0; i < Extras.Count; i++)
                 {
@@ -136,7 +142,7 @@ namespace RDR2Coop.Mod
         // True when the key was for the browser (the game shouldn't act on it).
         public bool OnKey(Keys key)
         {
-            if (_mode != Mode.List) return _mode == Mode.Password || _mode == Mode.Search;
+            if (_mode != Mode.List) return _mode == Mode.Password || _mode == Mode.Search || _mode == Mode.Code;
             var rooms = Shown();
             switch (key)
             {
@@ -163,6 +169,29 @@ namespace RDR2Coop.Mod
                     }
                     if (room.Extra >= 0) { Close(); if (room.Extra < Extras.Count) RunAction(Extras[room.Extra].Act, $"extra {room.Extra}"); return true; }
                     if (room.Update) { RunAction(_update, "update"); return true; }
+                    if (room.ByCode && room.Paste)
+                    {
+                        // The code from the clipboard: nothing to type (the game's keyboard won't type ':' for some players).
+                        string clip = null;
+                        try { clip = Ui.PasteText(); } catch (Exception e) { CoopScript.Log("browser: the clipboard: " + e.Message); }
+                        if (!JoinCode.FindIn(clip, ServerLink.DefaultPort, out string pa, out int pp, out _codePassword))
+                        {
+                            _message = string.IsNullOrWhiteSpace(clip) ? "Nothing copied: select your friend's join code in the chat, press Ctrl+C, then try again."
+                                                                       : "What you copied isn't a join code (it looks like 100.101.102.103:27460/password).";
+                            _tab = Array.IndexOf(Tabs, Games);
+                            return true;
+                        }
+                        CoopScript.Log($"browser: joining {pa}:{pp} with the copied join code");
+                        _pasted = new Room { Name = pa, Address = pa, Port = pp, Version = Protocol.Version, Max = 4 };
+                        return true;
+                    }
+                    if (room.ByCode)
+                    {
+                        _mode = Mode.Code;
+                        _keyboardSince = Environment.TickCount;
+                        MISC.DISPLAY_ONSCREEN_KEYBOARD(KeyboardText, "", "", "", "", "", "", CodeChars + 1);
+                        return true;
+                    }
                     if (!room.HostHere && room.Version != Protocol.Version) { _message = $"'{room.Name}' runs another co-op version (protocol {room.Version}, yours {Protocol.Version})."; return true; }
                     if (!room.HostHere && room.Players >= room.Max) { _message = $"'{room.Name}' is full."; return true; }
                     _picked = room;
@@ -179,6 +208,16 @@ namespace RDR2Coop.Mod
         public Room Tick(string fallbackPassword, out string password)
         {
             password = null;
+            if (_pasted != null)   // a join code read (copied or typed): join it now
+            {
+                var r = _pasted;
+                _pasted = null;
+                password = _codePassword;
+                _codePassword = "";
+                _mode = Mode.Closed;
+                return r;
+            }
+            if (_mode == Mode.Code) { TickCode(); return null; }
             if (_mode == Mode.List)
             {
                 PAD.DISABLE_ALL_CONTROL_ACTIONS(0);
@@ -213,6 +252,36 @@ namespace RDR2Coop.Mod
                 return _picked;
             }
             return null;
+        }
+
+        // The join code keyboard: address:port/password, the way the host's "Invite a friend" or the setup gives it
+        // (spaces instead of ':' and '/' do too, for keyboards that won't type them).
+        void TickCode()
+        {
+            DrawLines(new List<(string, Color)>
+            {
+                ("Join with a code", Color.FromArgb(255, 200, 40, 40)),
+                ("Type the code your friend sent, then Enter (Esc goes back)", Color.White),
+                ("It looks like 100.101.102.103:27460/password - spaces for : and / work too", Color.White),
+            });
+            int status = MISC.UPDATE_ONSCREEN_KEYBOARD();
+            if (status == 1)
+            {
+                string typed = MISC.GET_ONSCREEN_KEYBOARD_RESULT() ?? "";
+                if (!JoinCode.TryParse(typed, ServerLink.DefaultPort, out string address, out int port, out _codePassword) || _codePassword.Length == 0)
+                {
+                    _codePassword = "";
+                    _message = "That isn't a join code with a password in it (it looks like 100.101.102.103:27460/password).";
+                    _tab = Array.IndexOf(Tabs, Games);
+                    _mode = Mode.List;
+                    return;
+                }
+                CoopScript.Log($"browser: joining {address}:{port} with a typed join code");
+                _pasted = new Room { Name = address, Address = address, Port = port, Version = Protocol.Version, Max = 4 };
+                _mode = Mode.List;
+            }
+            else if (status == 2) _mode = Mode.List;   // cancelled
+            else if (status == 3 && Environment.TickCount - _keyboardSince > 1000) { _message = "The game's keyboard didn't open. Use Join with the copied code, or put the code's parts in RDR2Coop.ini (Server, Port, Password)."; _mode = Mode.List; }
         }
 
         // The search keyboard: what's typed becomes the filter (empty shows everything again).
@@ -412,7 +481,11 @@ namespace RDR2Coop.Mod
         {
             if (r.Update) return ("Update", "Downloads the new version (only ones signed by the mod) and keeps your settings. Press Insert afterwards to load it.");
             if (r.Party) return ("Mission party", "When you start a story mission, your partners are asked to join it and come along. Only the host can switch this. Enter switches it on or off.");
-            if (r.HostHere) return ("Host here", "Start your own co-op game on this PC: your story, your world. Friends join you from their co-op menu (give them the password).");
+            if (r.ByCode && r.Paste) return ("Join with the copied code", "Copy the join code your friend sent you (select it in the chat, Ctrl+C), " +
+                                                                          "then press Enter here: nothing to type. It looks like 100.101.102.103:27460/password.");
+            if (r.ByCode) return ("Join with a code", "Type the join code your friend sent you (from their co-op menu: Invite a friend). " +
+                                                     "It looks like 100.101.102.103:27460/password; if the game's keyboard won't type : or /, use spaces instead.");
+            if (r.HostHere) return ("Host here","Start your own co-op game on this PC: your story, your world. Friends join you from their co-op menu (give them the password).");
             if (r.Extra >= 0 && r.Extra < Extras.Count)
             {
                 string help = null;
@@ -429,7 +502,7 @@ namespace RDR2Coop.Mod
 
         void Row(Room r, bool chosen, float y)
         {
-            bool off = r.Extra < 0 && !r.Update && !r.Party && !r.HostHere && (r.Version != Protocol.Version || r.Players >= r.Max);
+            bool off = r.Extra < 0 && !r.Update && !r.Party && !r.HostHere && !r.ByCode && (r.Version != Protocol.Version || r.Players >= r.Max);
             float x = X0 + Pad;
             if (chosen) { Ui.Box(x, y - 4f, ListW, RowH - 2f, Chosen); Ui.Box(x, y - 4f, 3f, RowH - 2f, Red); }
             var c = off ? Faint : chosen ? Cream : Text;
@@ -439,7 +512,7 @@ namespace RDR2Coop.Mod
             if (r.Update) Ui.TextAt(SafeLabel(_updateLabel, "update", ref unused) ?? "Updated: press Insert to load it", x, y, 0.34f, chosen ? Cream : Red, Ui.BodyFont);
             else if (r.Party) Ui.TextAt(SafeLabel(_partyLabel, "party", ref unused) ?? "Mission party (host only)", x, y, 0.34f, c, Ui.BodyFont);
             else if (r.HostHere) Ui.TextAt("Host your own game here", x, y, 0.34f, c, Ui.BodyFont);
-            else if (r.Extra >= 0) Ui.TextAt(name, x, y, 0.34f, c, Ui.BodyFont);
+            else if (r.Extra >= 0 || r.ByCode) Ui.TextAt(name, x, y, 0.34f, c, Ui.BodyFont);
             else
             {
                 Ui.TextAt(name.Length > 34 ? name.Substring(0, 32) + "..." : name, x, y, 0.34f, c, Ui.BodyFont);

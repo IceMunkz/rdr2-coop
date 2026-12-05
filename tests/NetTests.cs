@@ -36,6 +36,7 @@ static class NetTests
         Run("tackle: range, cooldown, guards, and action wire round trip", TackleRulesTest);
         Run("ini reader handles the shipped settings file", IniShippedFile);
         Run("settings typos in Port/Server are refused, not a crash at start", UsableSettings);
+        Run("join codes: read and written, the address friends can reach", JoinCodes);
         Run("world snapshot round trip, compact encoding precision", WorldRoundTrip);
         Run("oversized world snapshot is cut to 192", WorldCapped);
         Run("48 NPCs + 16 vehicles split into packets under the budget", WorldSplitsAcrossPackets);
@@ -224,6 +225,38 @@ static class NetTests
         Check(Upnp.ExternalAddress(null, "<NewExternalIPAddress>0.0.0.0</NewExternalIPAddress>") == null, "0.0.0.0 is no address (the router's WAN is down)");
         Check(Upnp.ExternalAddress(null, "<NewExternalIPAddress>not-an-ip</NewExternalIPAddress>") == null, "junk text is no address");
         Check(Upnp.ExternalAddress(null, "<NewExternalIPAddress>::1</NewExternalIPAddress>") == null, "an IPv6 answer is no IPv4 join address");
+    }
+
+    static void JoinCodes()
+    {
+        Check(JoinCode.TryParse("100.101.102.103:27460/Ab3dE7fG9hJ2kL4m", 27460, out var ad, out int port, out var pw)
+              && ad == "100.101.102.103" && port == 27460 && pw == "Ab3dE7fG9hJ2kL4m", "the installer's code");
+        Check(JoinCode.TryParse("  86.12.34.56 : 27461 / secret ", 27460, out ad, out port, out pw) && ad == "86.12.34.56" && port == 27461 && pw == "secret", "spaces typed around the parts");
+        Check(JoinCode.TryParse("my-host.example.com/pw", 27460, out ad, out port, out pw) && ad == "my-host.example.com" && port == 27460 && pw == "pw", "no port: the default");
+        Check(JoinCode.TryParse("86.12.34.56", 27460, out ad, out port, out pw) && pw == "", "no password: read, the menu asks for one");
+        Check(!JoinCode.TryParse("", 27460, out ad, out port, out pw) && !JoinCode.TryParse("86.12.34.56:99999/pw", 27460, out ad, out port, out pw)
+              && !JoinCode.TryParse("not a code at all", 27460, out ad, out port, out pw) && !JoinCode.TryParse("...", 27460, out ad, out port, out pw), "not codes");
+        Check(JoinCode.Format("86.12.34.56", 27460, "pw") == "86.12.34.56:27460/pw" && JoinCode.Format("1.2.3.4", 1, "") == "1.2.3.4:1", "written like the installer's");
+        // The game's keyboard won't type ':' for some players: spaces (or ; , \) stand in for ':' and '/'.
+        Check(JoinCode.TryParse("100.101.102.103 27460 Ab3dE7", 1, out ad, out port, out pw) && ad == "100.101.102.103" && port == 27460 && pw == "Ab3dE7", "spaces for : and /");
+        Check(JoinCode.TryParse("100.101.102.103;27461;pw", 1, out ad, out port, out pw) && port == 27461 && pw == "pw"
+              && JoinCode.TryParse("100.101.102.103,27461\\pw", 1, out ad, out port, out pw) && port == 27461 && pw == "pw", "; , and \\ as separators");
+        Check(JoinCode.TryParse("100.101.102.103 secret", 27460, out ad, out port, out pw) && port == 27460 && pw == "secret"
+              && JoinCode.TryParse("100.101.102.103 12345pw", 27460, out ad, out port, out pw) && port == 27460 && pw == "12345pw", "no port, a space before the password");
+        // Join with the copied code: the clipboard as it comes from a chat.
+        Check(JoinCode.FindIn("  `100.101.102.103:27460/Ab3dE7`\r\n", 1, out ad, out port, out pw) && ad == "100.101.102.103" && port == 27460 && pw == "Ab3dE7", "a code in backticks");
+        Check(JoinCode.FindIn("here's my code: 86.12.34.56:27461/s3cret  have fun", 1, out ad, out port, out pw) && ad == "86.12.34.56" && port == 27461 && pw == "s3cret", "a code inside a message");
+        Check(JoinCode.FindIn("line one\n100.101.102.103:27460/pw\nline three", 1, out ad, out port, out pw) && pw == "pw", "a code on a line of its own");
+        Check(!JoinCode.FindIn("hello there", 27460, out ad, out port, out pw) && !JoinCode.FindIn(null, 27460, out ad, out port, out pw) && !JoinCode.FindIn("", 27460, out ad, out port, out pw)
+              && !JoinCode.FindIn("86.12.34.56", 27460, out ad, out port, out pw) && !JoinCode.FindIn("see 1.2.3.4:99999/pw", 27460, out ad, out port, out pw), "not codes: chat, nothing, no password, a bad port");
+        Check(JoinCode.TryParse(JoinCode.Format("86.12.34.56", 27460, "p@ss!"), 1, out ad, out port, out pw) && pw == "p@ss!" && port == 27460, "round trip");
+        bool same;
+        var locals = new[] { "127.0.0.1", "192.168.1.20", "100.101.102.103", "169.254.3.4" };
+        Check(JoinCode.PickAddress("86.12.34.56", locals, out same) == "86.12.34.56" && !same, "the router's internet address first");
+        Check(JoinCode.PickAddress(null, locals, out same) == "100.101.102.103" && !same, "no router address: Tailscale's");
+        Check(JoinCode.PickAddress("100.70.1.1", new[] { "192.168.1.20" }, out same) == "192.168.1.20" && same, "a shared (CGNAT) router address isn't one; home network, same network only");
+        Check(JoinCode.PickAddress("192.168.0.1", new[] { "169.254.1.1", "127.0.0.1" }, out same) == null && !same, "nothing usable: null");
+        Check(JoinCode.Tailscale("100.64.0.1") && JoinCode.Tailscale("100.127.255.254") && !JoinCode.Tailscale("100.128.0.1") && !JoinCode.Tailscale("10.0.0.1"), "Tailscale's range");
     }
 
     static void BrowserSearch()

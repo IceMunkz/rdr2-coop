@@ -207,6 +207,8 @@ namespace RDR2Coop.Mod
                                          () => _link != null && _link.IAmHost ? (_party.IsHosting ? "Mission party: on (switch off)" : "Mission party: off (switch on)") : null,
                                          () => _party.Toggle(_link), _browserKey != Keys.None ? _browserKey : _statusKey,
                                          () => _updater?.MenuLabel, () => _updater?.Begin());
+            // The host's join code (community build): shown in the details panel, Enter copies it to paste into a chat.
+            ServerBrowser.Extras.Add(new MenuExtra(() => _builtIn != null ? "Invite a friend" : null, () => CopyJoinCode(), help: () => InviteHelp()));
             _spectate.Key = _teleportKey; ServerBrowser.Extras.Add(new MenuExtra(() => _spectate.MenuLabel, () => _spectate.MenuAct(), help: () => "Watch a partner through their camera while you're down or dead."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _emotes.MenuLabel(_link), () => _emotes.Open(), help: () => "Wave, tip your hat, point, clap and more. Your partners see it."));
             // Not while we're in the host's story as a guest: our own story comes back through this version's leave.
@@ -1450,6 +1452,53 @@ namespace RDR2Coop.Mod
         internal static Vector3 ToGame(Vec3 v) => new Vector3(v.X, v.Y, v.Z);
 
         internal static void Say(string text) { if (!TableGames.Hold(text)) Screen.DisplaySubtitle(text); }
+
+        // The host's join code for the menu's "Invite a friend" (community build): the router's internet address, else
+        // this PC's Tailscale one, else its home-network one. The network interfaces are looked at once every 10 s at most.
+        string _joinAddress;
+        bool _joinSameNetwork;
+        long _joinAddressMs = long.MinValue / 2;
+
+        string JoinCodeNow()
+        {
+            if (_builtIn == null) return null;
+            long now = _clock.ElapsedMilliseconds;
+            if (now - _joinAddressMs > 10000)
+            {
+                _joinAddressMs = now;
+                var locals = new List<string>();
+                try
+                {
+                    foreach (var nic in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                        if (nic.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
+                            foreach (var a in nic.GetIPProperties().UnicastAddresses)
+                                if (a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork) locals.Add(a.Address.ToString());
+                }
+                catch (Exception e) { Log("invite: couldn't list this PC's addresses: " + e.Message); }
+                _joinAddress = JoinCode.PickAddress(_builtIn.RouterIp, locals, out _joinSameNetwork);
+            }
+            return _joinAddress == null ? null : JoinCode.Format(_joinAddress, _builtIn.Port, _password);
+        }
+
+        string InviteHelp()
+        {
+            string code = JoinCodeNow();
+            if (code == null) return "Your game is open, but the mod doesn't know an address your friends can reach. Turn on UPnP in your router, " +
+                                     "or set up Tailscale (run the co-op setup again), then look here again.";
+            return (_joinSameNetwork ? "Friends on your home network join with this code (for friends elsewhere, your router needs UPnP on, or use Tailscale):"
+                                     : "Send your friend this join code, privately (it has your password in it):") +
+                   "\n" + code + "\nThey copy it and pick Games / Join with the copied code in their co-op menu, or type it in Join with a code.\nEnter copies it, to paste into a chat.";
+        }
+
+        void CopyJoinCode()
+        {
+            string code = JoinCodeNow();
+            if (code == null) { Say("Co-op: no address for your friends yet - see the co-op menu / Invite a friend"); return; }
+            bool ok = false;
+            try { ok = Ui.CopyText(code); } catch (Exception e) { Log("invite: copying the code: " + e.Message); }
+            Say(ok ? "Co-op: your join code is copied - paste it to your friend (it has your password in it)"
+                   : "Co-op: couldn't copy it - the code is in the co-op menu / Invite a friend");
+        }
 
         // [Testing] TraceJoins=Yes: for 20 s after anyone joins or leaves, or a
         // story cutscene starts or ends, log a marker before each step of the

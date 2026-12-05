@@ -73,6 +73,62 @@ namespace RDR2Coop.Mod
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
         struct Rect { public int Left, Top, Right, Bottom; }
+
+        [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr owner);
+        [DllImport("user32.dll")] static extern bool EmptyClipboard();
+        [DllImport("user32.dll")] static extern IntPtr SetClipboardData(uint format, IntPtr mem);
+        [DllImport("user32.dll")] static extern bool CloseClipboard();
+        [DllImport("user32.dll")] static extern IntPtr GetClipboardData(uint format);
+        [DllImport("kernel32.dll")] static extern IntPtr GlobalAlloc(uint flags, UIntPtr bytes);
+        [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr mem);
+        [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr mem);
+        [DllImport("kernel32.dll")] static extern IntPtr GlobalFree(IntPtr mem);
+
+        // The text on the Windows clipboard (a join code a friend sent, copied from the chat), or null when there's
+        // none or Windows wouldn't give it (another program holds the clipboard; some Proton setups). Community build.
+        public static string PasteText()
+        {
+            const uint UnicodeText = 13;
+            if (!OpenClipboard(IntPtr.Zero)) return null;
+            try
+            {
+                IntPtr mem = GetClipboardData(UnicodeText);
+                if (mem == IntPtr.Zero) return null;
+                IntPtr p = GlobalLock(mem);
+                if (p == IntPtr.Zero) return null;
+                try { return Marshal.PtrToStringUni(p); }
+                finally { GlobalUnlock(mem); }
+            }
+            finally { CloseClipboard(); }
+        }
+
+        // Text onto the Windows clipboard, so a host can paste their join code into a chat (the net9 build has no
+        // Windows Forms). False when Windows wouldn't take it (another program holds the clipboard; some Proton setups).
+        public static bool CopyText(string text)
+        {
+            const uint UnicodeText = 13, Moveable = 2;
+            if (string.IsNullOrEmpty(text) || !OpenClipboard(IntPtr.Zero)) return false;
+            IntPtr mem = IntPtr.Zero;
+            try
+            {
+                EmptyClipboard();
+                var bytes = Encoding.Unicode.GetBytes(text + "\0");
+                mem = GlobalAlloc(Moveable, (UIntPtr)bytes.Length);
+                if (mem == IntPtr.Zero) return false;
+                IntPtr p = GlobalLock(mem);
+                if (p == IntPtr.Zero) return false;
+                Marshal.Copy(bytes, 0, p, bytes.Length);
+                GlobalUnlock(mem);
+                if (SetClipboardData(UnicodeText, mem) == IntPtr.Zero) return false;
+                mem = IntPtr.Zero;   // the clipboard owns it now
+                return true;
+            }
+            finally
+            {
+                if (mem != IntPtr.Zero) GlobalFree(mem);
+                CloseClipboard();
+            }
+        }
         static float _aspect = 16f / 9f;
         static int _aspectAt = int.MinValue;
         static bool _aspectSaid;
