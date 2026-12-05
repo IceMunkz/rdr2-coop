@@ -38,6 +38,24 @@ None of it is tested in game yet: please send `scripts\RDR2Coop.log` with any re
 - Campfires and horse loads are sent on notice kinds 53 and 54 (Erekle's fork used 27/28, which the official
   0.9.1 uses for slow motion and pause); tackles are action kind 11. The official build ignores all three.
 
+## 0.9.1-beta.8 (beta, 5 Dec 2026) - protocol 14
+- Running into a partner no longer knocks them over in your game only (#103):
+  their stand-in can't be bumped down by players any more. When they really
+  fall, you still see it. Not tested in game yet.
+
+## 0.9.1-beta.7 (beta, 5 Dec 2026) - protocol 14
+Not tested in game yet.
+- Missing mod files: when a file of the mod's own .NET runtime is gone from the
+  RDR2Coop folder (an antivirus, or a copy that didn't finish), joining a host's
+  world failed with the same error every few seconds. The game now says which
+  file is missing and to run RDR2CoopSetup.exe again (or copy the whole RDR2Coop
+  folder from the zip); the log says "install: ... is missing".
+- Crashes: when the game crashes the mod inside one of its own calls ("External
+  component has thrown an exception" in scripts\RDR2Coop.Core.log), the log
+  now says which steps the mod went through just before ("crash trace:"), so
+  these crashes can be tracked down.
+- A malformed shared-world packet can no longer use up memory.
+
 ## 0.9.1-beta.6 (beta, 4 Dec 2026) - protocol 14
 - Fewer crashes in story cutscenes (#101): the beta's mission recorder (it read
   each mission's memory for the logs) is now off unless you ask for it
