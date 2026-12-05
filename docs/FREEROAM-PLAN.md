@@ -128,10 +128,10 @@ These lock guests to the host or replace the official mission flow; free roam mu
 
 ## 6. Decisions and open questions
 
-- **Mission party default.** Kept as the official mod has it: on by default, and when the host fast travels far
-  away a partner gets a 30 s "going to <host>" with N to stay for 5 minutes. That is softer than the story track's
-  leash but still pulls people together. If free roam should never move anyone unasked, the change is small: start
-  the party only when the host switches it on (`MissionParty.cs`, the auto start). Left for the user to decide.
+- **Mission party default: decided, keep the official default** (the user, 5 Dec 2026). On by default, and when the
+  host fast travels far away a partner gets a 30 s "going to <host>" with N to stay for 5 minutes; the host can
+  switch the party off. Softer than the story track's leash, and it's how the official mod plays. Don't change it
+  to start only when the host switches it on unless the user asks again.
 - **Online room list.** Off in the community build (the official list is the official mod's channel). Players find
   each other with join codes, LAN, or a `ListServer=` of our own later.
 - **net48.** Only the net9.0 build is checked here; the .NET 4.8 build (mono csc) can't be built on this PC. The
