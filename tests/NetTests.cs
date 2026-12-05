@@ -218,7 +218,7 @@ static class NetTests
         Check(Upnp.ParseReply("HTTP/1.1 200 OK\r\nST: upnp:rootdevice\r\nLOCATION: file:///etc/passwd\r\n\r\n").location == null, "only http locations");
         Check(Upnp.ParseReply("garbage").location == null, "garbage");
         Check(Upnp.KnownAddress("86.12.34.56") && !Upnp.KnownAddress(null) && !Upnp.KnownAddress("") && !Upnp.KnownAddress("0.0.0.0"), "a usable internet address only");
-        Check(Upnp.ExternalAddress(null, "<NewExternalIPAddress>185.193.212.247</NewExternalIPAddress>") == "185.193.212.247", "the router's address");
+        Check(Upnp.ExternalAddress(null, "<NewExternalIPAddress>203.0.113.7</NewExternalIPAddress>") == "203.0.113.7", "the router's address");
         Check(Upnp.ExternalAddress(null, "<NewExternalIPAddress></NewExternalIPAddress>") == null, "an empty address is no address");
         Check(Upnp.ExternalAddress(null, "<somethingElse>1.2.3.4</somethingElse>") == null, "a reply with no address in it");
         Check(Upnp.ExternalAddress(null, null) == null && Upnp.ExternalAddress(null, "garbage") == null, "no reply");
