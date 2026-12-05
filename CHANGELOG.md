@@ -3,6 +3,41 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.6-community.1-test1 (community test build, unofficial, 5 Dec 2026) - protocol 14
+The community build's main line, now free roam in the host's world like the official mod: BigCheeseThe3st's
+0.9.1-beta.6 plus community fixes (github.com/IceMunkz/rdr2-coop, branch `freeroam`). Not made or supported by
+the original author. Everyone roams the host's world freely: no leash to the host, no story lock. The story
+co-op of the earlier community builds (locked to the host, 300 m leash) is parked as a separate option for later
+(docs/TRACKS.md). Still protocol 14: players on the official 0.9.1 and on this build join each other by address.
+None of it is tested in game yet: please send `scripts\RDR2Coop.log` with any report.
+- Join codes: the host's co-op menu (F10 twice > Session > Invite a friend) shows a join code,
+  `address:port/password`, and Enter copies it to paste into a chat. Friends join with Games > Join with the
+  copied code (nothing to type), or type it in Join with a code; spaces work for `:` and `/` when the game's
+  keyboard won't type them. The address is the router's internet one, else Tailscale's, else the home network's.
+- A community build: it never checks for or installs the official update, never uploads logs to the official
+  mod's developer, has no online game list unless ListServer= names one, and never joins through the official
+  mod's relay (STUN/TURN): joins go straight to the host's address (router, Tailscale or home network).
+- Installer and setup (RDR2-Coop-Setup.exe and the single-file installer, from the earlier community builds):
+  host or join, a join code, Tailscale or your own IP, save backups, a Chapter 2 starter save when you have
+  none past Chapter 1, and an uninstall that puts your saves back.
+- Fixes by Erekle2909 (thank you!), from his fork: campfires you set up show for partners (#19); pelts,
+  carcasses and people put on a partner's horse (#15); tackling and grappling partners and NPCs (#21); a
+  saddle taken off shows on foot (#11); explosion ragdolls reach further (#16); fire bottles and other
+  throwables reach partners reliably (#7); NPC hit stagger and ragdoll in a partner's world (#13); carried
+  bodies stay on the shoulder (#12); partners' stand-ins aim on horseback (#17) and fish standing (#20);
+  wagons a partner blew up explode for you too, only real wrecks, and a wreck is never copied whole (#18);
+  F10 menu rows that throw no longer break the menu (#14); cutscene lip sync and missing actors; guests'
+  own story mission intros can't start next to the host's mission; notes for mission waypoints (#24) and
+  AppearAs (#25). The item set crash fix: item sets are made once and reused (every crash in one tester's
+  logs was CREATE_ITEMSET failing mid-session).
+- The host's join address (iK4w4): an empty, 0.0.0.0 or stale address from the router is never shown; a
+  changed internet address is said again; the router lease keeps being renewed past 24.9 days of uptime.
+- NPC copies that kept dropping dead while alive for the host get a fresh copy at the host's spot after 3
+  deaths in 30 s (#50); new copies are made 4 a frame, nearest first, so riding into a busy town doesn't
+  create 192 at once (#51, #43, may help the "FFFFF" crash).
+- Campfires and horse loads are sent on notice kinds 53 and 54 (Erekle's fork used 27/28, which the official
+  0.9.1 uses for slow motion and pause); tackles are action kind 11. The official build ignores all three.
+
 ## 0.9.1-beta.6 (beta, 4 Dec 2026) - protocol 14
 - Fewer crashes in story cutscenes (#101): the beta's mission recorder (it read
   each mission's memory for the logs) is now off unless you ask for it
