@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The single-file installer: RDR2-Coop-Installer.exe carries a release's EasyInstall zip, byte for byte, unpacks it to
+       a temporary folder and runs the RDR2-Coop-Setup.exe in it. .NET Framework 4.8 (built into Windows 10/11).
+       dotnet build tools/community-install/Installer/RDR2CoopInstaller.csproj -c Release -p:Payload=<path to the release zip> -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>RDR2-Coop-Installer</AssemblyName>
+    <LangVersion>9.0</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Payload)' != ''">
+    <EmbeddedResource Include="$(Payload)" LogicalName="payload.zip" />
+  </ItemGroup>
+  <!-- The payload's SHA-256 and file name, baked in so the installer checks what it carries before unpacking it. -->
+  <Target Name="PayloadInfo" BeforeTargets="CoreCompile">
+    <Error Condition="'$(Payload)' == '' Or !Exists('$(Payload)')" Text="Pass -p:Payload= the release zip to carry (got '$(Payload)')." />
+    <GetFileHash Files="$(Payload)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Hash" PropertyName="PayloadSha256" />
+    </GetFileHash>
+    <PropertyGroup>
+      <PayloadName>$([System.IO.Path]::GetFileName('$(Payload)'))</PayloadName>
+      <PayloadCs>$(IntermediateOutputPath)Payload.g.cs</PayloadCs>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(PayloadCs)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="static class Payload { public const string Sha256 = &quot;$(PayloadSha256.ToLowerInvariant())&quot;%3B public const string Name = &quot;$(PayloadName)&quot;%3B }" />
+    <ItemGroup>
+      <Compile Include="$(PayloadCs)" />
+      <FileWrites Include="$(PayloadCs)" />
+    </ItemGroup>
+  </Target>
+</Project>
