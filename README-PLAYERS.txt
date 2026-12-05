@@ -1,6 +1,14 @@
 RDR2 Co-op - play Red Dead Redemption 2's story with friends (unofficial mod)
 ==========================================================================
 
+COMMUNITY BUILD (unofficial): RDR2 Co-op 0.9.1 by BigCheeseThe3st plus
+community fixes, from https://github.com/IceMunkz/rdr2-coop (branch freeroam).
+Not made or supported by the original author; report problems there. Free
+roam in the host's world: everyone goes where they like, no leash. It never
+installs the official update, never uploads logs, has no online game list
+and never joins through the official relay. Players on the official 0.9.1
+and on this build can play together (join by address or join code).
+
 You need:
   - RDR2 (Steam, Rockstar Games Launcher or Epic).
   - ScriptHookRDR2 (https://www.dev-c.com/rdr2/scripthookrdr2/). Most
@@ -24,9 +32,10 @@ INSTALL (Windows and Linux, 5 minutes)
      Steam > Red Dead Redemption 2 > Properties:
        Launch options:  WINEDLLOVERRIDES="dinput8=n,b" %command%
        Compatibility:   Proton Experimental
-  Installers that do all of this and ask for the settings: on GitHub,
-  https://github.com/BigCheeseThe3st/rdr2-coop/releases (Windows: double-click
-  RDR2CoopSetup.exe; Linux: python3 setup.py).
+  Installers that do all of this and ask for the settings: the community
+  build's, https://github.com/IceMunkz/rdr2-coop/releases (Windows:
+  RDR2-Coop-Setup.exe in the zip, or the single-file installer; it asks host
+  or join and gives the host a join code). Linux: python3 setup.py.
 
 PLAYING TOGETHER
   The host's game runs the server; nobody needs anything else.
@@ -36,15 +45,20 @@ PLAYING TOGETHER
        Password=pick-a-password      (tell your friends)
      When the game starts, the mod asks your router to open UDP port 27460
      (UPnP) and shows the address to give your friends (F10 shows it again).
-     If it says your router didn't answer, friends can still join: since
-     beta 8.10 the mod connects them through your router by itself (no port
-     forwarding), or through a relay when routers can't be connected. The
-     host and friends all need beta 8.10 or later for that.
+     If it says your router didn't answer, forward UDP 27460 to your PC, or
+     use Tailscale (the community setup sets it up): this community build
+     never joins through the official mod's relay.
+     Your join code (address:port/password, for friends): F10 twice >
+     Session > Invite a friend. Enter copies it to paste into a chat; send
+     it privately, it has your password in it.
      Windows: the first time, Windows asks whether RDR2 may use the network;
      the box can hide behind the game, so alt-tab and click Allow (tick
      Public too). The Windows installer sets this up for you.
-  Friends: press F10 twice in game to open the co-op menu. It shows co-op
-     games on your home network, and games whose host set Public=Yes online.
+  Friends: copy the host's join code from the chat, press F10 twice in game
+     and pick Games > Join with the copied code (or type it in Join with a
+     code: spaces work for : and / if the keyboard won't type them).
+     The Games tab also shows co-op games on your home network (and online
+     ones only if ListServer= in RDR2Coop.ini names an online list).
      Pick one with the arrow keys (F searches the list by name), press Enter
      and type its password. The choice is saved, so next time you join it
      straight away.
@@ -52,7 +66,7 @@ PLAYING TOGETHER
        Server=the address the host gives you
        Password=the host's password
      On the same home network, use the host PC's local address (192.168...).
-  Listing your game online (host): Public=Yes (the installers ask), and
+  Listing your game online (host; only with a ListServer= in this build): Public=Yes, and
      RoomName= for its name. Anyone can then see it and your internet address
      in the browser; they still need your password to join. It drops off a
      few minutes after your game closes.
@@ -83,6 +97,7 @@ RUNNING A SEPARATE SERVER (optional: always on, e.g. a Raspberry Pi or VPS)
 
 IN GAME
   Load your story save; a subtitle says when you've joined.
+  Free roam: everyone roams the host's world freely, together or apart.
   Everyone plays their own save, and the host's story is the one you share
   (as a guest your own story missions don't start; the host's do):
   the player whose story you want to play hosts, and the others come along
@@ -103,15 +118,11 @@ IN GAME
   and the host can press Y to join you there.
   F10 twice opens the co-op menu: the mission party switch (host), host
   your own game again after joining someone else's, and the server browser.
-  When a newer version is out, the mod says so (it checks at the start and
-  every 30 minutes while you play) and the menu offers "Update to x": it
-  installs only releases signed by the mod (press Insert to load it).
-  UpdateCheck=No in RDR2Coop.ini turns that off.
-  Co-op logs (optional): the mod asks once whether to send your co-op logs to
-  the developer, so bugs get found and fixed sooner. Nothing is sent unless
-  you say yes; addresses and folders are removed first. Stable versions send
-  every 30 minutes, betas every 10. F10 twice > Co-op logs (or SendLogs=No in
-  RDR2Coop.ini) switches it off.
+  Updates: this community build never checks for or installs the official
+  update (it would replace the community fixes). New community builds are on
+  https://github.com/IceMunkz/rdr2-coop/releases: run the setup again.
+  Logs: this community build never uploads them. With a report, send the
+  RDR2Coop.log from the game's scripts folder.
   While you fish, play a mini-game (poker, blackjack, dominoes, five finger
   fillet), take a bath, sit in the barber's chair or watch a show, co-op leaves
   your game alone until you're done (no fades or moves, your own world around

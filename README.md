@@ -1,5 +1,13 @@
 # RDR2 Co-op (story mode)
 
+> **Community build (unofficial).** This is the community fork's main line, branch `freeroam`: BigCheeseThe3st's
+> RDR2 Co-op 0.9.1-beta.6 plus community fixes (join codes, the community installer, Erekle2909's and iK4w4's
+> fixes, crash fixes). Free roam in the host's world: everyone goes where they like, no leash. It never installs the
+> official update, never uploads logs, has no online game list and never joins through the official relay; protocol
+> 14, so official 0.9.1 players and community players can play together. Not made or supported by the original
+> author: report problems at https://github.com/IceMunkz/rdr2-coop/issues. What's in it: `CHANGELOG.md` (top
+> entry) and `docs/FREEROAM-PLAN.md`; the branches: `docs/TRACKS.md`. The rest of this README is the original's.
+
 Play Red Dead Redemption 2's story mode with up to 3 friends (unofficial mod,
 early access). The host's world, missions and save are shared: ride together,
 fight side by side, join mission parties and revive each other. Built on
