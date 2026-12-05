@@ -136,7 +136,7 @@ namespace RDR2Coop.Mod
             KeyDown += OnKeyDown;
             Aborted += OnAborted;
 
-            Log($"RDR2 Co-op {BuildInfo.Version} (protocol {Protocol.Version}), ScriptHookRDR2DotNet {typeof(Script).Assembly.GetName().Version}, {Environment.OSVersion}");
+            Log($"{(CommunityBuild.On ? CommunityBuild.Name : "RDR2 Co-op")} {BuildInfo.Version} (protocol {Protocol.Version}), ScriptHookRDR2DotNet {typeof(Script).Assembly.GetName().Version}, {Environment.OSVersion}");
             try { Start(); }
             catch (Exception e) { Log("start failed: " + e); _status = "Co-op couldn't start: " + e.Message + " (details in scripts\\RDR2Coop.log)"; }
         }
@@ -161,7 +161,7 @@ namespace RDR2Coop.Mod
             string password = ini.Get("Coop", "Password", "");
             bool preferHost = ini.Get("Coop", "PreferHost", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
             string appearAs = ini.Get("Coop", "AppearAs", "");
-            string listServer = RoomList.ListServerFrom(ini.Get("Coop", "ListServer", ""), DefaultListServer, out string listNote);
+            string listServer = RoomList.ListServerFrom(ini.Get("Coop", "ListServer", ""), CommunityBuild.On ? "" : DefaultListServer, out string listNote);   // community build: off unless ListServer= names one (CommunityBuild.cs)
             if (listNote != null) Log(listNote);
             _listServer = listServer;
             _public = ini.Get("Coop", "Public", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
@@ -214,7 +214,7 @@ namespace RDR2Coop.Mod
             // Not while we're in the host's story as a guest: our own story comes back through this version's leave.
             ServerBrowser.Extras.Add(new MenuExtra(() => _hostWorld?.InHostStory == true ? null : _updater?.SwitchLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.Switch(); }, MenuExtra.More, () => _updater?.SwitchHelp));
             ServerBrowser.Extras.Add(new MenuExtra(() => _hostWorld?.InHostStory == true ? null : _updater?.RcLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.SwitchRc(); }, MenuExtra.More, () => _updater?.RcHelp));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _logs?.MenuLabel, () => _logs?.Toggle(), MenuExtra.More, () => "Sends your co-op logs to the developer so bugs get found and fixed sooner. Addresses and folders are removed first. Enter switches it on or off."));
+            ServerBrowser.Extras.Add(new MenuExtra(() => CommunityBuild.On ? null : _logs?.MenuLabel, () => _logs?.Toggle(), MenuExtra.More, () => "Sends your co-op logs to the developer so bugs get found and fixed sooner. Addresses and folders are removed first. Enter switches it on or off."));
             Contests.Register("race", () => new Race(), Races.Setup, Races.View);
             Contests.Register("hunting", () => new Hunting(), Hunts.Setup, Hunts.View);
             Contests.Register("shooting", () => new Shooting(), Shootings.Setup, Shootings.View);
@@ -246,8 +246,8 @@ namespace RDR2Coop.Mod
                   + "    this area: " + (_owner == 0 ? "-" : _owner == _link.MyId ? "your game" : _link.NameOf(_owner) + "'s game");
             string dll = Path.Combine(BaseDirectory, "RDR2Coop.dll");   // where ScriptHookRDR2DotNet loaded us from
             if (!File.Exists(dll)) dll = Path.Combine(BaseDirectory, "scripts", "RDR2Coop.dll");
-            _updater = new Updater(dll,
-                                   !ini.Get("Coop", "UpdateCheck", "Yes").StartsWith("n", StringComparison.OrdinalIgnoreCase));
+            _updater = new Updater(dll, !CommunityBuild.On   // a community build never takes the official update (CommunityBuild.cs)
+                                   && !ini.Get("Coop", "UpdateCheck", "Yes").StartsWith("n", StringComparison.OrdinalIgnoreCase));
             var to = ini.Get("Testing", "TravelTo", "-283,790,118").Split(',');
             _travelTo = to.Length == 3 && float.TryParse(to[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var tx)
                 && float.TryParse(to[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ty)
@@ -355,7 +355,9 @@ namespace RDR2Coop.Mod
 
         void Connect(string server, int port, string password)
         {
-            _link = new ServerLink(_name, _preferHost, password, server, port, _listServer.Length > 0 ? _listServer : null, Log) { Build = BuildInfo.Version + " " + LogSender.Build };
+            // Upstream's joining without port forwarding (STUN, the rendezvous through its room list, a Cloudflare TURN relay)
+            // never runs in a community build: no third-party servers, joins go straight to the address (CommunityBuild.cs).
+            _link = new ServerLink(_name, _preferHost, password, server, port, !CommunityBuild.On && _listServer.Length > 0 ? _listServer : null, Log) { Build = BuildInfo.Version + " " + LogSender.Build };
 
             _link.Joined += () =>
             {
@@ -533,7 +535,7 @@ namespace RDR2Coop.Mod
         // choice is saved, so the next start goes straight back there.
         BuiltInServer StartOwnServer(string password)
         {
-            var b = BuiltInServer.Start(_hostPort, password, _upnpOn, _roomName, _public && _listServer.Length > 0 ? _listServer : null, _listServer.Length > 0 ? _listServer : null, out string why);
+            var b = BuiltInServer.Start(_hostPort, password, _upnpOn, _roomName, _public && _listServer.Length > 0 ? _listServer : null, !CommunityBuild.On && _listServer.Length > 0 ? _listServer : null, out string why);   // no rendezvous in a community build
             if (why != null) { Log(why); Say(why); }
             return b;
         }
@@ -1311,7 +1313,7 @@ namespace RDR2Coop.Mod
                 string area = _owner == 0 ? "-" : _owner == _link.MyId ? "your game" : _link.NameOf(_owner) + "'s game";
                 Say((_byNameNote != null ? _byNameNote + " | " : "") + $"Co-op {BuildInfo.Version}: {_link.State} | players: {players} | this area: {area} | NPC copies: {_mirror.Count} | {_party.Status}" +
                     (_builtIn != null ? " | " + _builtIn.Status : "") + (_updater?.Available != null ? $" | {_updater.Available} is out: F10 twice > Update" : "") +
-                    (_browserKey == Keys.None ? $" | {_statusKey} again: server browser" : "") + (_logs?.Status(_clock.ElapsedMilliseconds) is string ls ? " | " + ls : ""));
+                    (_browserKey == Keys.None ? $" | {_statusKey} again: server browser" : "") + (!CommunityBuild.On && _logs?.Status(_clock.ElapsedMilliseconds) is string ls ? " | " + ls : ""));
             }
             else if (e.KeyCode == _pokerFoldKey) Say(PokerWatch.ArmFold());
             else if (e.KeyCode == _pokerDeckKey) Say(PokerWatch.ArmDeck());

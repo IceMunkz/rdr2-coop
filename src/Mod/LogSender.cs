@@ -44,6 +44,12 @@ namespace RDR2Coop.Mod
             _name = name; _version = version; _startedMs = now;
             _consent = LogShare.Parse(ini.Get("Testing", "SendLogs", ""));
             _install = ini.Get("Testing", "LogsInstall", "").Trim();
+            if (CommunityBuild.On)   // never to the original developer from a build they didn't make (CommunityBuild.cs)
+            {
+                _consent = LogShare.Consent.No;
+                CoopScript.Log("logs: community build, nothing is uploaded (your logs stay in the scripts folder)");
+                return;
+            }
             if (_consent == LogShare.Consent.Unasked) { _askedAt = now; CoopScript.Log("beta logs: asking for consent (Y/N on screen)"); }
             else CoopScript.Log($"beta logs: consent {_consent} from the settings file");
             if (_consent == LogShare.Consent.Yes && !LogShare.ValidInstall(_install))
@@ -76,6 +82,7 @@ namespace RDR2Coop.Mod
 
         void Answer(LogShare.Consent c)
         {
+            if (CommunityBuild.On) { _askedAt = -1; CoopScript.Say("Co-op: this community build doesn't upload logs; they stay in your game's scripts folder"); return; }
             _askedAt = -1;
             _consent = c;
             if (c == LogShare.Consent.Yes && !LogShare.ValidInstall(_install)) _install = LogShare.NewInstall();
