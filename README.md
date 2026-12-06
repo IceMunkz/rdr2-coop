@@ -1,7 +1,7 @@
 # RDR2 Co-op (story mode)
 
 > **Community build (unofficial).** This is the community fork's main line, branch `freeroam`: BigCheeseThe3st's
-> RDR2 Co-op 0.9.1-beta.8 plus community fixes (join codes, the community installer, Erekle2909's and iK4w4's
+> RDR2 Co-op 0.9.1-beta.9 plus community fixes (join codes, the community installer, Erekle2909's and iK4w4's
 > fixes, crash fixes). Free roam in the host's world: everyone goes where they like, no leash. It never installs the
 > official update, never uploads logs, has no online game list and never joins through the official relay; protocol
 > 14, so official 0.9.1 players and community players can play together. Not made or supported by the original

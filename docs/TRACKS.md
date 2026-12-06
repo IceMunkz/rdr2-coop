@@ -10,12 +10,12 @@
 
 | | |
 |---|---|
-| Branch | `freeroam` (cut from `upstream/main` = 0.9.1-beta.6, official releases merged in; now on 0.9.1-beta.8) |
-| Version (`VERSION`) | `0.9.1-beta.<official>-community.N-testM` (now `0.9.1-beta.9-community.1-test2`) |
+| Branch | `freeroam` (cut from `upstream/main` = 0.9.1-beta.6, official releases merged in; now on 0.9.1-beta.9) |
+| Version (`VERSION`) | `0.9.1-beta.<official>-community.N-testM` (now `0.9.1-beta.9-community.1-test3`) |
 | Release tag | `v0.9.1-beta.<official>-community.N-testM` |
 | Protocol | 14, compatible with the official 0.9.1 (new message kinds only, which the official build ignores) |
 | Design | `docs/FREEROAM-PLAN.md` (what was ported and what wasn't) |
-| Status | test builds (community.1-test1 published; test1 hosted in game against a stand-in partner, only campfires checked; test2 adds crash and sync fixes, unplayed) |
+| Status | test builds (community.1-test1 published; test1 hosted in game against a stand-in partner, only campfires checked; test2 adds crash and sync fixes, test3 the RedM ideas (docs/REDM-COMPARISON.md); both unplayed) |
 
 ## Dropped: linear story co-op
 

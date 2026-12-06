@@ -2,7 +2,7 @@ RDR2 Co-op Community (UNOFFICIAL)
 =================================
 
 Play Red Dead Redemption 2's story mode with friends (PC, story mode only),
-free roam in the host's world. This is RDR2 Co-op 0.9.1-beta.8 by
+free roam in the host's world. This is RDR2 Co-op 0.9.1-beta.9 by
 BigCheeseThe3st plus community fixes. It is NOT made or supported by the
 original author: report problems at https://github.com/IceMunkz/rdr2-coop/issues
 
@@ -152,7 +152,7 @@ Get-FileHash .\RDR2-Coop-Setup.exe
 
 WHAT'S IN IT
 ------------
-Everything in the official 0.9.1-beta.8, plus: join codes (Invite a friend,
+Everything in the official 0.9.1-beta.9, plus: join codes (Invite a friend,
 Join with the copied code, Join with a code), campfires (#19), pelts and
 bodies on partners' horses (#15), tackling (#21), saddles (#11), corpse
 carrying (#12), NPC hit stagger (#13), explosion ragdolls (#16), aiming on
@@ -165,7 +165,14 @@ New in test2: crash fixes for busy cutscenes, rejoining and loading screens
 (no spawning while the world reloads; shared pause and slow motion wait out
 cutscenes and fades; a partner who vanished after a cutscene comes back),
 host crash fixes, rejoin and look sync fixes, and NPCs, wagons and trains
-that no longer pop when a packet is lost. The full list is in CHANGELOG.md.
+that no longer pop when a packet is lost.
+New in test3 (ideas borrowed from RedM): the server sends each player only
+the NPCs near them and remembers everyone's looks for newcomers; far NPC
+copies are moved less often (fewer game calls a frame); one rule for what
+each game may create. To try (off unless you switch them on, in
+scripts\RDR2Coop.ini under [Gameplay]): LendFightingNpcs=Yes (an NPC you
+fight up close runs in your own game; both players) and PopulationGrid=Yes
+(with Bubbles=Yes; everyone). The full list is in CHANGELOG.md.
 Credits: IceMunkz, Erekle2909, iK4w4, Elie-0066 (the Lyriiie fork),
 zzyrrup's fork; the mod itself is by BigCheeseThe3st.
 

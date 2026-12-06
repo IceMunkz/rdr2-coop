@@ -1,7 +1,7 @@
 # Free roam on 0.9.1: what came over from the story track, and what didn't
 
 Branch `freeroam`, cut from `upstream/main` = BigCheeseThe3st's RDR2 Co-op 0.9.1-beta.6 (`2d97701`), with his
-0.9.1-beta.7 and beta.8 merged since (`b762266`, 6 Dec 2026; test2 is on beta.8). Goal: the
+0.9.1-beta.7, beta.8 and beta.9 merged since (6 Dec 2026; test2 is on beta.8, test3 on beta.9). Goal: the
 community build's main line, free roam in the host's world as the official mod plays it, plus the community fixes
 that suit free roam. The mod is free roam co-op with mission support. Linear story co-op (`coop-seamless`, last
 `v0.9.0-beta.8.8-community.5-test10`) was dropped for good on 6 Dec 2026 and is kept only as history

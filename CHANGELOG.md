@@ -3,7 +3,12 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
-## Next community test build (not released yet) - protocol 14
+## 0.9.1-beta.9-community.1-test3 (community test build, unofficial, 6 Dec 2026) - protocol 14
+Now on BigCheeseThe3st's 0.9.1-beta.9 (below: partners' guns show on their stand-ins whatever your story has
+unlocked, #97), plus test2 and six ideas borrowed from how RedM does multiplayer (docs/REDM-COMPARISON.md). Still
+protocol 14: official 0.9.1 players and community players join each other by address. Two of the six are off
+unless switched on (LendFightingNpcs, PopulationGrid); the others are on and can be switched off. None of test3's
+changes has been played in game yet, and neither has test2's.
 - Each player gets only the NPCs and wagons near them (RedM's idea: OneSync sends each player only the entities in
   their "focus zone"). The game that runs an area sends one world snapshot, picked around everyone in it; the
   server (the one built into the game, RunServer=Yes, and server/relay.py) now leaves out, for each player, the
