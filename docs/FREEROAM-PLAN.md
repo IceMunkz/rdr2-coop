@@ -197,3 +197,8 @@ horse-load test was cut short; the rest of the list below is unplayed, and none 
    (not every 10 s) and "spawn rules: no NpcCopy (this frame's spawn budget is used)" at most every 10 s; a guest
    rejoining shows "spawn rules: ... (world gate closed)" only if something asked during the swap. In bubbles near
    the host: "no OwnTrains (a higher-priority game is linked)". A campfire set during a story scene waits for it.
+12. Next build, the server's kept looks (src/Net/LookCache.cs, from docs/REDM-COMPARISON.md): a guest joining a
+   host who rides a saddled horse in town sees the host's clothes and saddle and the NPCs' clothes within a
+   second or two; a guest who rides away into their own area and back gets the NPCs' clothes again at once
+   (also against an official 0.9.1 host); the host's log has "server: server looks: sent N cached looks to ...
+   (joined)" and "(now in ...'s area)" lines. No NPC in the wrong clothes. With ServerLooks=No it is as before.

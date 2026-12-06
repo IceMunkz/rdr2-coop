@@ -23,6 +23,18 @@ the server's relay.py together with the mod.
   switch because there is nothing to turn off. New in the log: "spawn rules: no NpcCopy (world gate closed)"
   when something isn't made, at most once per kind per 10 s (our own ambient people and trains while following:
   once while it lasts). Not played in game yet.
+- The server remembers looks (RedM's idea: OneSync keeps the latest state of everything on the server, so a
+  newcomer gets it at once). The server (built-in and server/relay.py) keeps each player's latest clothes and
+  the latest look of every NPC and horse their game sent (256 per player, forgotten when they leave), and sends
+  them again: everyone's clothes and horse tack to a player who joins, right after the welcome, and an area's
+  NPC and horse looks to a player who starts sharing that area (their game names its area owner in every
+  update). Faster than the games' own resend (one NPC look per world update), and it covers an official 0.9.1
+  area owner, which doesn't resend looks to a partner who left its area and came back, and looks lost on the
+  way. At most 24 a second per player, so a big area doesn't flood a link. The games keep looks by NPC and only
+  use one whose model matches, so a look that arrives twice changes nothing. Same packets as before: official
+  0.9.1 games read them as usual. The server log has "server looks: sent N cached looks to ..." lines.
+  Turn it off with ServerLooks=No under [Coop] (built-in server) or --no-server-looks (relay.py).
+  Not played in game yet.
 
 ## 0.9.1-beta.8-community.1-test2 (community test build, unofficial, 6 Dec 2026) - protocol 14
 Now on BigCheeseThe3st's 0.9.1-beta.8 (his beta.7 and beta.8 below: partners can't be bumped over, a message

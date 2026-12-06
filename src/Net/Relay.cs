@@ -50,6 +50,10 @@ namespace RDR2Coop.Net
 
         /// <summary>[Coop] WorldRange=No turns the per-player range off: everyone gets every world packet whole.</summary>
         public static bool WorldRange = true;
+        readonly LookCache _looks = new LookCache();   // looks kept and sent again to newcomers and new followers (LookCache.cs)
+
+        /// <summary>[Coop] ServerLooks=No: the server keeps no looks and sends none again (the games' own resends only).</summary>
+        public static bool ServerLooks = true;
         (IPAddress ip, double until) _lostHost;   // the last host dropped while preferring the role
 
         public Relay(string password, Func<double> clock, Action<string> log, string roomName = null)
@@ -152,6 +156,13 @@ namespace RDR2Coop.Net
             if (type == PacketType.State) _scope.OnState(player.Id, output, now);
             if (type == PacketType.World && WorldRange)
                 return _players.Values.Where(p => !p.Addr.Equals(addr)).Select(p => (_scope.For(p.Id, player.Id, output, now), p.Addr)).ToList();
+            if (ServerLooks && (type == PacketType.Appearance || type == PacketType.EntityLook)) _looks.OnLook(player.Id, output);
+            if (type == PacketType.State && ServerLooks && _looks.OnState(player.Id, output))
+            {
+                var all = ToAll(output, addr);
+                all.AddRange(Replays(player));   // the new area owner's NPC and horse looks, after the state goes out
+                return all;
+            }
             if (type != PacketType.Hit && type != PacketType.Action && !(type == PacketType.Notice && to != Broadcast))
                 return ToAll(output, addr);
             var target = _players.Values.FirstOrDefault(p => p.Id == to && p != player);
@@ -208,6 +219,11 @@ namespace RDR2Coop.Net
             _log($"{p.Name} joined as {(p.Role == Host ? "host" : "guest")} (id {p.Id}) from {addr.Address}" + (p.Build.Length > 0 ? $", mod {p.Build}" : ", mod older than 0.9.0-beta.7"));
             var output = new List<(byte[], IPEndPoint)> { (Welcome(p), addr) };
             output.AddRange(ToAll(RosterPacket()));
+            if (ServerLooks)
+            {
+                _looks.OnJoin(p.Id, _players.Values.Select(o => o.Id));   // everyone's look and horse tack, after Welcome and Roster
+                output.AddRange(Replays(p));
+            }
             return output;
         }
 
@@ -225,6 +241,7 @@ namespace RDR2Coop.Net
         {
             _players.Remove(player.Addr);
             _scope.Forget(player.Id);
+            _looks.Forget(player.Id);
             _log($"{player.Name} (id {player.Id}) {why}");
             if (player.Role == Host && player.PreferHost) _lostHost = (player.Addr.Address, _clock() + LostHostS);
             if (player.Role == Host && _players.Count > 0)
@@ -250,8 +267,16 @@ namespace RDR2Coop.Net
             foreach (var a in _pending.Where(kv => now > kv.Value.expires).Select(kv => kv.Key).ToList())
                 _pending.Remove(a);
             foreach (var line in _scope.Report(now, NameOf)) _log(line);
+            foreach (var id in _looks.Waiting())   // the rest of a replay, PerSecond a second (this runs once a second)
+            {
+                var p = _players.Values.FirstOrDefault(o => o.Id == id);
+                if (p == null) _looks.Forget(id); else output.AddRange(Replays(p));
+            }
+            foreach (var line in _looks.Lines(now, NameOf)) _log(line);
             return output;
         }
+
+        List<(byte[], IPEndPoint)> Replays(Player p) => _looks.Drain(p.Id, _clock()).Select(d => (d, p.Addr)).ToList();
     }
 
     public sealed class RelayHost : IDisposable

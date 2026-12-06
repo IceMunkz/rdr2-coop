@@ -31,6 +31,13 @@ character (the rest of a world packet is left out for them; missions,
 cutscenes, fades and downed players always get everything). The log says once a
 minute how much it left out. `--no-world-range` sends everything to everyone.
 
+The server also keeps each player's latest look and the looks of the NPCs and
+horses their game describes (256 per player, forgotten when they leave), and
+sends them again at once: everyone's clothes and horse tack to a player who
+joins, and an area's NPC and horse looks to a player who starts showing that
+area (at most 24 a second per player). The log says so ("server looks: ...").
+`--no-server-looks` turns that off (the games still resend their own looks).
+
 **Windows:** install Python 3 from python.org (tick "Add python.exe to PATH"),
 open a Command Prompt in the server folder (type `cmd` in Explorer's address
 bar) and run `py relay.py --password pick-a-long-password`. The first time,
