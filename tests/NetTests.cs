@@ -3454,6 +3454,9 @@ static class NetTests
         Check(PartyDown.OnGround(StateFlags.Downed) && PartyDown.OnGround(StateFlags.Dead) && PartyDown.OnGround(StateFlags.Dead | StateFlags.Mounted),
               "down or dead: the stand-in lies where they are and holds its fire (zzyrrup)");
         Check(!PartyDown.OnGround(StateFlags.None) && !PartyDown.OnGround(StateFlags.Mounted | StateFlags.Driving), "up and fighting: not on the ground");
+        Check(HorseStay.LeaveDead(true, true, false), "a dead player horse with no body here is not made again (zzyrrup)");
+        Check(!HorseStay.LeaveDead(true, true, true), "a body we still show stays (and dies with it)");
+        Check(!HorseStay.LeaveDead(true, false, false) && !HorseStay.LeaveDead(false, true, false), "a living player horse, or a dead NPC horse: copied as before");
     }
 
     static void LogsInstallIds()

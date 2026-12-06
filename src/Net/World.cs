@@ -395,4 +395,11 @@ namespace RDR2Coop.Net
             return heavy ? HitReactionKind.Ragdoll : HitReactionKind.Stagger;
         }
     }
+
+    // A player's horse that is dead in the owner's game, with no body of it here, is not made again (zzyrrup's fork):
+    // a copy made only to die again was a second dead horse after an area change.
+    public static class HorseStay
+    {
+        public static bool LeaveDead(bool playerHorse, bool dead, bool haveBody) => playerHorse && dead && !haveBody;
+    }
 }

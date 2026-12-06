@@ -104,6 +104,7 @@ namespace RDR2Coop.Mod
         readonly Dictionary<ushort, (int handle, int maxHealth)> _bound = new Dictionary<ushort, (int, int)>();
         readonly Dictionary<ushort, int> _sim = new Dictionary<ushort, int>();
         readonly HashSet<ushort> _released = new HashSet<ushort>();
+        readonly HashSet<ushort> _deadHorses = new HashSet<ushort>();   // player horses logged as dead with no body here (once each)
         readonly HashSet<int> _horseLogged = new HashSet<int>();   // breeds already logged by the guest clear   // our own script-made people (camp, side quests), hidden while we show the owner's world
         static uint _neutralGroup, _hostileGroup;   // the joaat of fixed names: the same for every instance; made on first use, owner or follower
         byte _myId;
@@ -312,6 +313,15 @@ namespace RDR2Coop.Mod
             if ((e.Flags & EntityFlags.PlayerHorse) != 0 && puppets.TryGetValue(_ownerId, out var op) && op.HasWaitingHorse)
             {
                 if (_mirrors.ContainsKey(e.Id)) Remove(e.Id);
+                return;
+            }
+            // A player's horse that died in the owner's game, with no body of it here (gone, or never made): not made
+            // again just to die a second time (zzyrrup's fork). A body we still show stays and dies with it.
+            if ((e.Flags & EntityFlags.PlayerHorse) != 0
+                && HorseStay.LeaveDead(true, e.Dead, _mirrors.TryGetValue(e.Id, out var dh) && Peds.Exists(dh.Ped)))
+            {
+                if (_mirrors.ContainsKey(e.Id)) Remove(e.Id);
+                if (_deadHorses.Add(e.Id)) CoopScript.Log($"horse {e.Id}: dead in the owner's game and no body here: not made again");
                 return;
             }
             if (_taken.Contains(e.Id) || _released.Contains(e.Id) || _sim.ContainsKey(e.Id)) return;
@@ -1368,6 +1378,7 @@ namespace RDR2Coop.Mod
             foreach (var kv in _sim) _link?.SendAction(_ownerId, ActionKind.Return, kv.Key);   // else the owner streams it never again
             _sim.Clear();   // the peds themselves become plain ambient here; the owner's stream re-adopts them
             _released.Clear();
+            _deadHorses.Clear();
             _bound.Clear();   // bound peds are handed back by the Remove loop below (Bound, never deleted)
             foreach (var id in _mirrors.Keys.ToList()) Remove(id);
             foreach (var id in _vehicles.Keys.ToList()) RemoveVehicle(id);
