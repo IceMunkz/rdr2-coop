@@ -48,7 +48,7 @@ namespace RDR2Coop.Mod
             if (!On) return;
             if (!_said) { _said = true; CoopScript.Log("slow motion: shared: Dead Eye, the weapon wheel and the like slow every player's game ([Gameplay] SharedSlowMotion=No turns it off)"); }
             bool connected = link.State == LinkState.Connected && link.Roster.Count > 1;
-            bool quiet = Cutscenes.Playing || MissionProbe.InMissionScene || HUD.IS_PAUSE_MENU_ACTIVE() || DLC.GET_IS_LOADING_SCREEN_ACTIVE();
+            bool quiet = Cutscenes.Playing || MissionProbe.InMissionScene || HUD.IS_PAUSE_MENU_ACTIVE() || DLC.GET_IS_LOADING_SCREEN_ACTIVE() || SceneQuiet.Now;
 
             // Ours: measured only while we don't run at a partner's pace.
             float mine = 1f;
@@ -112,7 +112,8 @@ namespace RDR2Coop.Mod
                 _pausedAt.Remove(gone.Key);   // no word for 3 s (left, crashed): stops pausing us
                 Log("no word from a pausing player for 3 s");
             }
-            bool pause = connected && _pausedAt.Count > 0 && !HUD.IS_PAUSE_MENU_ACTIVE();
+            // Not in a story scene, fade or loading screen (SceneQuiet, Erekle2909's fork): the pause waits until it's over.
+            bool pause = connected && _pausedAt.Count > 0 && !HUD.IS_PAUSE_MENU_ACTIVE() && !SceneQuiet.Now;
             if (pause)
             {
                 if (!_pausedByHost)

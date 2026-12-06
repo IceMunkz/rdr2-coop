@@ -114,6 +114,9 @@ namespace RDR2Coop.Mod
         }
 
         // Session over: the puppets go with it, so only the game side is handed back.
+        /// <summary>True while this guest plays one of the mission's companions (their stand-in is hidden on purpose).</summary>
+        public bool Plays(byte guest) => _taken.ContainsKey(guest);
+
         public void Clear()
         {
             foreach (var t in _taken.Values)
