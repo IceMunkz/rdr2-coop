@@ -2,7 +2,7 @@ RDR2 Co-op Community (UNOFFICIAL)
 =================================
 
 Play Red Dead Redemption 2's story mode with friends (PC, story mode only),
-free roam in the host's world. This is RDR2 Co-op 0.9.1-beta.6 by
+free roam in the host's world. This is RDR2 Co-op 0.9.1-beta.8 by
 BigCheeseThe3st plus community fixes. It is NOT made or supported by the
 original author: report problems at https://github.com/IceMunkz/rdr2-coop/issues
 
@@ -152,7 +152,7 @@ Get-FileHash .\RDR2-Coop-Setup.exe
 
 WHAT'S IN IT
 ------------
-Everything in the official 0.9.1-beta.6, plus: join codes (Invite a friend,
+Everything in the official 0.9.1-beta.8, plus: join codes (Invite a friend,
 Join with the copied code, Join with a code), campfires (#19), pelts and
 bodies on partners' horses (#15), tackling (#21), saddles (#11), corpse
 carrying (#12), NPC hit stagger (#13), explosion ragdolls (#16), aiming on
@@ -160,9 +160,14 @@ horseback (#17), wagon explosions and wrecks (#18), fishing (#20), fire
 bottles (#7), F10 menu errors (#14), mission waypoint note (#24), AppearAs
 note (#25), cutscene lip-sync, the host's join address (#47), NPC copies that
 kept dropping dead (#50), new copies paced in busy towns (#51, #43), an item
-set crash, and guests' own mission intros kept from starting. The full list
-is in CHANGELOG.md. Credits: IceMunkz, Erekle2909, iK4w4; the mod itself is
-by BigCheeseThe3st.
+set crash, and guests' own mission intros kept from starting.
+New in test2: crash fixes for busy cutscenes, rejoining and loading screens
+(no spawning while the world reloads; shared pause and slow motion wait out
+cutscenes and fades; a partner who vanished after a cutscene comes back),
+host crash fixes, rejoin and look sync fixes, and NPCs, wagons and trains
+that no longer pop when a packet is lost. The full list is in CHANGELOG.md.
+Credits: IceMunkz, Erekle2909, iK4w4, Elie-0066 (the Lyriiie fork),
+zzyrrup's fork; the mod itself is by BigCheeseThe3st.
 
 
 LICENCE, SOURCE AND CREDITS

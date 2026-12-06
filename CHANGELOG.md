@@ -3,6 +3,37 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## 0.9.1-beta.8-community.1-test2 (community test build, unofficial, 6 Dec 2026) - protocol 14
+Now on BigCheeseThe3st's 0.9.1-beta.8 (his beta.7 and beta.8 below: partners can't be bumped over, a message
+when mod files are missing, a crash trace in the log, malformed world packets capped), plus the community fixes
+of test1 and these. Still protocol 14: official 0.9.1 players and community players join each other by address.
+In game so far only test1's campfires have been checked (against a stand-in partner); the rest is untested.
+- Crash fixes by Erekle2909 (thank you!), from his 0.9.0-beta.25 to beta.27:
+  - Busy story cutscenes no longer stop the mod: the mod keeps one search area and moves it, instead of making
+    and deleting hundreds a second, and carries on without it if the game refuses one (beta.26).
+  - Rejoining a friend no longer stops the mod: nothing is made in the world while a story swaps or a loading
+    screen is up, or for two seconds after (beta.27).
+  - Shared pause and shared slow motion stay out of story cutscenes, mission scenes, screen fades and loading
+    screens (a host's game had hung on the fade after a mission's last cutscene). A partner whose stand-in went
+    out of sight after a cutscene comes back by themselves within a second, and is rebuilt if something keeps
+    hiding it (beta.25).
+- Sync fixes by Elie-0066 (the Lyriiie fork; the same change is in RAZORRZR0's all-in-one):
+  - A player who rejoins under an id someone just left no longer has their first hits and actions dropped.
+  - A partner or area owner whose game counts its updates from 1 again (scripts reloaded) no longer freezes.
+  - A partner who stops showing your area and comes back gets every NPC's clothes, horse tack and name again;
+    your own horse's saddle reaches a newcomer at once.
+  - A partner's dive out of a wagon's or horse's way plays on their stand-in; a stand-in or copied NPC whose
+    sitting, leaning or working gets broken off plays it again.
+- From zzyrrup's fork (only fixes that need no protocol change; that fork is on protocol 13):
+  - Host crash fixes: the 5-second owned-area line no longer walks the vehicle pool again, and its tick reads no
+    clothes or names and leaves law, doors and the hit read to the next tick; the wagon steer makes no game calls
+    during a story swap, loading screen or mission scene; a downed player's controls are taken back once every
+    2 s at most, and not during a load or mission scene.
+  - An NPC, wagon, boat or train left out of a few world packets stays where it was instead of vanishing and
+    coming back (popping); it leaves once 5 packets in a row have gone by without it.
+  - A down or dead partner's stand-in lies where they are and doesn't keep firing.
+  - A player's horse that died in the owner's game isn't made again where its body is gone.
+
 ## 0.9.1-beta.6-community.1-test1 (community test build, unofficial, 5 Dec 2026) - protocol 14
 The community build's main line, now free roam in the host's world like the official mod: BigCheeseThe3st's
 0.9.1-beta.6 plus community fixes (github.com/IceMunkz/rdr2-coop, branch `freeroam`). Not made or supported by

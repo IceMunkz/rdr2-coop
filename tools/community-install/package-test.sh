@@ -1,7 +1,7 @@
 #!/bin/bash
 # Packages a community test build (docs/TRACKS.md: any track) from the previous release's folder:
 #   tools/community-install/package-test.sh VERSION PREVIOUS_RELEASE_DIR NEW_RELEASE_DIR
-# e.g. tools/community-install/package-test.sh 0.9.1-beta.6-community.1-test1 ../release/community.5-test10-release ../release/community.1-test1-release
+# e.g. tools/community-install/package-test.sh 0.9.1-beta.8-community.1-test2 ../release/community.1-test1-release ../release/community.1-test2-release
 # Builds the mod (net9.0), the setup and the single-file installer; copies the previous package and swaps in the new
 # RDR2Coop.dll, RDR2Coop.ini, README.txt, RDR2-Coop-Setup.exe and VERSION.txt; rewrites both SHA256SUMS.txt; zips the
 # full package and the DLL-only one; checks the installer carries the zip byte for byte; prints the three SHA-256s.

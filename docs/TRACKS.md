@@ -7,12 +7,12 @@ co-op and open world) spread it too thin; story co-op is now a separate option f
 | | Free roam (main) | Story co-op (parked option) | Open-world experiment (superseded) |
 |---|---|---|---|
 | What it is | The official 0.9.1 free roam: everyone roams the host's world freely, the host's story and missions are the shared ones, the official mission party (on by default, the host can switch it off; a far-away partner can say N), plus community fixes | 1-4 players locked to the host and playing the host's story: a 300 m leash, the host's fast travel, cutscenes and missions take everyone along, "always together" | No host: everyone plays their own save and story in one shared world, the server owns the record of who runs each NPC, horse and wagon |
-| Branch | `freeroam` (cut from `upstream/main` = 0.9.1-beta.6) | `coop-seamless` (based on 0.9.0-beta.8.8 with upstream 0.9.1-beta.1 merged) | `freeworld` (story co-op plus open world) |
-| Version (`VERSION`) | `0.9.1-beta.6-community.N-testM` | `0.9.0-beta.8.8-community.5-testN` | `0.9.0-beta.8.8-community.5-openworld-testN` |
-| Release tag | `v0.9.1-beta.6-community.N-testM` | `v0.9.0-beta.8.8-community.5-testN` | `v0.9.0-beta.8.8-community.5-openworld-testN` |
+| Branch | `freeroam` (cut from `upstream/main` = 0.9.1-beta.6, official releases merged in; now on 0.9.1-beta.8) | `coop-seamless` (based on 0.9.0-beta.8.8 with upstream 0.9.1-beta.1 merged) | `freeworld` (story co-op plus open world) |
+| Version (`VERSION`) | `0.9.1-beta.<official>-community.N-testM` (now `0.9.1-beta.8-community.1-test2`) | `0.9.0-beta.8.8-community.5-testN` | `0.9.0-beta.8.8-community.5-openworld-testN` |
+| Release tag | `v0.9.1-beta.<official>-community.N-testM` | `v0.9.0-beta.8.8-community.5-testN` | `v0.9.0-beta.8.8-community.5-openworld-testN` |
 | Protocol | 14, compatible with the official 0.9.1 (new message kinds only, which the official build ignores) | 14 on the wire, but story-only messages | 14 |
 | Design | `docs/FREEROAM-PLAN.md` (what came over from story co-op and what didn't) | `src/Mod/MissionParty.cs`, `src/Net/Together.cs`, `src/Net/StoryTravel.cs` on that branch | `docs/free-world-design.md` on that branch |
-| Status | test builds (community.1-test1 not yet played in game) | latest test build community.5-test10; no new work planned until free roam is settled | superseded by free roam; never played in game; kept untouched for reference |
+| Status | test builds (community.1-test1 published; test1 hosted in game against a stand-in partner, only campfires checked; test2 adds crash and sync fixes, unplayed) | latest test build community.5-test10; no new work planned until free roam is settled | superseded by free roam; never played in game; kept untouched for reference |
 
 Players tell builds apart by the part from `community.` on (`community.1-test1` vs `community.5-test10`).
 

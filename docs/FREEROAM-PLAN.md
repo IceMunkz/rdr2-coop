@@ -1,6 +1,7 @@
 # Free roam on 0.9.1: what came over from the story track, and what didn't
 
-Branch `freeroam`, cut from `upstream/main` = BigCheeseThe3st's RDR2 Co-op 0.9.1-beta.6 (`2d97701`). Goal: the
+Branch `freeroam`, cut from `upstream/main` = BigCheeseThe3st's RDR2 Co-op 0.9.1-beta.6 (`2d97701`), with his
+0.9.1-beta.7 and beta.8 merged since (`b762266`, 6 Dec 2026; test2 is on beta.8). Goal: the
 community build's main line, free roam in the host's world as the official mod plays it, plus the community fixes
 that suit free roam. Story co-op (`coop-seamless`, latest `v0.9.0-beta.8.8-community.5-test10`) is parked as an
 option for later (`docs/TRACKS.md`). Written 5 Dec 2026.
@@ -69,6 +70,31 @@ the story track had rebuilt the surroundings.
 | `4d90a55`, `3b80770` | 2e15a92, 198848a, Erekle2909 | Wagons: only real wrecks explode; a wreck is never copied whole |
 | `18c4a28` | cfbe848, Erekle2909 | Log the people copies count; writhe check sends only its own people |
 | `cefc5ff` | bb19782, 85d57dd, 450c600, 0b8ebd5, 7fa99d6, 9f9d0d1, 87d717f, 6de6a57, 2606292 | Community setup, single-file installer, `package-test.sh`, LF shell scripts; README rewritten for free roam |
+| **test2** | | |
+| `b762266` | upstream 5b50d89, b97b343, 56f6b3f | Merge of the official 0.9.1-beta.7 and beta.8 (no bumping partners over #103, missing-file message, crash trace, malformed world packet cap) |
+| `e0679d5` | 294c1a9, Erekle2909 (beta.26) | Entity scan: one search volume moved and resized, backs off 5 s when refused, released on stop. `BubbleCrowd` already keeps one volume per player and moves it: unchanged |
+| `8ede463` | b126852, Erekle2909 (beta.27) | World gate (`src/Net/WorldGate.cs`, tested): no peds, NPC-copy vehicles or trains made during a story swap or loading screen, nor 2 s after |
+| `a168afe` | 4d4ea4f, Erekle2909 (beta.25) | `SceneQuiet`: shared pause and slow motion wait out cutscenes, mission scenes, fades and loading; a hidden stand-in is shown again within 1 s and rebuilt if it keeps hiding. On 0.9.1 the pause lives in `SlowMo` and is sent only from the pause menu, so his "a game held in a load doesn't report a pause" was already true |
+| `d2d8e41` | 2706a11, Elie-0066 (Lyriiie fork; = b005896 on RAZORRZR0/all-in-one) | Sync gaps: hit/action sequence numbers forgotten on leave or reused id; a sequence jumping back > 1000 is a restart; NPC looks again when the followers change; our horse's look to newcomers at once; dives count as moves; broken-off scenarios replayed. With its tests |
+| `1807afc` | zzyrrup 4cfdb3c (hand-port) | Host crash fixes: owned-area line's tick (no second vehicle-pool walk, no looks/names, law/doors/hits next tick); wagon steer no natives while the gate is closed or in a mission scene; downed controls taken once per 2 s, not in a load or mission scene. Their "quiet hold" = our world gate |
+| `f7326a4` | zzyrrup cfd52de, bfac1c6, 16fe14e | `WorldBuffer`: an NPC, wagon, boat or train left out of up to 4 world packets stays (the official code had no one-packet keep); tested |
+| `8aec946` | zzyrrup 027a71a, 05044f9 | A down or dead partner's stand-in lies where they are and holds its fire (`PartyDown.OnGround`, tested) |
+| `4d1ec36` | zzyrrup b11efee | A dead player horse with no body here isn't made again (`HorseStay.LeaveDead`, tested) |
+
+**zzyrrup's fork (protocol 13): what was taken and what wasn't.** Only fixes that need no wire change and apply
+to the official code were hand-ported (above). Skipped:
+- 756e140 (a wrecked wagon wrecked once): already covered by the copy's `Destroyed` flag in `MirrorWorld` (from
+  Erekle's #18 port and the official code).
+- f0ea4ab, c52e73e (speech frames not replayed, a missing frame doesn't move the mouth, late lines not shown
+  again, gestures on the emote packet): the official 0.9.1 has no speech streaming (`SpeechPace`/`SpeechTap`) or
+  `PossePlay` conversation lines, so there is nothing for them to fix here.
+- Anything with pose bits, notice kinds, packet fields or protocol-13 numbering: lasso, hogtie and reload pose
+  bits, the conversation event (notice 34), posse jobs, HUD, loot, combat and team support (notices 35-38),
+  cover facing bytes, the tackle pose bit, horse health/stamina and the wanted score on the state packet.
+- Story flow: host fast travel bringing the guest, mission ready checks, keeping the guest in the host's
+  mission, the guest's mission complete card, the mission coach rules.
+- The rest of their squashed 4cfdb3c (lasso and movement work, shared horse get-on/off, mounted aim, wounds and
+  blood sharing): feature work rather than crash fixes, much of it on new wire fields.
 
 **Protocol.** Still 14. New messages only: notices 53 (campfire) and 54 (horse load), action 11 (tackle). The
 official 0.9.1 reads unknown notice and action kinds and ignores them (`Protocol.Read` casts, the handlers have no
@@ -139,11 +165,14 @@ These lock guests to the host or replace the official mission flow; free roam mu
 
 ## 7. Needs testing in game
 
-Nothing here has been played yet. In particular:
+Played so far (5 Dec 2026, test1, host only, against `tools/FakePlayer.cs` as a stand-in partner): the build
+starts and hosts, UPnP opens the port, the stand-in joins and is seen, NPCs/clock/looks/mission party sync to it,
+no update/upload/relay lines in the log, and **campfires pass** (spawned, removed, spawned again on schedule). The
+horse-load test was cut short; the rest of the list below is unplayed, and none of test2's changes are played yet.
 
 1. Host + guest on this build: join with Invite a friend > paste > Join with the copied code; and by typing the
    code with spaces.
-2. A guest on the official 0.9.1-beta.6 joining a community host by address (and the other way round): no errors
+2. A guest on the official 0.9.1-beta.8 joining a community host by address (and the other way round): no errors
    in either log from notices 53/54 or action 11.
 3. Free roam apart: no leash, nobody moved without the mission party's prompt; the party's N works.
 4. Campfire set up by one player shows for the other; a pelt put on a partner's horse; a tackle.
@@ -154,3 +183,6 @@ Nothing here has been played yet. In particular:
 7. The setup and installer on a clean PC (host with Tailscale, host with own IP, join), and uninstall putting the
    saves back.
 8. No "update" row, no log question, no relay lines in the log (`rendezvous:`/`join:` via relay).
+9. test2: a story mission with cutscenes as host with a guest (no mod stop; "entity scan:" and "time scale: left
+   alone" lines); a guest leaving and rejoining (no stop; "world gate: closed/open again"); pausing and Dead Eye
+   during a fade (no hang); a partner hidden after a cutscene ("was out of sight ... shown again").
