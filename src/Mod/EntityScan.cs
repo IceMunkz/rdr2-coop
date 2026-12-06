@@ -36,10 +36,56 @@ namespace RDR2Coop.Mod
             return new List<int>(found);
         }
 
+        // One sphere for every scan, moved and resized each time. Creating and deleting a volume per scan (hundreds a
+        // second across the mod) ran the game's volume pool dry in busy mission cutscenes: CREATE_VOLUME_SPHERE then
+        // threw inside the game and ScriptHook stopped the mod (hunting1, RCHNT1_MCS1B), or the game closed.
+        // (Erekle2909's fork, 0.9.0-beta.26.)
+        static int _volume;
+        static long _volumeOffUntilMs;
+        static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+
+        static int Volume(Vector3 centre, float d)
+        {
+            if (Clock.ElapsedMilliseconds < _volumeOffUntilMs) return 0;
+            try
+            {
+                if (_volume != 0 && VOLUME.DOES_VOLUME_EXIST(_volume))
+                {
+                    VOLUME.SET_VOLUME_COORDS(_volume, centre);
+                    VOLUME.SET_VOLUME_SCALE(_volume, new Vector3(d, d, d));
+                    return _volume;
+                }
+                _volume = VOLUME.CREATE_VOLUME_SPHERE(centre, new Vector3(0f, 0f, 0f), new Vector3(d, d, d));
+                if (_volume == 0) VolumeOff("the game gave no volume");
+                return _volume;
+            }
+            catch (System.Runtime.InteropServices.SEHException)
+            {
+                _volume = 0;
+                VolumeOff("the game refused a volume");
+                return 0;
+            }
+        }
+
+        static void VolumeOff(string why)
+        {
+            _volumeOffUntilMs = Clock.ElapsedMilliseconds + 5000;   // the pool lists alone for a while
+            CoopScript.Log($"entity scan: {why}; using the pool lists for 5 s");
+        }
+
+        /// <summary>Drop the shared volume (script stop / reload).</summary>
+        public static void Release()
+        {
+            try { if (_volume != 0 && VOLUME.DOES_VOLUME_EXIST(_volume)) VOLUME.DELETE_VOLUME(_volume); }
+            catch (System.Runtime.InteropServices.SEHException) { }
+            _volume = 0;
+        }
+
         static void InVolume(Vector3 centre, float radius, int type, HashSet<int> into)
         {
             float d = radius * 2f;   // volume scale is the full size, not the radius
-            int volume = VOLUME.CREATE_VOLUME_SPHERE(centre, new Vector3(0f, 0f, 0f), new Vector3(d, d, d));
+            int volume = Volume(centre, d);
+            if (volume == 0) return;
             int set = ItemSets.Get(ItemSets.Scan);
             try
             {
@@ -50,7 +96,6 @@ namespace RDR2Coop.Mod
             finally
             {
                 ItemSets.Done(set);
-                VOLUME.DELETE_VOLUME(volume);
             }
         }
     }
