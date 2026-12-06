@@ -547,7 +547,7 @@ namespace RDR2Coop.Mod
                 // guest's game did before going down, JTG 3 Dec; and it set fires out of nowhere).
                 if ((v.Flags & VehicleFlags.Destroyed) != 0) return;
                 if (!STREAMING.IS_MODEL_A_VEHICLE(v.Model)) { _missingModels.Add(v.Model); return; }
-                if (!ModelReady(v.Model, now)) return;
+                if (!Peds.Gate.Open || !ModelReady(v.Model, now)) return;
                 var at = CoopScript.ToGame(v.Position);
                 if ((v.Flags & VehicleFlags.Boat) == 0) at = OnGround(at);   // our ground, not the owner's height (a wagon appeared 42 m up, 30 Oct)
                 int veh = VEHICLE.CREATE_VEHICLE(v.Model, at, v.Rotation.Z, false, false, false, false);

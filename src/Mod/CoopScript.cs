@@ -725,11 +725,18 @@ namespace RDR2Coop.Mod
             if (gap > 2000) _explosions.Clear();   // partners' blasts kept while we were frozen: long over, not into the game now
             Trace("tick: host world");
             _hostWorld.Tick(_link, now);   // every frame, connected or not: a dropped link takes the guest's own story back
+            // The world being rebuilt (story swap, loading screen): nothing of ours is made or steered until it settles
+            // (Erekle2909's fork, 0.9.0-beta.27: a CREATE_PED mid-restore aborted the script on a guest's rejoin).
+            int gate = Peds.Gate.Update(now, HostWorld.Swapping || DLC.GET_IS_LOADING_SCREEN_ACTIVE());
+            if (gate != 0 && _link.State == LinkState.Connected)
+                Log(gate < 0 ? $"world gate: closed ({(HostWorld.Swapping ? "story swap" : "loading screen")}): no copies or stand-ins made until the world settles"
+                             : "world gate: open again");
             SlowMo.Tick(_link, now);
 #if !NET48
             EnrageGuest.Tick(_link.State == LinkState.Connected && !_link.IAmHost && _link.Roster.Count > 1, now);
 #endif
             if (_link.State != LinkState.Connected) return;
+            if (!Peds.Gate.Open) return;   // see the gate above
 
             var me = Game.Player.Character;
             if (me == null || !me.Exists()) return;
@@ -1380,6 +1387,7 @@ namespace RDR2Coop.Mod
             _hostWorld?.OnAbort();   // never leave the player frozen behind a restore's black screen
             AppDomain.CurrentDomain.FirstChanceException -= OnFirstChance;   // Insert loads a new copy of the mod: one trace each
             PickList.Close();
+            EntityScan.Release();
             _logs?.OnStop();
             foreach (var r in _remotes.Values) { r.Puppet?.Delete(); Blips.Remove(ref r.FarBlip); }
             _cutscenes?.Stop("script aborted");
