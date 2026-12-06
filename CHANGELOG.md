@@ -43,7 +43,8 @@ the server's relay.py together with the mod.
   scenario); hits on copies are still read every frame, and new copies, deaths and looks are handled every frame.
   Nothing is skipped during story scenes, cutscenes, fades or loading screens. The greeting check no longer asks
   the game about copies more than 40 m off. Also in bubbles. (Always on, as it changes nothing: each copy's health
-  is read once a frame instead of twice.) The log says once a minute how many copies were steered a frame ("frame budget: ..."). Turn it off with
+  is read once a frame instead of twice.) The log says once a minute how many copies were steered a frame
+  ("frame budget: ..."). Turn it off with
   FrameBudget=No under [Gameplay]. Not played in game yet.
 
 ## 0.9.1-beta.8-community.1-test2 (community test build, unofficial, 6 Dec 2026) - protocol 14
