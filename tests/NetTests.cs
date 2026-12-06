@@ -3451,6 +3451,9 @@ static class NetTests
         Check(!PartyDown.AllDown(new bool[0]), "alone: nobody to wait for, so not 'all down' (the down state is off anyway)");
         Check(!PartyDown.AllDown(new[] { true, false }), "one partner still up");
         Check(PartyDown.AllDown(new[] { true }) && PartyDown.AllDown(new[] { true, true, true }), "everyone down");
+        Check(PartyDown.OnGround(StateFlags.Downed) && PartyDown.OnGround(StateFlags.Dead) && PartyDown.OnGround(StateFlags.Dead | StateFlags.Mounted),
+              "down or dead: the stand-in lies where they are and holds its fire (zzyrrup)");
+        Check(!PartyDown.OnGround(StateFlags.None) && !PartyDown.OnGround(StateFlags.Mounted | StateFlags.Driving), "up and fighting: not on the ground");
     }
 
     static void LogsInstallIds()

@@ -143,10 +143,10 @@ namespace RDR2Coop.Mod
             if (!Exists || Cutscenes.Scripted.Contains(_ped)) return;   // playing the host in a cutscene here
             if (System.DateTime.UtcNow.Ticks < _grappleHoldUntil || PED.GET_PED_IS_BEING_GRAPPLED(_ped) || PED.GET_PED_GRAPPLE_STATE(_ped) > 0) { _lastTaskMs = 0; return; }
             if (WaitingHorses.TimeUp(_horse)) DeleteHorse();   // their horse waited ten minutes unridden
-            _aim.ShowShots(_ped, s, now);
-            if ((s.Flags & StateFlags.Downed) != 0)
+            if (PartyDown.OnGround(s.Flags))
             {
-                // Down in their game: lie where they are.
+                // Down or dead in their game: lie where they are, and no shots (a down or dead partner's stand-in kept
+                // firing its last aim; zzyrrup's fork).
                 if (Position.DistanceTo(CoopScript.ToGame(s.Position)) > 3f)
                     ENTITY.SET_ENTITY_COORDS(_ped, CoopScript.ToGame(s.Position), false, false, false, false);
                 if (now - _lastRagdollMs > 1500)
@@ -156,6 +156,7 @@ namespace RDR2Coop.Mod
                 }
                 return;
             }
+            _aim.ShowShots(_ped, s, now);
             if (vehicle != 0)
             {
                 if (_wasMounted) Dismount();

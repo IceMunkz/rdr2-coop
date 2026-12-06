@@ -13,5 +13,8 @@ namespace RDR2Coop.Net
             var l = othersDown.ToList();
             return l.Count > 0 && l.All(d => d);
         }
+
+        /// <summary>Down or dead in their game: the stand-in lies where they are and doesn't fire (zzyrrup's fork).</summary>
+        public static bool OnGround(StateFlags flags) => (flags & (StateFlags.Downed | StateFlags.Dead)) != 0;
     }
 }
