@@ -3,8 +3,9 @@
 Branch `freeroam`, cut from `upstream/main` = BigCheeseThe3st's RDR2 Co-op 0.9.1-beta.6 (`2d97701`), with his
 0.9.1-beta.7 and beta.8 merged since (`b762266`, 6 Dec 2026; test2 is on beta.8). Goal: the
 community build's main line, free roam in the host's world as the official mod plays it, plus the community fixes
-that suit free roam. Story co-op (`coop-seamless`, latest `v0.9.0-beta.8.8-community.5-test10`) is parked as an
-option for later (`docs/TRACKS.md`). Written 5 Dec 2026.
+that suit free roam. The mod is free roam co-op with mission support. Linear story co-op (`coop-seamless`, last
+`v0.9.0-beta.8.8-community.5-test10`) was dropped for good on 6 Dec 2026 and is kept only as history
+(`docs/TRACKS.md`). Written 5 Dec 2026.
 
 ## 1. How the official 0.9.1 free roam works (the survey)
 
@@ -127,14 +128,15 @@ Each sits on story-track rewrites, so it needs a careful hand-port rather than a
   talking faces on copies.
 - **The co-op UI rework** (f2b80f0, 8ae4f55, 44c543a, 81b96f9, 9905c16, 1d1815d, f2f2cb7, d412a63): one message
   queue, menu with widths and scroll bar, Help tab, status line, player cards. Large; its welcome card and help
-  texts describe story co-op and would need rewriting.
+  texts describe linear co-op and must be rewritten for free roam.
 - **Guests hear the host's story talk** (62331f6, 0f485db, notice 40): reads mission memory on the host; only
   worth it once free roam missions are played.
 - **Trading** (the trade half of f40f6c7, notice 45): money and items between players.
 
-## 5. Story-only: deliberately not ported
+## 5. Linear co-op: dropped, never ported
 
-These lock guests to the host or replace the official mission flow; free roam must not have them.
+These lock guests to the host or replace the official mission flow. Linear co-op was dropped for good on 6 Dec 2026:
+none of this comes over, in any form or as an option.
 
 - The 300 m leash and "no playing apart", "Lift the black screen": 20d5c85, 6ac0de0.
 - "Always together" in place of the mission party: 083cc2f, c84342a; `src/Net/Together.cs`.
@@ -145,7 +147,7 @@ These lock guests to the host or replace the official mission flow; free roam mu
   `src/Net/StoryTravel.cs`, `src/Net/Transition.cs`.
 - Mission party votes: 2e60f91, 32cfb43 (team votes on skips and choices).
 - Story rewards shared to guests: the rewards half of f40f6c7 (`SharedRewards`).
-- Mission card and objectives for guests: 772717c, 2a473aa (story-mission UI; could return with story co-op).
+- Mission card and objectives for guests: 772717c, 2a473aa (story-mission UI built for the lock-step party).
 - Story-mission rules: 8c5f6a4 (companion kept), b2446ae (bystanders), b371f44 (down in own mission), 2a06070
   (epilogue refusal), the story-gaps / story-missions merges, 849f4c7 (rcm_* missions; only its intro-script
   helper came over).
