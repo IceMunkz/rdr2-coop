@@ -70,7 +70,8 @@ static class NetTests
         Run("save search: finds save folders under the roots, keeps to its depth", SaveSearchFinds);
         Run("selector: hostiles win ties, far dead bodies dropped", SelectorPriorities);
         Run("world buffer blends positions per entity", WorldBufferBlends);
-        Run("world buffer drops entities gone from the newest snapshot", WorldBufferDrops);
+        Run("world buffer keeps an entity through a few missed packets, then drops it (zzyrrup)", WorldBufferDrops);
+        Run("world buffer keeps a wagon, boat or train through a few missed packets (zzyrrup)", WorldBufferKeepsVehiclesAndTrains);
         Run("shot counter: new shots across wrap, capped burst", ShotCounter);
         Run("aim: a point along the camera, re-aim only when it moves", AimPoints);
         Run("stance: one jump per jump, near them, one move at a time, then a level check", StanceJumps);
@@ -2872,17 +2873,59 @@ static class NetTests
         Check(!b.Push(Snap(2, Ent(1, 99)), 1100), "stale snapshot refused");
     }
 
+    // An entity a few snapshots leave out stays (a lost packet used to delete its copy and make it again a moment
+    // later); gone once WorldBuffer.MissedPackets snapshots in a row have left it out (zzyrrup's fork).
     static void WorldBufferDrops()
     {
         var b = new WorldBuffer(delayMs: 0);
         b.Push(Snap(1, Ent(1, 0), Ent(2, 0)), 1000);
         b.Push(Snap(2, Ent(1, 1)), 1050);
-        var s = b.Sample(1060);
-        Check(s.Count == 1 && s[0].Id == 1, "entity 2 gone");
+        Check(b.Sample(1060).Exists(e => e.Id == 2), "one missing packet keeps the ped");
+        b.Push(Snap(3, Ent(1, 1)), 1100);
+        Check(b.Sample(1110).Exists(e => e.Id == 2), "the next packet also lacks it: it stays");
+        b.Push(Snap(4, Ent(1, 1)), 1150);
+        b.Push(Snap(5, Ent(1, 1)), 1200);
+        Check(b.Sample(1210).Exists(e => e.Id == 2), "left out of 4 packets: still there");
+        b.Push(Snap(6, Ent(1, 1)), 1250);
+        var gone = b.Sample(1260);
+        Check(gone.Count == 1 && gone[0].Id == 1, "gone after 5 packets in a row without it");
+        b.Push(Snap(7, Ent(1, 2), Ent(2, 9)), 1300);
+        b.Push(Snap(8, Ent(1, 3)), 1350);
+        var back = b.Sample(1325);   // between 7 and 8: blended, and 2 kept from 7
+        Check(back.Count == 2 && back.Exists(e => e.Id == 2 && Math.Abs(e.Position.X - 9) < 0.01f), "kept as the latest snapshot that had it");
         var dead = Ent(1, 1, EntityFlags.Dead);
-        b.Push(Snap(3, dead), 1100);
-        var d = b.Sample(1500);
-        Near(d[0].Position.X, 1, "dead bodies are not extrapolated");
+        b.Push(Snap(9, dead), 1400);
+        var d = b.Sample(1800);
+        Near(d.Find(e => e.Id == 1).Position.X, 1, "dead bodies are not extrapolated");
+    }
+
+    static void WorldBufferKeepsVehiclesAndTrains()
+    {
+        var b = new WorldBuffer(delayMs: 0);
+        WorldSnapshot VS(uint seq, params VehicleState[] vs) => new WorldSnapshot { Seq = seq, Vehicles = new System.Collections.Generic.List<VehicleState>(vs) };
+        b.Push(VS(1, Veh(30, 0), Veh(31, 5)), 1000);
+        b.Push(VS(2, Veh(30, 1)), 1050);
+        Check(b.SampleVehicles(1060).Exists(e => e.Id == 31), "one missing packet keeps the wagon");
+        b.Push(VS(3, Veh(30, 1)), 1100);
+        b.Push(VS(4, Veh(30, 1)), 1150);
+        b.Push(VS(5, Veh(30, 1)), 1200);
+        Check(b.SampleVehicles(1210).Exists(e => e.Id == 31), "left out of 4 packets: the wagon stays");
+        b.Push(VS(6, Veh(30, 1)), 1250);
+        var gone = b.SampleVehicles(1260);
+        Check(gone.Count == 1 && gone[0].Id == 30, "the wagon is gone after 5 packets without it");
+
+        TrainState T(ushort id) => new TrainState { Id = id, Config = 1, Position = new Vec3(1, 2, 3), Speed = 4, Direction = true, Cars = 3 };
+        WorldSnapshot TS(uint seq, params TrainState[] ts) => new WorldSnapshot { Seq = seq, Trains = new System.Collections.Generic.List<TrainState>(ts) };
+        var t = new WorldBuffer(delayMs: 0);
+        t.Push(TS(1, T(40), T(41)), 1000);
+        t.Push(TS(2, T(40)), 1050);
+        Check(t.LatestTrains().Exists(x => x.Id == 41), "one missing packet keeps the train");
+        for (uint s = 3; s <= 5; s++) t.Push(TS(s, T(40)), 1000 + 50 * s);
+        Check(t.LatestTrains().Exists(x => x.Id == 41), "left out of 4 packets: the train stays");
+        t.Push(TS(6, T(40)), 1300);
+        var tg = t.LatestTrains();
+        Check(tg.Count == 1 && tg[0].Id == 40, "the train is gone after 5 packets without it");
+        Check(new WorldBuffer().LatestTrains().Count == 0, "no snapshot: no trains");
     }
 
     static void ShotCounter()

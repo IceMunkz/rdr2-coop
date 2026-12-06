@@ -158,8 +158,12 @@ namespace RDR2Coop.Net
             return true;
         }
 
-        // The entities to show now. Something missing from the newest snapshot
-        // the moment we draw is gone.
+        /// <summary>How many snapshots in a row may leave something out before it counts as gone. A copy that a lost
+        /// packet (or a few) left out used to be deleted and made again a moment later, popping (zzyrrup's fork).</summary>
+        public const int MissedPackets = 4;
+
+        // The entities to show now. Something the newest snapshot leaves out still shows as it was in the few before
+        // it (MissedPackets); missing from all of those, it is gone.
         public List<EntityState> Sample(long nowMs)
         {
             var result = new List<EntityState>();
@@ -169,6 +173,7 @@ namespace RDR2Coop.Net
             int i = _buffer.FindLastIndex(e => e.ArrivedMs <= t);
             if (i < 0) return _buffer[0].Entities.Values.ToList();
 
+            var shown = new HashSet<ushort>();
             var a = _buffer[i];
             if (i == _buffer.Count - 1)
             {
@@ -178,7 +183,9 @@ namespace RDR2Coop.Net
                     var s = e;
                     if (!s.Dead) s.Position = s.Position + s.Velocity * ahead;
                     result.Add(s);
+                    shown.Add(s.Id);
                 }
+                KeepRecent(_buffer, i, shown, result, e => e.Entities.Values, e => e.Id);
                 return result;
             }
 
@@ -186,6 +193,7 @@ namespace RDR2Coop.Net
             float f = (t - a.ArrivedMs) / (float)Math.Max(1, b.ArrivedMs - a.ArrivedMs);
             foreach (var eb in b.Entities.Values)
             {
+                shown.Add(eb.Id);
                 if (!a.Entities.TryGetValue(eb.Id, out var ea) || ea.Model != eb.Model || ea.Dead != eb.Dead
                     || ea.MountId != eb.MountId)
                 {
@@ -198,12 +206,31 @@ namespace RDR2Coop.Net
                 s.Heading = Interpolator.LerpAngle(ea.Heading, eb.Heading, f);
                 result.Add(s);
             }
+            KeepRecent(_buffer, i + 1, shown, result, e => e.Entities.Values, e => e.Id);
             return result;
         }
 
+        // What the snapshots just before `newest` had and `shown` hasn't: the newest copy of each (the latest first).
+        static void KeepRecent<T>(List<Entry> buffer, int newest, HashSet<ushort> shown, List<T> result,
+                                  Func<Entry, IEnumerable<T>> of, Func<T, ushort> id)
+        {
+            for (int j = newest - 1; j >= 0 && j >= newest - MissedPackets; j--)
+                foreach (var x in of(buffer[j]))
+                    if (shown.Add(id(x))) result.Add(x);
+        }
+
         // Trains: the latest snapshot as is (the copy is driven by speed, and
-        // corrected along the track; no blending needed).
-        public List<TrainState> LatestTrains() => _buffer.Count == 0 ? new List<TrainState>() : _buffer[_buffer.Count - 1].Trains;
+        // corrected along the track; no blending needed). One the latest few snapshots left out stays (MissedPackets).
+        public List<TrainState> LatestTrains()
+        {
+            var result = new List<TrainState>();
+            if (_buffer.Count == 0) return result;
+            int i = _buffer.Count - 1;
+            var shown = new HashSet<ushort>();
+            foreach (var tr in _buffer[i].Trains) if (shown.Add(tr.Id)) result.Add(tr);
+            KeepRecent(_buffer, i, shown, result, e => e.Trains, tr => tr.Id);
+            return result;
+        }
 
         // Vehicles, the same way: blended between snapshots, a short way ahead
         // along their velocity when the next snapshot is late.
@@ -215,6 +242,7 @@ namespace RDR2Coop.Net
             int i = _buffer.FindLastIndex(e => e.ArrivedMs <= t);
             if (i < 0) return _buffer[0].Vehicles.Values.ToList();
 
+            var shown = new HashSet<ushort>();   // a wagon or boat left out of a few snapshots stays (MissedPackets)
             var a = _buffer[i];
             if (i == _buffer.Count - 1)
             {
@@ -224,7 +252,9 @@ namespace RDR2Coop.Net
                     var s = e;
                     if ((s.Flags & VehicleFlags.Destroyed) == 0) s.Position = s.Position + s.Velocity * ahead;
                     result.Add(s);
+                    shown.Add(s.Id);
                 }
+                KeepRecent(_buffer, i, shown, result, e => e.Vehicles.Values, e => e.Id);
                 return result;
             }
 
@@ -232,6 +262,7 @@ namespace RDR2Coop.Net
             float f = (t - a.ArrivedMs) / (float)Math.Max(1, b.ArrivedMs - a.ArrivedMs);
             foreach (var vb in b.Vehicles.Values)
             {
+                shown.Add(vb.Id);
                 if (!a.Vehicles.TryGetValue(vb.Id, out var va) || va.Model != vb.Model) { result.Add(vb); continue; }
                 var s = vb;
                 s.Position = Vec3.Lerp(va.Position, vb.Position, f);
@@ -241,6 +272,7 @@ namespace RDR2Coop.Net
                                       Interpolator.LerpAngle(va.Rotation.Z, vb.Rotation.Z, f));
                 result.Add(s);
             }
+            KeepRecent(_buffer, i + 1, shown, result, e => e.Vehicles.Values, e => e.Id);
             return result;
         }
     }
