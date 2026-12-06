@@ -1004,13 +1004,18 @@ namespace RDR2Coop.Mod
                 }
                 Trace("tick: owned area");
                 _owned.Tick(_link, followers, puppets.Values, positions, now);
-                _law.OwnerTick(_link, followers, now);
-                _doors.Tick(_link, owner, positions, now);
-                Trace("tick: take hits");
-                foreach (var kv in followers)
+                // The owned-area line's tick ends there: law, doors and the hit read were the natives a host died on
+                // right after it (zzyrrup's fork, 9:13:01 PM). They run on the next tick; the hits keep till then.
+                if (!_owned.LoggedThisTick)
                 {
-                    int damage = kv.Value.TakeHits(me.Handle, out int bone);
-                    if (damage > 0) _link.SendHit(kv.Key, 0, (short)Math.Min(damage, short.MaxValue), bone, PED.IS_PED_RAGDOLL(kv.Value.Handle) ? Hit.RagdollFlag : 0u);
+                    _law.OwnerTick(_link, followers, now);
+                    _doors.Tick(_link, owner, positions, now);
+                    Trace("tick: take hits");
+                    foreach (var kv in followers)
+                    {
+                        int damage = kv.Value.TakeHits(me.Handle, out int bone);
+                        if (damage > 0) _link.SendHit(kv.Key, 0, (short)Math.Min(damage, short.MaxValue), bone, PED.IS_PED_RAGDOLL(kv.Value.Handle) ? Hit.RagdollFlag : 0u);
+                    }
                 }
             }
             else
@@ -1146,13 +1151,16 @@ namespace RDR2Coop.Mod
             OwnedWorld.Skip.UnionWith(_doubles.Hidden);   // our people hidden as doubles: never sent either
             Trace("tick: owned (bubbles)");
             _owned.Tick(_link, linkedPuppets, puppets.Values, positions, now);
-            foreach (var kv in linkedPuppets)
+            if (!_owned.LoggedThisTick)   // see the same check in the non-bubble path (zzyrrup's fork)
             {
-                int damage = kv.Value.TakeHits(me.Handle, out int bone, OwnedWorld.Skip);   // our NPCs hurting their stand-in: theirs to feel (copies' hits are their own games')
-                if (damage > 0) _link.SendHit(kv.Key, 0, (short)Math.Min(damage, short.MaxValue), bone, PED.IS_PED_RAGDOLL(kv.Value.Handle) ? Hit.RagdollFlag : 0u);
+                foreach (var kv in linkedPuppets)
+                {
+                    int damage = kv.Value.TakeHits(me.Handle, out int bone, OwnedWorld.Skip);   // our NPCs hurting their stand-in: theirs to feel (copies' hits are their own games')
+                    if (damage > 0) _link.SendHit(kv.Key, 0, (short)Math.Min(damage, short.MaxValue), bone, PED.IS_PED_RAGDOLL(kv.Value.Handle) ? Hit.RagdollFlag : 0u);
+                }
+                if (lead == myId) { _law.OwnerTick(_link, linkedPuppets, now); _doors.Tick(_link, lead, positions, now); }
+                else _doors.Tick(_link, lead, null, now);
             }
-            if (lead == myId) { _law.OwnerTick(_link, linkedPuppets, now); _doors.Tick(_link, lead, positions, now); }
-            else _doors.Tick(_link, lead, null, now);
             Trace("tick: mirrors (bubbles)");
             foreach (byte id in live) BubbleMirror(id).Tick(_link, id, puppets, now);
             Trace("tick: doubles (bubbles)");

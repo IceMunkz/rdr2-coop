@@ -20,6 +20,10 @@ namespace RDR2Coop.Mod
         public static void Glide(int veh, uint model, Vector3 target, Vector3 current, Vector3 velocity, float yaw,
                                  bool onGround, bool draft, int driver, ref long lastDriveMs, long now)
         {
+            // No natives while the world gate is closed (a story swap or loading screen) or in a mission scene: a
+            // shootout dropped the driver mid-hold and the steer's natives were the host crash after its last line
+            // (zzyrrup's fork, 7:14:58 PM; their quiet hold is our world gate here).
+            if (veh == 0 || !Peds.Gate.Open || MissionProbe.InMissionScene || !Peds.Exists(veh)) return;
             // The body: the wanted velocity plus a hard pull onto the position (a gap
             // closes in ~1/4 s, so a copy stays within ~1 m), capped; height left to gravity on land.
             var cur = ENTITY.GET_ENTITY_VELOCITY(veh, 0);

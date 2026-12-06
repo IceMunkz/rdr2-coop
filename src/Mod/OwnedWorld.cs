@@ -48,9 +48,14 @@ namespace RDR2Coop.Mod
 
         public void ForceNext() => _forceNext = true;
 
+        /// <summary>This tick wrote the 5-second owned-area line: it reads no looks or names, and the caller leaves law,
+        /// doors and the hit read for the next tick (zzyrrup's fork: two host crashes right after that line).</summary>
+        public bool LoggedThisTick { get; private set; }
+
         // followers: the players showing our area, with their puppets here; everyone: every player's puppet here.
         public void Tick(ServerLink link, IDictionary<byte, Puppet> followers, IEnumerable<Puppet> everyone, IList<Vec3> followerPositions, long now)
         {
+            LoggedThisTick = false;
             _lastIdsNow = now;
             _link = link;
             CoopScript.Trace("owned: shots");
@@ -144,12 +149,17 @@ namespace RDR2Coop.Mod
             if (now - _lastCountLogMs > 5000)
             {
                 _lastCountLogMs = now;
+                LoggedThisTick = true;
+                // No second walk of the vehicle pool here, and no clothes or name reads after this line on the same tick:
+                // a host died on the clothes read that followed the pool walk (7:47:30 PM) and on the name read after the
+                // line (9:13:01 PM). zzyrrup's fork; the looks and names go out on the next tick.
                 CoopScript.Log($"owned area: {candidates.Count} NPC candidates -> {picked.Count} sent; " +
-                    $"{vehicleCandidates.Count} vehicle candidates (of {allVehicles.Count} vehicles; pool list {World.GetAllVehicles().Length}) -> {pickedVehicles.Count} sent; " +
+                    $"{vehicleCandidates.Count} vehicle candidates (of {allVehicles.Count} vehicles) -> {pickedVehicles.Count} sent; " +
                     $"players at {string.Join(" ", points)}; followers {followers.Count}");
             }
             CoopScript.Trace("owned: send");
             link.SendWorld(new WorldSnapshot { Seq = ++_seq, Entities = list, Vehicles = vehicles, Trains = trains });
+            if (LoggedThisTick) return;
             SendLooks(link, picked, list, string.Join(",", followers.Keys.OrderBy(k => k)), now);
             SendNames(link, picked, list, now);
         }

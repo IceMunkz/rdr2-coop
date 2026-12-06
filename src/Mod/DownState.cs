@@ -22,7 +22,7 @@ namespace RDR2Coop.Mod
         const int BringBackForMs = 5000;  // a death we can't undo in this long is let through (never stuck dead)
 
         public bool IsDown { get; private set; }
-        long _calmSince = -1, _lastRagdoll, _lastSay, _deadSince = -1, _clearScreenUntil = -1, _downSince = -1;
+        long _calmSince = -1, _lastRagdoll, _lastSay, _deadSince = -1, _clearScreenUntil = -1, _downSince = -1, _tookControl = -10000;
         const int ClearScreenMs = 30000;   // after bringing us back from the game's death: its respawn screen is lifted for this long
         bool _wasDead, _returnAfterDeath, _held, _guarding, _clearLogged, _bledOut, _letGo, _gaveUp;
 
@@ -127,9 +127,13 @@ namespace RDR2Coop.Mod
                 _lastRagdoll = now;
                 PED.SET_PED_TO_RAGDOLL(me.Handle, 2000, 2000, 0, false, false, null);
             }
-            // Something handed our controls back (the mission party after a cutscene): still down.
-            if (PLAYER.IS_PLAYER_CONTROL_ON(Game.Player.Handle))
+            // Something handed our controls back (the mission party after a cutscene): still down. Taking them every frame
+            // was the native a host died on (zzyrrup's fork, "the host crash at 8:22:20 PM"): once, then not again for 2 s,
+            // and not while the world gate is closed (a story swap or loading screen) or in a mission scene.
+            bool quiet = !Peds.Gate.Open || MissionProbe.InMissionScene;
+            if (!quiet && now - _tookControl > 2000 && PLAYER.IS_PLAYER_CONTROL_ON(Game.Player.Handle))
             {
+                _tookControl = now;
                 PLAYER.SET_PLAYER_CONTROL(Game.Player.Handle, false, 0, false);
                 ENTITY.SET_ENTITY_INVINCIBLE(me.Handle, true);
                 CoopScript.Log("down: controls were handed back while down (a cutscene ending?): taken again");
