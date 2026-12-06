@@ -39,6 +39,11 @@ namespace RDR2Coop.Mod
         readonly MigrationTable _migration = new MigrationTable();
         readonly Dictionary<ushort, (byte guest, ushort gid)> _migratedTo = new Dictionary<ushort, (byte, ushort)>();
         ServerLink _link;
+        // Area loans ([Gameplay] LendFightingNpcs, Mod/AreaLoans.cs): which of _migratedTo are lent in the shared area.
+        // Those stay in our stream (our real ped, driven after the holder's, is what the other followers see).
+        readonly HashSet<ushort> _areaLent = new HashSet<ushort>();
+        readonly Dictionary<int, (byte guest, long at)> _hitBy = new Dictionary<int, (byte, long)>();   // a follower's last hit on one of ours
+        readonly Dictionary<int, byte> _ropedBy = new Dictionary<int, byte>();                           // ... and who lassoed or hogtied it
 
         public OwnedWorld(int hz) { _intervalMs = 1000 / Math.Max(1, hz); }
 
@@ -82,11 +87,12 @@ namespace RDR2Coop.Mod
 
             var scanAt = followerPositions.Select(CoopScript.ToGame).Concat(new[] { me.Position }).ToList();
             var candidates = new List<Candidate>();
+            var lent = LentHandles();
             foreach (int h in EntityScan.Peds(scanAt, EntitySelector.Radius))
             {
                 if (skip.Contains(h) || !Peds.Exists(h) || PED.IS_PED_A_PLAYER(h)) continue;
                 if (Skip.Contains(h)) continue;   // a linked game's copy (bubbles): theirs, not ours
-                if (MirrorWorld.IsCopyGroup(h)) { Peds.Delete(h); continue; }   // a leftover copy (live ones are in Skip, above) is not one of our NPCs: never sent, removed
+                if (MirrorWorld.IsCopyGroup(h) && !lent.Contains(h)) { Peds.Delete(h); continue; }   // a leftover copy (live ones are in Skip, above) is not one of our NPCs: never sent, removed (our own lent people wear the copies' group: kept)
                 // Harnessed draft horses come with the copy of their wagon.
                 if (PED._GET_VEHICLE_DRAFT_HORSE_IS_ATTACHED_TO(h) != 0) continue;
                 // A card table's players stay in our game (each game seats its own; copies would sit on theirs), unless they fight.
@@ -109,6 +115,11 @@ namespace RDR2Coop.Mod
             // granted to them; out on loan, it leaves our stream (the holder's world carries it).
             if (MirrorWorld.Bubbles && Sync.EntityMigration && followers.Count > 0)
                 picked = MigrationTick(link, picked, candidates, followers, now);
+            // Area loans: a lent person stays in our stream whatever the pick says (its id must not lapse while out).
+            if (!MirrorWorld.Bubbles && lent.Count > 0)
+                foreach (var c in candidates) if (lent.Contains(c.Handle) && !picked.Contains(c.Handle)) picked.Add(c.Handle);
+            LastCandidates = candidates;
+            ScanRound++;
 
             CoopScript.Trace("owned: vehicles");
             // Vehicles: ours and the followers' first, then those carrying NPCs we send.
@@ -231,6 +242,58 @@ namespace RDR2Coop.Mod
         {
             _migration.Clear();
             _migratedTo.Clear();
+            _areaLent.Clear();
+            _hitBy.Clear();
+            _ropedBy.Clear();
+        }
+
+        // ---- Area loans ([Gameplay] LendFightingNpcs; the decisions are Net/EntityOwners.cs, the flow Mod/AreaLoans.cs) ----
+
+        /// <summary>The candidates of the last scan (each send round), and a counter that moves with every scan.</summary>
+        public List<Candidate> LastCandidates { get; private set; } = new List<Candidate>();
+        public int ScanRound { get; private set; }
+
+        // Out to a holder under its own id: hits on it go there (ApplyHit), and it stays in our stream.
+        public void Lend(ushort id, byte guest, ushort gid) { _migratedTo[id] = (guest, gid); _areaLent.Add(id); }
+        public void Unlend(ushort id) { if (_areaLent.Remove(id)) _migratedTo.Remove(id); }
+        public bool IsLent(ushort id) => _areaLent.Contains(id);
+
+        HashSet<int> LentHandles()
+        {
+            var set = new HashSet<int>();
+            foreach (var id in _areaLent) { int h = _ids.HandleFor(id); if (h != 0) set.Add(h); }
+            return set;
+        }
+
+        /// <summary>The follower whose hit last reached this ped of ours within `withinMs`, or 0.</summary>
+        public byte HitBy(int ped, int withinMs) => _hitBy.TryGetValue(ped, out var h) && unchecked(Environment.TickCount - (int)h.at) <= withinMs ? h.guest : (byte)0;
+        /// <summary>The follower whose lasso or hogtie we put on this ped of ours, or 0.</summary>
+        public byte RopedBy(int ped) => _ropedBy.TryGetValue(ped, out var g) ? g : (byte)0;
+
+        // Holder side: the people the owner lent us, as a world packet of our own (only those; the owner binds them
+        // and ignores anything else in it). Shots are counted every frame, as for our area's NPCs.
+        public void SendLoans(ServerLink link, List<int> peds, IDictionary<byte, Puppet> puppets, long now)
+        {
+            _tracked = peds;
+            CountShots(now);
+            if (peds.Count == 0 || now - _lastSendMs < _intervalMs) return;
+            _lastSendMs = now;
+            int meH = Game.Player.Character.Handle;
+            var list = new List<EntityState>(peds.Count);
+            foreach (int h in peds)
+            {
+                if (!Peds.Exists(h)) continue;
+                var c = new Candidate
+                {
+                    Handle = h,
+                    Position = CoopScript.ToNet(Peds.Position(h)),
+                    MountHandle = PED.IS_PED_ON_MOUNT(h) ? PED.GET_MOUNT(h) : 0,
+                    Dead = ENTITY.IS_ENTITY_DEAD(h),
+                    Hostile = IsHostile(h, meH, puppets.Values),
+                };
+                list.Add(Describe(h, c, meH, link.MyId, puppets, now));
+            }
+            if (list.Count > 0) link.SendWorld(new WorldSnapshot { Seq = ++_seq, Entities = list, Vehicles = new List<VehicleState>(), Trains = new List<TrainState>() });
         }
         // Names enRage gives our NPCs (nemeses, people met), for the partners'
         // name tags: every 3 s when they changed.
@@ -520,7 +583,8 @@ namespace RDR2Coop.Mod
             return _combat;
         }
 
-        public void ApplyHit(Hit hit, Puppet shooter)
+        // from: the follower who sent it (0: not a follower's, e.g. the owner's hit on a person it lent us).
+        public void ApplyHit(Hit hit, Puppet shooter, byte from = 0)
         {
             // Out on loan (migration): the holder's game decides; the hit goes there under its own id.
             if (_migratedTo.TryGetValue(hit.EntityId, out var loan))
@@ -530,6 +594,11 @@ namespace RDR2Coop.Mod
             }
             int ped = _ids.HandleFor(hit.EntityId);
             if (!Peds.Exists(ped) || ENTITY.IS_ENTITY_DEAD(ped)) return;
+            if (from != 0 && Sync.LendFightingNpcs)   // area loans: who is fighting it (EntityOwners)
+            {
+                if (_hitBy.Count > 128) _hitBy.Clear();
+                _hitBy[ped] = (from, Environment.TickCount);
+            }
             if (ped == (Game.Player.ActiveHorse?.Handle ?? 0)) return;   // never our own horse
             int damage = hit.Bone == Hit.HeadBone ? Math.Max((int)hit.Damage, 1000) : hit.Damage;
             int me = Game.Player.Character.Handle;
@@ -574,8 +643,22 @@ namespace RDR2Coop.Mod
 
         // A guest hogtied their copy of one of our NPCs: tie up the real one
         // (it just ends up hogtied; nothing happens to our own player).
-        public void ApplyAction(GuestAction a, Puppet actor)
+        // from: the follower who sent it (0: the owner's, on a person it lent us).
+        public void ApplyAction(GuestAction a, Puppet actor, byte from = 0)
         {
+            // Lent in the shared area: the holder's game simulates it. A tie-up or knockout goes there under its id
+            // (as hits do); the rest (rope, talk, tackle) needs the actor's stand-in there, which it may not have: dropped.
+            if (_areaLent.Contains(a.EntityId) && _migratedTo.TryGetValue(a.EntityId, out var loan))
+            {
+                if (a.Kind == ActionKind.Hogtie || a.Kind == ActionKind.Knockout) _link?.SendAction(loan.guest, a.Kind, loan.gid);
+                else CoopScript.Log($"area loan: a {a.Kind.ToString().ToLowerInvariant()} on {a.EntityId} ignored, {loan.guest}'s game simulates it");
+                return;
+            }
+            if (from != 0 && Sync.LendFightingNpcs && (a.Kind == ActionKind.Hogtie || a.Kind == ActionKind.Lasso))
+            {
+                int roped = _ids.HandleFor(a.EntityId);
+                if (roped != 0) { if (_ropedBy.Count > 128) _ropedBy.Clear(); _ropedBy[roped] = from; }
+            }
             if (a.Kind == ActionKind.Hogtie) { ApplyHogtie(a, actor); return; }
             if (a.Kind == ActionKind.Knockout) { ApplyKnockout(a, actor); return; }
             if (a.Kind == ActionKind.Lasso) { ApplyLasso(a, actor, true); return; }

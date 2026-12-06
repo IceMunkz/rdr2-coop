@@ -213,3 +213,12 @@ horse-load test was cut short; the rest of the list below is unplayed, and none 
    no doubled passers-by and no empty patch between the players; the guest's side has its own people again. With
    one game on PopulationGrid=No, both logs say "not for now ... circles instead". In a host story mission: "not
    for now, the host's story mission".
+15. Next build, area loans (src/Net/EntityOwners.cs, src/Mod/AreaLoans.cs, from docs/REDM-COMPARISON.md): host and
+   guest both with LendFightingNpcs=Yes under [Gameplay], the guest 30+ m from the host. The guest starts a fist
+   fight with a stranger, then a gunfight, then lassoes and hogties one: after a second the host's log has
+   "area loan: offered ... taken by" and the guest's "lent us"; the NPC fights, falls and struggles smoothly for
+   the guest, and the host sees it follow the guest's fight (hits from the host's side land, a death shows on
+   both); it goes back ("handed back" / "took ... back") when the fight stops for 5 s, the guest walks 25 m off,
+   the host walks up to it, or either player enters a cutscene or a fade. Check no doubled or vanished NPC after
+   a handback, a third player sees it too, and a guest on the official 0.9.1 (or with the switch off) gets
+   "never answered" on the host and nothing changes for them. With LendFightingNpcs=No nothing changes.

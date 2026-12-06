@@ -24,6 +24,7 @@ static class NetTests
         Run("server looks: kept looks go again to newcomers and new followers (OneSync's server-side state)", () => ServerLooksTests.Run(Check));
         Run("frame budget: near copies every frame, far ones rotated, a cap, nobody waits past MaxWait", () => FrameBudgetTests.Run(Check));
         Run("population grid: one owner per 160 m square, the same on every game (RedM's population owner)", () => PopulationGridTests.Run(Check));
+        Run("area loans: who simulates an NPC a guest fights up close, with hysteresis (RedM's per-entity owners)", () => EntityOwnersTests.Run(Check));
         Run("new NPC copies: a few a frame, a few models loading (#51)", SpawnBudgetRules);
         Run("state packet round trip", StateRoundTrip);
         Run("garbage and truncated packets are ignored", RejectsGarbage);

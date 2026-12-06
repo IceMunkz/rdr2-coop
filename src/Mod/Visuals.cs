@@ -48,6 +48,7 @@ namespace RDR2Coop.Mod
         public static bool Talk = true;          // greet / antagonize / defuse reach the owner's real NPC (0.9.0-beta.8.7)
         public static bool Campfires = true;     // wilderness campfires placed by a player show for partners (#19)
         public static bool FrameBudget = true;   // far NPC copies steered every 2nd or 4th frame, not every frame (src/Net/FrameBudget.cs)
+        public static bool LendFightingNpcs = false;   // shared area: an NPC fighting a guest up close is simulated by that guest's game (Mod/AreaLoans.cs)
 
         public static void Load(Ini ini)
         {
@@ -62,6 +63,7 @@ namespace RDR2Coop.Mod
             CompanionPlay = ini.Get("Gameplay", "CompanionPlay", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // off unless asked for (8.8)
             EntityMigration = ini.Get("Gameplay", "EntityMigration", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // beta: off unless asked for
             PopulationGrid = ini.Get("Gameplay", "PopulationGrid", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // beta: off unless asked for; everyone needs it
+            LendFightingNpcs = ini.Get("Gameplay", "LendFightingNpcs", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // not played yet: off unless asked for, in both games
             Brawling = On(ini, "Brawling"); Lasso = On(ini, "Lasso"); Talk = On(ini, "Talk"); Campfires = On(ini, "Campfires");
             FrameBudget = On(ini, "FrameBudget");
             ServerLink.ForceRelay = ini.Get("Testing", "JoinVia", "").Trim().Equals("relay", StringComparison.OrdinalIgnoreCase);

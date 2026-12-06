@@ -60,6 +60,23 @@ the server's relay.py together with the mod.
   the host's story missions, the circles run as before. The log says "population grid: ..." when it starts or
   stops and, at most every 10 s, which squares changed owner and which ones we block. Off by default
   (PopulationGrid=No: nothing changes). Not played in game yet.
+- Testing, off by default: an NPC you fight up close runs in your own game (RedM's idea: OneSync gives each
+  entity to the player closest to it). In the shared area one game (the area owner, the host's when the host is
+  there) runs every NPC, and the others see copies steered after it, which looks worst in a fist fight, a close
+  gunfight or on a lasso. With
+  LendFightingNpcs=Yes under [Gameplay] in BOTH games, the owner lends such an NPC to the guest's game while the
+  fight lasts: an alive, human, on-foot, ambient NPC that fights that guest (or was hit by them a moment ago) or
+  is on their lasso or hogtied by them, within 15 m of them (25 m on a rope) and at least twice as far (and 10 m
+  further) from the owner's player, after a second of fighting. Your game simulates it; the owner's game drives
+  its own after yours, so everyone else still sees it as before. At most 4 per guest (8 in all). It goes back
+  when the fight has been over for 5 s, you are 25 m away, the owner's player is nearer to it, it dies, mounts or
+  turns into a mission's person, you leave, or either game goes into a story mission, a cutscene, a mission
+  scene, a fade or a loading screen; then not again for 15 s. Never story-mission allies or the host's horse,
+  and nothing while anyone in the session plays in bubbles (Bubbles=Yes keeps its own brawl migration). Uses the
+  bubbles migration's messages (protocol 14, nothing new): a game on the official 0.9.1, or with the switch off,
+  never answers the offer, so its NPCs stay copies as before (after two unanswered offers the owner stops asking
+  for 2 minutes). The log says what happens ("area loan: ..."). Carrying needed nothing: what a guest carries
+  already shows on their stand-in. Not played in game yet.
 
 ## 0.9.1-beta.8-community.1-test2 (community test build, unofficial, 6 Dec 2026) - protocol 14
 Now on BigCheeseThe3st's 0.9.1-beta.8 (his beta.7 and beta.8 below: partners can't be bumped over, a message

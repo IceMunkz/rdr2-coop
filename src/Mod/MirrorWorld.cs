@@ -136,13 +136,17 @@ namespace RDR2Coop.Mod
         public IEnumerable<int> MadeHandles() =>
             _mirrors.Values.Select(m => m.Ped).Concat(_vehicles.Values.SelectMany(v => new[] { v.Veh, v.StandIn })).Concat(_trains.Values.Select(t => t.Train)).Where(h => h != 0);
 
+        /// <summary>Area loans, owner side ([Gameplay] LendFightingNpcs, Mod/AreaLoans.cs): this mirror shows one holder's
+        /// loan stream and only drives our own real peds bound to it. Nothing is spawned, cleared, suppressed or hidden.</summary>
+        public bool LoansOnly;
+
         public void Tick(ServerLink link, byte owner, IDictionary<byte, Puppet> puppets, long now)
         {
             _link = link;
             _ownerId = owner;
             // Our own ambient life: none while we follow another game's area (SpawnRules.OwnAmbient); in bubbles the crowd
-            // rule decides (BubbleCrowd).
-            bool ownAmbient = Peds.May(SpawnKind.OwnAmbient, new SpawnSituation { Role = Role });
+            // rule decides (BubbleCrowd); a loans-only mirror (the owner's side of an area loan) leaves our world alone.
+            bool ownAmbient = LoansOnly || Peds.May(SpawnKind.OwnAmbient, new SpawnSituation { Role = Role });
             if (!ownAmbient) SuppressAmbient();
             // Sampled first: the clear keeps an ambient person one of these states is about to adopt (below).
             var states = _buffer.Sample(now);
@@ -167,7 +171,7 @@ namespace RDR2Coop.Mod
             LogStats(now);
 
             // Trains: none of our own while we show someone else's area.
-            if (!_trainsOff && !Peds.May(SpawnKind.OwnTrains, new SpawnSituation { Role = Role })) { VEHICLE.SET_RANDOM_TRAINS(false); VEHICLE.DELETE_ALL_TRAINS(); _trainsOff = true; }
+            if (!_trainsOff && !LoansOnly && !Peds.May(SpawnKind.OwnTrains, new SpawnSituation { Role = Role })) { VEHICLE.SET_RANDOM_TRAINS(false); VEHICLE.DELETE_ALL_TRAINS(); _trainsOff = true; }
             foreach (int old in _oldTrains.ToList()) { int h = old; if (Peds.Exists(h)) DeleteTrain(ref h); if (!Peds.Exists(old)) _oldTrains.Remove(old); }
             var tseen = new HashSet<ushort>();
             foreach (var t in _buffer.LatestTrains())
@@ -181,7 +185,7 @@ namespace RDR2Coop.Mod
             // owner's, it would throw us straight off (guests couldn't ride a horse they took, 29 Oct).
             int myPed = PLAYER.PLAYER_PED_ID();
             int myMount = PED.IS_PED_ON_MOUNT(myPed) ? PED.GET_MOUNT(myPed) : 0;
-            if (myMount != 0) foreach (var kv in _mirrors.Where(kv => kv.Value.Ped == myMount).ToList()) Take(kv.Key, kv.Value);
+            if (myMount != 0 && !LoansOnly) foreach (var kv in _mirrors.Where(kv => kv.Value.Ped == myMount).ToList()) Take(kv.Key, kv.Value);
 
             var seen = new HashSet<ushort>();
             // Horses first, so their riders can be put on them in the same tick; nearest first, since only a few new
@@ -205,7 +209,7 @@ namespace RDR2Coop.Mod
                 if (!_mirrors.TryGetValue(id, out var sm) || !Cutscenes.Scripted.Contains(sm.Ped)) Remove(id);
             _released.RemoveWhere(id => !seen.Contains(id));   // the handback's stream entries stopped coming
             SimTick(now);
-            TalkScan(now);
+            if (!LoansOnly) TalkScan(now);
 
             int me = PLAYER.PLAYER_PED_ID();
             foreach (var kv in _mirrors)
@@ -326,6 +330,7 @@ namespace RDR2Coop.Mod
         // are handled every frame either way.
         void Update(EntityState e, IDictionary<byte, Puppet> puppets, long now, bool full)
         {
+            if (LoansOnly && !_bound.ContainsKey(e.Id)) return;   // a holder's loan stream: only our own lent peds, never a copy
             if (Cutscenes.Active && Cutscenes.SuppressedMirrorIds.Contains(e.Id))
             {
                 if (_mirrors.ContainsKey(e.Id)) Remove(e.Id);
@@ -1097,6 +1102,7 @@ namespace RDR2Coop.Mod
         {
             var me = Game.Player.Character;
             var keep = new HashSet<int>(_mirrors.Values.Select(m => m.Ped)) { me.Handle };
+            keep.UnionWith(_sim.Values);   // people the owner lent us (area loans): ours to simulate, never cleared
             keep.UnionWith(Cutscenes.Scripted);
             foreach (var p in puppets) { keep.Add(p.Handle); keep.Add(p.HorseHandle); }
             if (me.IsOnMount && me.CurrentMount != null) keep.Add(me.CurrentMount.Handle);
@@ -1231,6 +1237,7 @@ namespace RDR2Coop.Mod
         public void Bind(ushort id, int handle, int oldMaxHealth)
         {
             _bound[id] = (handle, oldMaxHealth);
+            _released.Remove(id);   // an id of an earlier handback, lent again before its old entries stopped coming
             CoopScript.Log($"migration: our {handle} answers to {id} in the holder's stream");
         }
 
@@ -1268,14 +1275,85 @@ namespace RDR2Coop.Mod
             return ped;
         }
 
+        // ---- Area loans, holder side ([Gameplay] LendFightingNpcs, Net/EntityOwners.cs, Mod/AreaLoans.cs) ----
+        // The owner of the shared area lent us one of its people: OnGrant makes our copy the real one, and the owner
+        // keeps streaming its own (driven after ours) for everyone else, which this mirror ignores while we hold it
+        // (_sim). Handed back, the ped becomes our copy again (ReleaseArea): no pop, no second body.
+        readonly HashSet<ushort> _areaLoans = new HashSet<ushort>();
+        readonly Dictionary<ushort, uint> _areaModels = new Dictionary<ushort, uint>();
+        readonly Dictionary<ushort, long> _areaDeadSince = new Dictionary<ushort, long>();
+
+        public int AreaLoanCount => _areaLoans.Count;
+        public bool HoldsArea(ushort id) => _areaLoans.Contains(id);
+        public List<int> AreaLoanPeds() => _areaLoans.Where(_sim.ContainsKey).Select(id => _sim[id]).ToList();
+        public bool HoldsAreaPed(int ped) => ped != 0 && _areaLoans.Any(id => _sim.TryGetValue(id, out var h) && h == ped);
+
+        public int OnGrantArea(ushort id, long now)
+        {
+            uint model = _mirrors.TryGetValue(id, out var m) ? m.Model : 0;
+            int ped = OnGrant(id, now);
+            if (ped == 0) return 0;
+            _areaLoans.Add(id);
+            _areaModels[id] = model;
+            // It was fighting us in the owner's game: it keeps at it here, now with its own AI.
+            if (TryState(id, out var s) && !s.Dead && s.Aim == _myId && s.Action != EntityAction.Lassoed && s.Action != EntityAction.Hogtied)
+                TASK.TASK_COMBAT_PED(ped, PLAYER.PLAYER_PED_ID(), 0, 16);
+            return ped;
+        }
+
+        // Back to the owner: tell it (unless it asked), and our real ped is the copy of its id again.
+        public void ReturnArea(ushort id, string why, bool tell)
+        {
+            if (!_areaLoans.Contains(id)) return;
+            if (tell) _link?.SendAction(_ownerId, ActionKind.Return, id);
+            ReleaseArea(id);
+            CoopScript.Log($"area loan: {id} handed back to the owner ({why})");
+        }
+
+        public void ReturnAllArea(string why, bool tell)
+        {
+            foreach (var id in _areaLoans.ToList()) ReturnArea(id, why, tell);
+        }
+
+        // No natives here (the world gate may be closed): Update sets the copy's group, trap and tasks again.
+        void ReleaseArea(ushort id)
+        {
+            _areaLoans.Remove(id);
+            _areaDeadSince.Remove(id);
+            uint model = _areaModels.TryGetValue(id, out var mm) ? mm : 0;
+            _areaModels.Remove(id);
+            if (!_sim.TryGetValue(id, out int ped)) return;
+            _sim.Remove(id);
+            if (model == 0) return;   // never known: the stream makes a fresh copy (the old ped stays one of ours, Peds.Ours)
+            var m = new Mirror { Ped = ped, Model = model };
+            foreach (var s in _lastStates) if (s.Id == id) { m.Outfit = s.Outfit; break; }   // the same outfit it wore: not put on again
+            if (_looks.TryGetValue(id, out var look) && look.Model == model) m.LookSig = look.Signature();
+            _mirrors[id] = m;
+        }
+
         // Migrations we hold: the brawl is over when it died or we walked off. Alive, it just becomes
         // ambient here again — the owner's resumed stream adopts it as its copy (Adopt), no pop.
+        // Area loans: the same rules (EntityOwners.HolderLetsGo), and the ped becomes our copy again.
         void SimTick(long now)
         {
             if (_sim.Count == 0) return;
             var me = Game.Player.Character.Position;
+            bool quiet = MissionProbe.InMissionScene || SceneQuiet.Now;
             foreach (var kv in _sim.ToList())
             {
+                if (_areaLoans.Contains(kv.Key))
+                {
+                    bool exists = Peds.Exists(kv.Value);
+                    long deadFor = -1;
+                    if (exists && ENTITY.IS_ENTITY_DEAD(kv.Value))
+                    {
+                        if (!_areaDeadSince.TryGetValue(kv.Key, out var since)) _areaDeadSince[kv.Key] = since = now;
+                        deadFor = now - since;
+                    }
+                    string why = EntityOwners.HolderLetsGo(exists, deadFor, exists ? Peds.Position(kv.Value).DistanceTo(me) : 0f, quiet);
+                    if (why != null) ReturnArea(kv.Key, why, true);
+                    continue;
+                }
                 bool dead = !Peds.Exists(kv.Value) || ENTITY.IS_ENTITY_DEAD(kv.Value);
                 bool far = !dead && Peds.Position(kv.Value).DistanceTo(me) > 25f;
                 if (!dead && !far) continue;
@@ -1299,6 +1377,16 @@ namespace RDR2Coop.Mod
             ENTITY.SET_ENTITY_CAN_BE_DAMAGED(ped, true);
             CoopScript.Log($"migration: {id} is ours again");
         }
+
+        /// <summary>The latest stream state of an id (area loans: a holder's word on one of our lent people).</summary>
+        public bool TryState(ushort id, out EntityState state)
+        {
+            foreach (var s in _lastStates) if (s.Id == id) { state = s; return true; }
+            state = default(EntityState);
+            return false;
+        }
+
+        public bool AnyBound => _bound.Count > 0;
 
         int LastHealthPct(ushort id)
         {
@@ -1424,6 +1512,10 @@ namespace RDR2Coop.Mod
             _taken.Clear();
             _looks.Clear();
             foreach (var kv in _sim) _link?.SendAction(_ownerId, ActionKind.Return, kv.Key);   // else the owner streams it never again
+            // Area loans: copies of the owner's people, so they go with the other copies (the owner keeps its real one).
+            foreach (var id in _areaLoans) if (_sim.TryGetValue(id, out var lent)) Peds.Delete(lent);
+            if (_areaLoans.Count > 0) CoopScript.Log($"area loan: {_areaLoans.Count} handed back, we no longer show {_ownerId}'s area");
+            _areaLoans.Clear(); _areaModels.Clear(); _areaDeadSince.Clear();
             _sim.Clear();   // the peds themselves become plain ambient here; the owner's stream re-adopts them
             _released.Clear();
             _deadHorses.Clear();
