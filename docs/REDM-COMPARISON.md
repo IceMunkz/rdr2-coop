@@ -76,7 +76,7 @@ In rough order of value against effort. None of these needs the engine netcode.
    instead of the owner's whole picked set to everyone. That means less traffic in towns and fewer copies to make
    (the FFFFF crash and spawn pacing). For a protocol-compatible version, the server filters a world packet per
    recipient by distance, if packet splitting allows. Needs a design.
-3. **Per-entity owners where it matters most.** The area-owner model hands a whole area over at once (hence the
+3. **Per-entity owners where it matters most.** *Built (next test build, off by default: `[Gameplay] LendFightingNpcs`): `src/Net/EntityOwners.cs` and `src/Mod/AreaLoans.cs`, for NPCs a guest fights up close or has on a rope; riding next to one isn't covered.* The area-owner model hands a whole area over at once (hence the
    flip-flop margins in `Authority.cs`). OneSync migrates single entities. We already do it for brawls
    (`Migration.cs`). Extending that to "the player fighting or riding next to it owns it" would cut steering
    artifacts on the things players touch most. That's a big change, so test it on its own build.

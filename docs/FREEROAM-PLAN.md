@@ -191,3 +191,12 @@ horse-load test was cut short; the rest of the list below is unplayed, and none 
 10. Next build, the per-player range (src/Net/WorldScope.cs, from docs/REDM-COMPARISON.md): host with two guests,
    one in town and one 400-500 m out; no copies popping at the edge, nothing missing in a mission or cutscene,
    and the host's log has "server: world range: ..." lines. With WorldRange=No everything is as before.
+11. Next build, area loans (src/Net/EntityOwners.cs, src/Mod/AreaLoans.cs, from docs/REDM-COMPARISON.md): host and
+   guest both with LendFightingNpcs=Yes under [Gameplay], the guest 30+ m from the host. The guest starts a fist
+   fight with a stranger, then a gunfight, then lassoes and hogties one: after a second the host's log has
+   "area loan: offered ... taken by" and the guest's "lent us"; the NPC fights, falls and struggles smoothly for
+   the guest, and the host sees it follow the guest's fight (hits from the host's side land, a death shows on
+   both); it goes back ("handed back" / "took ... back") when the fight stops for 5 s, the guest walks 25 m off,
+   the host walks up to it, or either player enters a cutscene or a fade. Check no doubled or vanished NPC after
+   a handback, a third player sees it too, and a guest on the official 0.9.1 (or with the switch off) gets
+   "never answered" on the host and nothing changes for them. With LendFightingNpcs=No nothing changes.

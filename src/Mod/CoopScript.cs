@@ -74,6 +74,7 @@ namespace RDR2Coop.Mod
         bool _upnpOn, _public;
         OwnedWorld _owned;
         MirrorWorld _mirror;
+        AreaLoans _loans;   // [Gameplay] LendFightingNpcs: NPCs a follower fights up close, simulated by that follower's game
         // Bubbles ([Gameplay] Bubbles, src/Net/Bubbles.cs): one mirror per linked player, our own world always on.
         readonly Dictionary<byte, MirrorWorld> _bubbleMirrors = new Dictionary<byte, MirrorWorld>();
         readonly HashSet<byte> _linked = new HashSet<byte>();
@@ -296,6 +297,7 @@ namespace RDR2Coop.Mod
             _hostWorld = new HostWorld(id => _remotes.TryGetValue(id, out var hr) && hr.HasLast ? hr.Last : (PlayerState?)null);
             _hostWorld.AtStart(_clock.ElapsedMilliseconds);
             _mirror = new MirrorWorld(_smoothingMs);
+            _loans = new AreaLoans(_smoothingMs);
             _name = name;
             _logs = new LogSender(iniPath, ini, name, BuildInfo.Version, _clock.ElapsedMilliseconds, () => _clock.ElapsedMilliseconds);
             // Off unless asked for (#101, 4 Dec): with it on, 8.4% of story cutscenes ended in a crash (154 of 1,832 in 3 days
@@ -388,6 +390,7 @@ namespace RDR2Coop.Mod
             {
                 if (_bubbleMode) { if (_linked.Contains(from)) BubbleMirror(from).Push(w, at); }
                 else if (from == _owner && _owner != _link.MyId) _mirror.Push(w, at);
+                else if (_owner == _link.MyId) _loans.Push(from, w, at);   // a follower holding one of our people (area loans); anyone else's is ignored there
             };
             _link.HitReceived += OnHit;
             _link.ObjectivesReceived += (from, list) => _assist.OnObjectives(from, list, _link);   // a 0.7.x host's; ours come as a MissionStep notice
@@ -437,6 +440,7 @@ namespace RDR2Coop.Mod
                         int ped = BubbleMirror(from).OnGrant(a.EntityId, _clock.ElapsedMilliseconds);
                         if (ped != 0) _link.SendAction(from, ActionKind.Taken, a.EntityId, _owned.IdForPed(ped, _clock.ElapsedMilliseconds));
                     }
+                    else if (!_bubbleMode) _loans.OnGrant(from, a, _link, _owned, _mirror, _owner, LoansUsable(), _clock.ElapsedMilliseconds);   // area loans
                     return;
                 }
                 if (a.Kind == ActionKind.Taken)
@@ -446,10 +450,12 @@ namespace RDR2Coop.Mod
                         int ped = _owned.OnTaken(from, a, _clock.ElapsedMilliseconds);
                         if (ped != 0) BubbleMirror(from).Bind(a.Extra, ped, ENTITY.GET_ENTITY_MAX_HEALTH(ped, false));
                     }
+                    else if (!_bubbleMode) _loans.OnTaken(from, a, _link, _owned, _clock.ElapsedMilliseconds);   // area loans (one we no longer offer goes straight back)
                     return;
                 }
                 if (a.Kind == ActionKind.Return)
                 {
+                    if (!_bubbleMode && _loans.OnReturn(from, a, _owned, _mirror, _owner, _link, _clock.ElapsedMilliseconds)) return;   // area loans
                     ushort gid = _owned.OnReturn(from, a, _clock.ElapsedMilliseconds);
                     if (gid != 0 && _bubbleMirrors.TryGetValue(from, out var bm)) bm.Unbind(gid);
                     return;
@@ -462,8 +468,14 @@ namespace RDR2Coop.Mod
                             _clock.ElapsedMilliseconds);
                     return;
                 }
+                // Area loans: our area's owner tied up or knocked out one of its people it lent us (its id there is ours).
+                if (!_bubbleMode && from == _owner && _owner != _link.MyId && _mirror.HoldsAreaPed(_owned.PedOf(a.EntityId)))
+                {
+                    _owned.ApplyAction(a, _remotes.TryGetValue(from, out var lr) ? lr.Puppet : null);
+                    return;
+                }
                 if (_remotes.TryGetValue(from, out var r) && r.HasLast && (_bubbleMode ? _linked.Contains(from) : _owner == _link.MyId && r.Last.Following == _link.MyId))
-                    _owned.ApplyAction(a, r.Puppet);
+                    _owned.ApplyAction(a, r.Puppet, from);
             };
             _link.EntityLookReceived += (from, id, a) =>
             {
@@ -531,6 +543,7 @@ namespace RDR2Coop.Mod
             _cutscenes.Stop("session ended");
             _mirror.Clear();
             ClearBubbleMirrors();
+            _loans.Clear();   // area loans: our lent peds handed back
             _owned.Clear();   // migration loans: the mirrors' Clear already handed the peds back
             _owner = 0;
         }
@@ -612,6 +625,7 @@ namespace RDR2Coop.Mod
             {
                 _hostWorld?.OnRosterLeft(id);
                 _owned.DropGuest(id, _clock.ElapsedMilliseconds);   // its migration loans end (its mirror's Clear hands the peds back)
+                _loans.DropGuest(id, _owned, _clock.ElapsedMilliseconds);   // and its area loans
                 _remotes[id].Puppet?.Delete();
                 Blips.Remove(ref _remotes[id].FarBlip);
                 _remotes.Remove(id);
@@ -741,7 +755,7 @@ namespace RDR2Coop.Mod
             EnrageGuest.Tick(_link.State == LinkState.Connected && !_link.IAmHost && _link.Roster.Count > 1, now);
 #endif
             if (_link.State != LinkState.Connected) return;
-            if (!Peds.Gate.Open) return;   // see the gate above
+            if (!Peds.Gate.Open) { _loans.GateClosed(_link, _owned, _mirror, now); return; }   // see the gate above; area loans go back (messages only)
 
             var me = Game.Player.Character;
             if (me == null || !me.Exists()) return;
@@ -1025,6 +1039,9 @@ namespace RDR2Coop.Mod
                 _mirror.Tick(_link, owner, puppets, now);
                 _doors.Tick(_link, owner, null, now);
             }
+            Trace("tick: area loans");   // also in bubbles (not usable there): whatever was out comes back
+            _loans.Tick(_link, _owned, _mirror, owner, LoansUsable(), puppets,
+                        id => _remotes.TryGetValue(id, out var lr) && lr.HasLast ? (true, lr.Last, now - lr.HeardMs) : (false, default(PlayerState), 0L), now);
             Trace("tick: explosions");
             _explosions.Tick(_link, me, owner, puppets, id => _remotes.TryGetValue(id, out var x) && x.HasLast ? x.Last : (PlayerState?)null, now);
             _campfires.Tick(_link, me, id => _remotes.TryGetValue(id, out var x) && x.HasLast ? x.Last : (PlayerState?)null, now);
@@ -1113,6 +1130,11 @@ namespace RDR2Coop.Mod
             return 0;
         }
 
+        // Area loans ([Gameplay] LendFightingNpcs) run only with the switch on here and nobody in the session on bubbles
+        // (a bubbles game would draw a holder's loan stream as a world of its own).
+        bool LoansUsable() => Sync.LendFightingNpcs && !Sync.Bubbles && !_bubbleMode
+            && !_remotes.Values.Any(r => r.HasLast && (r.Last.Flags & StateFlags.Bubbles) != 0);
+
         // The local vehicle (real when our game runs the area, else a copy) a
         // remote player says they sit in, if we share the same area owner.
         MirrorWorld BubbleMirror(byte id)
@@ -1196,6 +1218,12 @@ namespace RDR2Coop.Mod
             if (nowMs - _hitLogMs > 1000) { _hitLogMs = nowMs; Log($"hit from {_link.NameOf(from)}: entity {hit.EntityId}, damage {hit.Damage} (we run area {_owner}, they follow {(_remotes.TryGetValue(from, out var rr) && rr.HasLast ? rr.Last.Following : -1)})"); }
             if (hit.EntityId != 0)
             {
+                // Area loans: our area's owner (or a partner through it) hit one of its people it lent us; its id there is ours.
+                if (!_bubbleMode && from == _owner && _owner != _link.MyId)
+                {
+                    if (_mirror.HoldsAreaPed(_owned.PedOf(hit.EntityId))) _owned.ApplyHit(hit, _remotes.TryGetValue(from, out var lr) ? lr.Puppet : null);
+                    return;
+                }
                 // Only players in our area can shoot our NPCs.
                 if (_remotes.TryGetValue(from, out var r) && r.HasLast && (_bubbleMode ? _linked.Contains(from) : _owner == _link.MyId && r.Last.Following == _link.MyId))
                 {
@@ -1203,7 +1231,7 @@ namespace RDR2Coop.Mod
                     // Burning here: our fire burns it (a partner's fire bottle is made here too), so their copy's burns would count twice.
                     if (Sync.Explosions && Peds.Exists(victim) && FIRE.IS_ENTITY_ON_FIRE(victim)) return;
                     _law.BeforeGuestHit(from, victim, _clock.ElapsedMilliseconds);   // the crime is theirs, not ours
-                    _owned.ApplyHit(hit, r.Puppet);
+                    _owned.ApplyHit(hit, r.Puppet, from);
                 }
                 return;
             }
