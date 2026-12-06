@@ -46,6 +46,10 @@ namespace RDR2Coop.Net
         readonly Dictionary<IPAddress, List<double>> _helloTimes = new Dictionary<IPAddress, List<double>>();
         readonly RandomNumberGenerator _rng = RandomNumberGenerator.Create();
         double _lastSweep;
+        readonly WorldScope _scope = new WorldScope();   // each player gets the NPCs near them (WorldScope.cs)
+
+        /// <summary>[Coop] WorldRange=No turns the per-player range off: everyone gets every world packet whole.</summary>
+        public static bool WorldRange = true;
         (IPAddress ip, double until) _lostHost;   // the last host dropped while preferring the role
 
         public Relay(string password, Func<double> clock, Action<string> log, string roomName = null)
@@ -71,6 +75,8 @@ namespace RDR2Coop.Net
         static byte[] Cat(params byte[][] parts) => parts.SelectMany(p => p).ToArray();
 
         Player HostPlayer() => _players.Values.FirstOrDefault(p => p.Role == Host);
+
+        string NameOf(byte id) => _players.Values.FirstOrDefault(p => p.Id == id)?.Name ?? $"player {id}";
 
         byte FreeId()
         {
@@ -143,6 +149,9 @@ namespace RDR2Coop.Net
             }
             var output = (byte[])data.Clone();
             output[5] = player.Id;   // the server stamps the sender
+            if (type == PacketType.State) _scope.OnState(player.Id, output, now);
+            if (type == PacketType.World && WorldRange)
+                return _players.Values.Where(p => !p.Addr.Equals(addr)).Select(p => (_scope.For(p.Id, player.Id, output, now), p.Addr)).ToList();
             if (type != PacketType.Hit && type != PacketType.Action && !(type == PacketType.Notice && to != Broadcast))
                 return ToAll(output, addr);
             var target = _players.Values.FirstOrDefault(p => p.Id == to && p != player);
@@ -215,6 +224,7 @@ namespace RDR2Coop.Net
         List<(byte[], IPEndPoint)> Drop(Player player, string why)
         {
             _players.Remove(player.Addr);
+            _scope.Forget(player.Id);
             _log($"{player.Name} (id {player.Id}) {why}");
             if (player.Role == Host && player.PreferHost) _lostHost = (player.Addr.Address, _clock() + LostHostS);
             if (player.Role == Host && _players.Count > 0)
@@ -239,6 +249,7 @@ namespace RDR2Coop.Net
                 output.AddRange(Drop(p, "timed out"));
             foreach (var a in _pending.Where(kv => now > kv.Value.expires).Select(kv => kv.Key).ToList())
                 _pending.Remove(a);
+            foreach (var line in _scope.Report(now, NameOf)) _log(line);
             return output;
         }
     }

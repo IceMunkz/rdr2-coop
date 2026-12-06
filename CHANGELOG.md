@@ -3,6 +3,19 @@
 Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
+## Next community test build (not released yet) - protocol 14
+- Each player gets only the NPCs and wagons near them (RedM's idea: OneSync sends each player only the entities in
+  their "focus zone"). The game that runs an area sends one world snapshot, picked around everyone in it; the
+  server (the one built into the game, RunServer=Yes, and server/relay.py) now leaves out, for each player, the
+  NPCs and wagons more than 424 m from that player's character. Fewer copies to make and steer in busy towns
+  with 3-4 players spread out, and less traffic. Hostile, mission (blipped) and protected NPCs, the owner's horse,
+  a rider's horse, a passenger's wagon and trains always go; something already shown stays until 500 m, so
+  copies don't flicker at the edge. Nothing is left out while either game is in a story mission, a cutscene or a
+  fade, or the player is down or dead (watching a partner). Same wire format: official 0.9.1 games get these
+  packets like any other. The server log says once a minute how much it left out ("world range: ...").
+  Turn it off with WorldRange=No under [Coop] (built-in server) or --no-world-range (relay.py).
+  Not played in game yet.
+
 ## 0.9.1-beta.8-community.1-test2 (community test build, unofficial, 6 Dec 2026) - protocol 14
 Now on BigCheeseThe3st's 0.9.1-beta.8 (his beta.7 and beta.8 below: partners can't be bumped over, a message
 when mod files are missing, a crash trace in the log, malformed world packets capped), plus the community fixes

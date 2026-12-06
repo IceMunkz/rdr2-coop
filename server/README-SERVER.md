@@ -26,6 +26,11 @@ need the password).
 It listens on UDP port 27460 (`--port` to change it). Leave the window open
 while you play. Works on Linux, Windows and macOS.
 
+Each player gets only the NPCs and wagons within about 424 m of their own
+character (the rest of a world packet is left out for them; missions,
+cutscenes, fades and downed players always get everything). The log says once a
+minute how much it left out. `--no-world-range` sends everything to everyone.
+
 **Windows:** install Python 3 from python.org (tick "Add python.exe to PATH"),
 open a Command Prompt in the server folder (type `cmd` in Explorer's address
 bar) and run `py relay.py --password pick-a-long-password`. The first time,

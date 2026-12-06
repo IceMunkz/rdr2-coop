@@ -72,7 +72,7 @@ In rough order of value against effort. None of these needs the engine netcode.
    OneSync's server-side copy of state in miniature. It ends the "resend everything when followers change" class of
    bug. It only touches the server and stays wire-compatible, because it replays messages the official build
    already understands.
-2. **Per-recipient scope.** Send each follower only the entities within its own range, as OneSync's focus zone does,
+2. **Per-recipient scope.** *Built (next test build): `src/Net/WorldScope.cs` and `WorldScope` in `server/relay.py`.* Send each follower only the entities within its own range, as OneSync's focus zone does,
    instead of the owner's whole picked set to everyone. That means less traffic in towns and fewer copies to make
    (the FFFFF crash and spawn pacing). For a protocol-compatible version, the server filters a world packet per
    recipient by distance, if packet splitting allows. Needs a design.

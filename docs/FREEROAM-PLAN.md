@@ -188,3 +188,6 @@ horse-load test was cut short; the rest of the list below is unplayed, and none 
 9. test2: a story mission with cutscenes as host with a guest (no mod stop; "entity scan:" and "time scale: left
    alone" lines); a guest leaving and rejoining (no stop; "world gate: closed/open again"); pausing and Dead Eye
    during a fade (no hang); a partner hidden after a cutscene ("was out of sight ... shown again").
+10. Next build, the per-player range (src/Net/WorldScope.cs, from docs/REDM-COMPARISON.md): host with two guests,
+   one in town and one 400-500 m out; no copies popping at the edge, nothing missing in a mission or cutscene,
+   and the host's log has "server: world range: ..." lines. With WorldRange=No everything is as before.

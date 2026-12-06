@@ -306,5 +306,115 @@ class AnnounceTest(unittest.TestCase):
         self.assertIsNone(self.post()["key"])
 
 
+def npc(rid, x, flags=0, mount=0, vehicle=0):
+    return (rid, flags, x, mount, vehicle)
+
+
+def world_packet(seq, ents, vehs=(), trains=(), origin=(0.0, 0.0, 10.0)):
+    """A World packet as the games write it (Protocol.cs): positions in 2 cm steps from the origin."""
+    def steps(x, y=0.0, z=10.0):
+        return (round((x - origin[0]) / 0.02), round((y - origin[1]) / 0.02), round((z - origin[2]) / 0.02))
+    body = struct.pack("<IBB", seq, 0, 1) + struct.pack("<fff", *origin) + bytes((len(ents),))
+    for rid, flags, x, mount, vehicle in ents:
+        body += struct.pack("<HBIhhhHbbbBHIBBHbIBIB", rid, flags, 0x1234, *steps(x), 0, 0, 0, 0, 100, mount, 0, 0, 0, vehicle, -1, 0, 0, 0, 0)
+    body += bytes((len(vehs),))
+    for rid, x in vehs:
+        body += struct.pack("<HIhhhhhhbbbBB", rid, 1, *steps(x), 0, 0, 0, 0, 0, 0, 0, 100)
+    body += bytes((len(trains),))
+    for rid, y in trains:
+        body += struct.pack("<HIhhhhBB", rid, 7, *steps(0.0, y), 0, 0, 3)
+    return R.header(R.WORLD, 0, R.BROADCAST) + body
+
+
+def state_packet(x, flags=0):
+    return R.header(R.STATE, 0, R.BROADCAST) + struct.pack("<IIBIfff", 1, 0, flags, 0, x, 0.0, 10.0) + bytes(60)
+
+
+def world_ids(pkt):
+    lay = R.WorldScope.layout(pkt)
+    assert lay is not None, "a well-formed world packet"
+    n, nv, veh_at, train_at = lay
+    ents = {struct.unpack_from("<H", pkt, R.ENTITIES_AT + i * R.ENTITY_SIZE)[0] for i in range(n)}
+    vehs = {struct.unpack_from("<H", pkt, veh_at + 1 + i * R.VEHICLE_SIZE)[0] for i in range(nv)}
+    return ents | vehs, pkt[train_at]
+
+
+class WorldRangeTest(unittest.TestCase):
+    """The per-player range (WorldScope): the same cases as tests/WorldScopeTests.cs."""
+    HOST, GUEST = 1, 2
+
+    def scope(self, host_flags=0, guest_flags=0):
+        s = R.WorldScope()
+        s.on_state(self.HOST, state_packet(0, host_flags), 0)
+        s.on_state(self.GUEST, state_packet(0, guest_flags), 0)
+        return s
+
+    def test_cuts_far_bystanders_only(self):
+        s = self.scope()
+        ents = [npc(10, 100), npc(11, 600), npc(12, 450), npc(13, 600, 2), npc(14, 600, 64), npc(15, 600, 128), npc(16, 600, 32),
+                npc(20, 430), npc(21, 100, mount=20), npc(22, 100, vehicle=30)]
+        pkt = world_packet(2, ents, vehs=[(30, 600), (31, 600), (32, 50)], trains=[(40, -600)])
+        out = s.packet_for(self.GUEST, self.HOST, pkt, 0)
+        ids, trains = world_ids(out)
+        self.assertEqual(ids, {10, 13, 14, 15, 16, 20, 21, 22, 30, 32})
+        self.assertEqual(trains, 1, "trains go whole")
+        self.assertEqual(out[:25], pkt[:25], "same header, snapshot number, part and origin")
+        i = pkt.index(struct.pack("<H", 10) + bytes((0,)))
+        self.assertIn(pkt[i:i + R.ENTITY_SIZE], out, "kept records unchanged")
+
+    def test_no_flicker_at_the_edge(self):
+        s = self.scope()
+        sent = lambda seq, x: 50 in world_ids(s.packet_for(self.GUEST, self.HOST, world_packet(seq, [npc(50, x), npc(51, 0)]), 0))[0]
+        self.assertTrue(sent(1, 400))
+        self.assertTrue(sent(2, 470), "shown: kept until the leave radius")
+        self.assertFalse(sent(3, R.RANGE_LEAVE + 10))
+        self.assertFalse(sent(4, 470), "not shown: needs the join radius again")
+        self.assertTrue(sent(5, 420))
+
+    def test_whole_when_unsure(self):
+        pkt = world_packet(1, [npc(10, 600)])
+        self.assertIs(R.WorldScope().packet_for(self.GUEST, self.HOST, pkt, 0), pkt, "no positions yet")
+        for flags in (64, 4, 16, 32, 2):   # in a mission, a cutscene, a fade, down, dead
+            self.assertIs(self.scope(guest_flags=flags).packet_for(self.GUEST, self.HOST, pkt, 0), pkt, flags)
+        self.assertIs(self.scope(host_flags=4).packet_for(self.GUEST, self.HOST, pkt, 0), pkt, "the sender in a cutscene")
+        s = self.scope()
+        self.assertIsNot(s.packet_for(self.GUEST, self.HOST, pkt, R.RANGE_STALE_S - 0.5), pkt)
+        self.assertIs(s.packet_for(self.GUEST, self.HOST, pkt, R.RANGE_STALE_S + 0.5), pkt, "stale state")
+        s.forget(self.GUEST)
+        self.assertIs(s.packet_for(self.GUEST, self.HOST, pkt, 0), pkt, "forgotten")
+        junk = R.header(R.WORLD, 1, R.BROADCAST) + b"\x00\x00"
+        self.assertIs(s.packet_for(self.GUEST, self.HOST, junk, 0), junk, "malformed: as it came")
+
+    def test_an_emptied_part_still_goes(self):
+        s = self.scope()
+        out = s.packet_for(self.GUEST, self.HOST, world_packet(1, [npc(60, 1300)], origin=(1300.0, 0.0, 10.0)), 0)
+        self.assertEqual(world_ids(out), (set(), 0), "the game waits for every part: an empty one is sent")
+
+    def test_through_the_relay(self):
+        clock = Clock()
+        r = R.Relay("pw", clock=clock, log=lambda m: None)
+        a, b = ("1.1.1.1", 5000), ("2.2.2.2", 5000)
+        for name, addr in (("Host", a), ("Guest", b)):
+            out = r.handle(hello(name), addr)
+            r.handle(auth(out[0][0][7:]), addr)
+        r.handle(state_packet(0), a)
+        r.handle(state_packet(30), b)
+        out = r.handle(world_packet(1, [npc(10, 100), npc(11, 600)]), a)
+        self.assertEqual([to for _, to in out], [b])
+        self.assertEqual(world_ids(out[0][0])[0], {10})
+        self.assertEqual(out[0][0][5], 1, "the sender is stamped")
+        off = R.Relay("pw", clock=clock, log=lambda m: None, world_range=False)
+        self.assertIsNone(off.scope, "--no-world-range: everything whole")
+
+    def test_report_once_a_minute(self):
+        s = self.scope()
+        s.packet_for(self.GUEST, self.HOST, world_packet(1, [npc(10, 100), npc(11, 600)]), 0)
+        names = {1: "Host", 2: "Guest"}.get
+        self.assertEqual(s.report(0, names), [])
+        lines = s.report(R.RANGE_REPORT_S, names)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("Host's NPCs and wagons to Guest: 1 of 2", lines[0])
+
+
 if __name__ == "__main__":
     unittest.main()

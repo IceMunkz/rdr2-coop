@@ -2,11 +2,14 @@
 """RDR2 co-op relay server.
 
 Every game connects here; the host's game stays the only real world. The
-server only routes packets (it never reads positions or NPC data):
+server routes packets; the only game data it reads is each player's position
+(State) and where the NPCs in a World packet are, to send each player only the
+ones near them (WorldScope below; --no-world-range turns that off):
 
   State  -> every other player
   World  -> every other player (each game runs the area around its own player;
-            the clients decide whose NPCs to show)
+            the clients decide whose NPCs to show), less the NPCs and wagons
+            over 424 m from each recipient
   Hit    -> the player named in `to` (the game that owns the NPC that was hit,
             or the player whose character an NPC hit)
   Party  -> every other player (mission party invites and answers)
@@ -92,11 +95,137 @@ class Player:
         self.last_heard = now
 
 
+# Per-player range for World packets (the same rules as src/Net/WorldScope.cs; RedM's idea, OneSync's "focus
+# zone"): each player gets only the NPCs and wagons within RANGE_RADIUS of their own player. Every part of a
+# snapshot still goes out, with the same sequence, part numbers and origin, only with fewer records, so every
+# game reads it like any world packet. Nothing is cut when the server can't be sure it's safe: either game in a
+# story mission, a cutscene or a fade, the recipient down or dead, or a state older than RANGE_STALE_S. Hostile,
+# blipped and protected NPCs and the owner's horse always go; a rider's horse and an occupant's wagon go with them;
+# something shown already stays until RANGE_LEAVE. Trains always go whole.
+RANGE_RADIUS, RANGE_LEAVE, RANGE_STALE_S, RANGE_REPORT_S = 424.0, 500.0, 3.0, 60.0
+ENTITY_SIZE, VEHICLE_SIZE, TRAIN_SIZE = 40, 23, 16
+POSITION_STEP = 0.02
+# StateFlags Dead | InCutscene | ScreenFaded | Downed | InMission; EntityFlags Hostile | PlayerHorse | Blipped | Protected
+SEND_ALL_STATE, ALWAYS_ENTITY = 2 | 4 | 16 | 32 | 64, 2 | 32 | 64 | 128
+ENTITIES_AT = 26
+
+
+class WorldScope:
+    def __init__(self):
+        self.players = {}   # id -> (x, y, z, flags, heard)
+        self.shown = {}     # (to, frm) -> ids sent last
+        self.counts = {}    # (to, frm) -> [sent, of]
+        self.report_at = None
+
+    def on_state(self, frm, packet, now):
+        if len(packet) < 32:
+            return
+        x, y, z = struct.unpack_from("<fff", packet, 20)
+        if x != x or y != y or z != z:
+            return
+        self.players[frm] = (x, y, z, packet[15], now)
+
+    def forget(self, pid):
+        self.players.pop(pid, None)
+        for k in [k for k in self.shown if pid in k]:
+            del self.shown[k]
+        for k in [k for k in self.counts if pid in k]:
+            del self.counts[k]
+
+    def sure(self, pid, now):
+        s = self.players.get(pid)
+        if s is None or now - s[4] > RANGE_STALE_S or s[3] & SEND_ALL_STATE:
+            return None
+        return s[:3]
+
+    @staticmethod
+    def layout(p):
+        if len(p) < ENTITIES_AT + 2 or p[4] != WORLD:
+            return None
+        n = p[ENTITIES_AT - 1]
+        veh_at = ENTITIES_AT + n * ENTITY_SIZE
+        if veh_at >= len(p):
+            return None
+        nv = p[veh_at]
+        train_at = veh_at + 1 + nv * VEHICLE_SIZE
+        if train_at >= len(p):
+            return None
+        nt = p[train_at]
+        return (n, nv, veh_at, train_at) if train_at + 1 + nt * TRAIN_SIZE == len(p) else None
+
+    def packet_for(self, to, frm, p, now):
+        """The World packet from `frm` as player `to` gets it: the same bytes when nothing is cut."""
+        lay = self.layout(p)
+        if lay is None:
+            return p
+        n, nv, veh_at, train_at = lay
+        shown = self.shown.setdefault((to, frm), set())
+        me = self.sure(to, now)
+        cut = me is not None and self.sure(frm, now) is not None
+        ox, oy, oz = struct.unpack_from("<fff", p, 13)
+
+        def near(at, rid):
+            dx, dy, dz = struct.unpack_from("<hhh", p, at)
+            d2 = (ox + dx * POSITION_STEP - me[0]) ** 2 + (oy + dy * POSITION_STEP - me[1]) ** 2 + (oz + dz * POSITION_STEP - me[2]) ** 2
+            r = RANGE_LEAVE if rid in shown else RANGE_RADIUS
+            return d2 <= r * r
+
+        ents = []
+        mounts, vehicles = set(), set()
+        for i in range(n):
+            at = ENTITIES_AT + i * ENTITY_SIZE
+            rid = struct.unpack_from("<H", p, at)[0]
+            keep = not cut or p[at + 2] & ALWAYS_ENTITY or near(at + 7, rid)
+            ents.append([rid, at, bool(keep)])
+            if keep:
+                mount, veh = struct.unpack_from("<H", p, at + 19)[0], struct.unpack_from("<H", p, at + 27)[0]
+                if mount:
+                    mounts.add(mount)
+                if veh:
+                    vehicles.add(veh)
+        for e in ents:   # a kept rider's horse comes along
+            if not e[2] and e[0] in mounts:
+                e[2] = True
+        vehs = []
+        for i in range(nv):
+            at = veh_at + 1 + i * VEHICLE_SIZE
+            rid = struct.unpack_from("<H", p, at)[0]
+            vehs.append((rid, at, not cut or rid in vehicles or near(at + 6, rid)))
+
+        kept_e = [e for e in ents if e[2]]
+        kept_v = [v for v in vehs if v[2]]
+        for rid, _, keep in [tuple(e) for e in ents] + vehs:
+            if keep:
+                shown.add(rid)
+            else:
+                shown.discard(rid)
+        c = self.counts.setdefault((to, frm), [0, 0])
+        c[0] += len(kept_e) + len(kept_v)
+        c[1] += n + nv
+        if len(kept_e) == n and len(kept_v) == nv:
+            return p
+        return (p[:ENTITIES_AT - 1] + bytes((len(kept_e),)) + b"".join(p[at:at + ENTITY_SIZE] for _, at, _ in kept_e)
+                + bytes((len(kept_v),)) + b"".join(p[at:at + VEHICLE_SIZE] for _, at, _ in kept_v) + p[train_at:])
+
+    def report(self, now, name):
+        """Once a minute, a line per sender and recipient whose world was cut (for the log)."""
+        if self.report_at is None:
+            self.report_at = now + RANGE_REPORT_S
+        if now < self.report_at:
+            return []
+        self.report_at = now + RANGE_REPORT_S
+        lines = [f"world range: {name(frm)}'s NPCs and wagons to {name(to)}: {sent} of {of} sent in the last minute "
+                 f"(the rest over {RANGE_RADIUS:.0f} m from them)"
+                 for (to, frm), (sent, of) in self.counts.items() if of and sent < of]
+        self.counts.clear()
+        return lines
+
+
 class Relay:
     """All routing logic, with no sockets, so tests can drive it directly.
     handle() returns a list of (bytes, addr) to send."""
 
-    def __init__(self, password, clock=time.monotonic, log=print, name="RDR2 Co-op server"):
+    def __init__(self, password, clock=time.monotonic, log=print, name="RDR2 Co-op server", world_range=True):
         self.key = password.encode()
         self.name = name
         self.clock = clock
@@ -106,6 +235,7 @@ class Relay:
         self.hello_times = {}    # ip -> recent hello timestamps
         self.last_sweep = 0.0
         self.lost_host = None    # (ip, until): the last host dropped while preferring the role
+        self.scope = WorldScope() if world_range else None   # each player gets the NPCs near them
 
     # -- helpers ---------------------------------------------------------
     def host(self):
@@ -164,6 +294,10 @@ class Relay:
             return []
 
         out = header(ptype, player.id, to) + body
+        if ptype == STATE and self.scope:
+            self.scope.on_state(player.id, out, now)
+        if ptype == WORLD and self.scope:
+            return [(self.scope.packet_for(p.id, player.id, out, now), p.addr) for p in self.players.values() if p.addr != addr]
         if ptype in (STATE, WORLD, PARTY, APPEARANCE, OBJECTIVES, ENTITY_LOOK) or (ptype == NOTICE and to == BROADCAST):
             return self.to_all(out, except_addr=addr)
         # HIT, ACTION: to the one player named in `to`
@@ -221,6 +355,8 @@ class Relay:
 
     def drop(self, player, why):
         self.players.pop(player.addr, None)
+        if self.scope:
+            self.scope.forget(player.id)
         self.log(f"{player.name} (id {player.id}) {why}")
         if player.role == HOST and player.prefer_host:
             self.lost_host = (player.addr[0], self.clock() + LOST_HOST_S)
@@ -243,6 +379,10 @@ class Relay:
             out += self.drop(p, "timed out")
         for addr in [a for a, v in self.pending.items() if now > v[3]]:
             del self.pending[addr]
+        if self.scope:
+            names = {p.id: p.name for p in self.players.values()}
+            for line in self.scope.report(now, lambda i: names.get(i, f"player {i}")):
+                self.log(line)
         return out
 
 
@@ -255,8 +395,8 @@ def write_status(path, relay, empty_since, now):
     os.replace(tmp, path)
 
 
-def serve(port, password, bind="0.0.0.0", name="RDR2 Co-op server", list_server=None, status_file=None, list_key=None):
-    relay = Relay(password, log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True), name=name)
+def serve(port, password, bind="0.0.0.0", name="RDR2 Co-op server", list_server=None, status_file=None, list_key=None, world_range=True):
+    relay = Relay(password, log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True), name=name, world_range=world_range)
     stop = threading.Event()
     if list_server:   # player counts are read without a lock: a stale count for a minute is fine
         threading.Thread(target=keep_listed, args=(list_server, name, port, relay, stop, list_key), daemon=True).start()
@@ -341,6 +481,8 @@ def main():
     ap.add_argument("--list-key", default=os.environ.get("ROOM_LIST_KEY"),
                     help="the list server's announce key (default: the ROOM_LIST_KEY environment variable)")
     ap.add_argument("--status-file", help="write who's in the room to this JSON file every few seconds")
+    ap.add_argument("--no-world-range", action="store_true",
+                    help="send every world packet whole to everyone (default: each player gets the NPCs near them)")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--password")
     g.add_argument("--password-file")
@@ -351,7 +493,7 @@ def main():
     if a.public and not a.list_server:
         sys.exit("--public needs --list-server URL (the online room list)")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))   # service stop: still leave the online list
-    serve(a.port, password, a.bind, a.name, a.list_server if a.public else None, a.status_file, a.list_key)
+    serve(a.port, password, a.bind, a.name, a.list_server if a.public else None, a.status_file, a.list_key, not a.no_world_range)
 
 
 if __name__ == "__main__":
