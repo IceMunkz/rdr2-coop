@@ -3,8 +3,12 @@
 
 Every game connects here; the host's game stays the only real world. The
 server routes packets; the only game data it reads is each player's position
-(State) and where the NPCs in a World packet are, to send each player only the
-ones near them (WorldScope below; --no-world-range turns that off):
+and whose area they show (State) and where the NPCs in a World packet are, to
+send each player only the ones near them (WorldScope below; --no-world-range
+turns that off). It keeps the latest look of each player and of each NPC and
+horse the games describe (Appearance, EntityLook) and sends them again to a
+player who joins and to a player who starts showing another player's area
+(LookCache below; --no-server-looks turns that off):
 
   State  -> every other player
   World  -> every other player (each game runs the area around its own player;
@@ -13,11 +17,15 @@ ones near them (WorldScope below; --no-world-range turns that off):
   Hit    -> the player named in `to` (the game that owns the NPC that was hit,
             or the player whose character an NPC hit)
   Party  -> every other player (mission party invites and answers)
-  Appearance -> every other player (a player's clothes)
+  Appearance -> every other player (a player's clothes); kept, and sent again
+            to a newcomer
   Objectives -> every other player (where the host's story mission wants players to go)
   Action -> the player named in `to` (something done to their NPC, e.g. a hogtie)
   Notice -> one player (`to`) or everyone else (enRage news, nemesis lists)
-  EntityLook -> every other player (an NPC's or horse's full look)
+  EntityLook -> every other player (an NPC's or horse's full look; id 0 is the
+            sender's own horse); kept (256 per player), and sent again: the
+            horse to a newcomer, all of a player's to whoever starts showing
+            their area, at most 24 a second per player
   Roster -> sent by the server whenever someone joins or leaves
 
 Joining: Hello(version, prefer_host, name) -> Challenge(nonce) -> Auth(HMAC-SHA256
@@ -31,6 +39,7 @@ game is paused). The server stamps the sender id on every packet it forwards.
 
   python3 relay.py --password-file password.txt [--port 27460] [--bind 0.0.0.0]
                    [--name "Room name"] [--public --list-server URL]
+                   [--no-world-range] [--no-server-looks]
 
 --public lists the room in the in-game server browser's online list (it
 re-announces every minute and drops off a few minutes after the relay stops).
@@ -221,11 +230,137 @@ class WorldScope:
         return lines
 
 
+# The server remembers looks (the same rules as src/Net/LookCache.cs; RedM's idea: OneSync keeps every entity's
+# latest state on the server, so a newcomer gets it at once). Kept byte for byte as forwarded (sender stamped): each
+# player's latest Appearance, and their latest EntityLook per look id (NPCs and horses of the area they run; id 0 is
+# their own horse), LOOKS_PER_SENDER at most (the one stored longest ago goes first). Sent again to a player who
+# just joined (everyone's own look and horse tack, after Welcome and Roster) and to a player whose State starts
+# naming another player as their area owner (that owner's EntityLooks, newest first: a game takes NPC looks only
+# from its area owner and empties its copies when the owner changes). At most LOOKS_PER_S per player a second.
+# The games keep looks by id and apply one only when its model matches, so a look sent twice changes nothing.
+LOOKS_PER_SENDER, LOOKS_PER_S, LOOKS_LOG_S = 256, 24, 10.0
+STATE_FOLLOWING_AT = 68   # State: header 7, seq 4, time 4, flags 1, model 4, position 12, heading 4, velocity 12,
+#                           mount model 4, mount position 12, mount heading 4, then Following (Protocol.WriteState)
+OWN_LOOK = 0x10000        # a queued item: the sender's Appearance (0..0xFFFF: an EntityLook id)
+
+
+class LookCache:
+    def __init__(self):
+        self.own = {}         # sender -> Appearance packet
+        self.looks = {}       # sender -> {look id: [packet, stamp]}
+        self.following = {}   # player -> whose area their last State named
+        self.replays = {}     # player -> {"items": [(sender, look)], "queued": set, "tokens", "filled", "sent", "owner"}
+        self.done = {}        # player -> (sent, owner) not logged yet
+        self.logged_at = {}
+        self.stamp = 0
+
+    def count_of(self, sender):
+        return len(self.looks.get(sender, {}))
+
+    def on_look(self, frm, packet):
+        if len(packet) < 7:
+            return
+        if packet[4] == APPEARANCE:
+            self.own[frm] = packet
+            return
+        if packet[4] != ENTITY_LOOK or len(packet) < 9:
+            return
+        lid = struct.unpack_from("<H", packet, 7)[0]
+        d = self.looks.setdefault(frm, {})
+        if lid not in d and len(d) >= LOOKS_PER_SENDER:
+            del d[min(d, key=lambda k: d[k][1])]
+        self.stamp += 1
+        d[lid] = [packet, self.stamp]
+
+    def on_join(self, pid, others):
+        self.following[pid] = 0
+        others = sorted(o for o in others if o != pid)
+        items = [(o, OWN_LOOK) for o in others if o in self.own]
+        items += [(o, 0) for o in others if 0 in self.looks.get(o, {})]
+        self.queue(pid, items, 0)
+
+    def on_state(self, frm, packet):
+        """True when `frm` now shows another player's area and that player's looks were queued for them."""
+        if len(packet) <= STATE_FOLLOWING_AT:
+            return False
+        owner = packet[STATE_FOLLOWING_AT]
+        was = self.following.get(frm, 0)
+        self.following[frm] = owner
+        d = self.looks.get(owner)
+        if owner == was or owner == 0 or owner == frm or not d:
+            return False
+        return self.queue(frm, [(owner, k) for k in sorted(d, key=lambda k: -d[k][1])], owner)   # newest first
+
+    def queue(self, to, items, owner):
+        if not items:
+            return False
+        r = self.replays.setdefault(to, {"items": [], "queued": set(), "tokens": float(LOOKS_PER_S), "filled": None, "sent": 0, "owner": 0})
+        r["owner"] = owner
+        for i in items:
+            if i not in r["queued"]:
+                r["queued"].add(i)
+                r["items"].append(i)
+        return True
+
+    def find(self, item):
+        sender, look = item
+        if look == OWN_LOOK:
+            return self.own.get(sender)
+        k = self.looks.get(sender, {}).get(look)
+        return k[0] if k else None
+
+    def drain(self, to, now):
+        """What is queued for `to` now, at most LOOKS_PER_S a second; the latest kept copy of each."""
+        r = self.replays.get(to)
+        if r is None:
+            return []
+        if r["filled"] is not None:
+            r["tokens"] = min(float(LOOKS_PER_S), r["tokens"] + (now - r["filled"]) * LOOKS_PER_S)
+        r["filled"] = now
+        out, taken = [], 0
+        while taken < len(r["items"]) and r["tokens"] >= 1:
+            item = r["items"][taken]
+            taken += 1
+            r["queued"].discard(item)
+            data = self.find(item)
+            if data is None:
+                continue
+            out.append(data)
+            r["tokens"] -= 1
+            r["sent"] += 1
+        del r["items"][:taken]
+        if not r["items"]:
+            del self.replays[to]
+            if r["sent"]:
+                self.done[to] = (self.done.get(to, (0, 0))[0] + r["sent"], r["owner"])
+        return out
+
+    def waiting(self):
+        return list(self.replays)
+
+    def lines(self, now, name):
+        """Log lines for finished replays: one per player in LOOKS_LOG_S at most (later ones add up)."""
+        out = []
+        for to in list(self.done):
+            at = self.logged_at.get(to)
+            if at is not None and now - at < LOOKS_LOG_S:
+                continue
+            sent, owner = self.done.pop(to)
+            self.logged_at[to] = now
+            out.append(f"server looks: sent {sent} cached look{'' if sent == 1 else 's'} to {name(to)} "
+                       + ("(joined)" if owner == 0 else f"(now in {name(owner)}'s area)"))
+        return out
+
+    def forget(self, pid):
+        for d in (self.own, self.looks, self.following, self.replays, self.done, self.logged_at):
+            d.pop(pid, None)
+
+
 class Relay:
     """All routing logic, with no sockets, so tests can drive it directly.
     handle() returns a list of (bytes, addr) to send."""
 
-    def __init__(self, password, clock=time.monotonic, log=print, name="RDR2 Co-op server", world_range=True):
+    def __init__(self, password, clock=time.monotonic, log=print, name="RDR2 Co-op server", world_range=True, server_looks=True):
         self.key = password.encode()
         self.name = name
         self.clock = clock
@@ -236,6 +371,7 @@ class Relay:
         self.last_sweep = 0.0
         self.lost_host = None    # (ip, until): the last host dropped while preferring the role
         self.scope = WorldScope() if world_range else None   # each player gets the NPCs near them
+        self.looks = LookCache() if server_looks else None   # looks kept and sent again to newcomers and new followers
 
     # -- helpers ---------------------------------------------------------
     def host(self):
@@ -250,6 +386,9 @@ class Relay:
         for p in sorted(self.players.values(), key=lambda p: p.id):
             body += bytes((p.id, p.role)) + short_string(p.name.encode())
         return header(ROSTER, 0, BROADCAST) + body
+
+    def replays(self, p):
+        return [(d, p.addr) for d in self.looks.drain(p.id, self.clock())]
 
     def to_all(self, data, except_addr=None):
         return [(data, p.addr) for p in self.players.values() if p.addr != except_addr]
@@ -298,6 +437,10 @@ class Relay:
             self.scope.on_state(player.id, out, now)
         if ptype == WORLD and self.scope:
             return [(self.scope.packet_for(p.id, player.id, out, now), p.addr) for p in self.players.values() if p.addr != addr]
+        if self.looks and ptype in (APPEARANCE, ENTITY_LOOK):
+            self.looks.on_look(player.id, out)
+        if self.looks and ptype == STATE and self.looks.on_state(player.id, out):
+            return self.to_all(out, except_addr=addr) + self.replays(player)   # the new area owner's looks, after the state
         if ptype in (STATE, WORLD, PARTY, APPEARANCE, OBJECTIVES, ENTITY_LOOK) or (ptype == NOTICE and to == BROADCAST):
             return self.to_all(out, except_addr=addr)
         # HIT, ACTION: to the one player named in `to`
@@ -347,7 +490,11 @@ class Relay:
         p = Player(self.free_id(), addr, name, role, prefer_host, now)
         self.players[addr] = p
         self.log(f"{name} joined as {'host' if role == HOST else 'guest'} (id {p.id}) from {addr[0]}, mod {build or 'older than 0.9.0-beta.7'}")
-        return [(self.welcome(p), addr)] + self.to_all(self.roster_packet())
+        out = [(self.welcome(p), addr)] + self.to_all(self.roster_packet())
+        if self.looks:   # everyone's look and horse tack, after Welcome and Roster
+            self.looks.on_join(p.id, [o.id for o in self.players.values()])
+            out += self.replays(p)
+        return out
 
     def welcome(self, p):
         h = self.host()
@@ -357,6 +504,8 @@ class Relay:
         self.players.pop(player.addr, None)
         if self.scope:
             self.scope.forget(player.id)
+        if self.looks:
+            self.looks.forget(player.id)
         self.log(f"{player.name} (id {player.id}) {why}")
         if player.role == HOST and player.prefer_host:
             self.lost_host = (player.addr[0], self.clock() + LOST_HOST_S)
@@ -379,9 +528,19 @@ class Relay:
             out += self.drop(p, "timed out")
         for addr in [a for a, v in self.pending.items() if now > v[3]]:
             del self.pending[addr]
+        names = {p.id: p.name for p in self.players.values()}
+        name = lambda i: names.get(i, f"player {i}")
         if self.scope:
-            names = {p.id: p.name for p in self.players.values()}
-            for line in self.scope.report(now, lambda i: names.get(i, f"player {i}")):
+            for line in self.scope.report(now, name):
+                self.log(line)
+        if self.looks:
+            by_id = {p.id: p for p in self.players.values()}
+            for pid in self.looks.waiting():   # the rest of a replay, LOOKS_PER_S a second (this runs once a second)
+                if pid in by_id:
+                    out += self.replays(by_id[pid])
+                else:
+                    self.looks.forget(pid)
+            for line in self.looks.lines(now, name):
                 self.log(line)
         return out
 
@@ -395,8 +554,10 @@ def write_status(path, relay, empty_since, now):
     os.replace(tmp, path)
 
 
-def serve(port, password, bind="0.0.0.0", name="RDR2 Co-op server", list_server=None, status_file=None, list_key=None, world_range=True):
-    relay = Relay(password, log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True), name=name, world_range=world_range)
+def serve(port, password, bind="0.0.0.0", name="RDR2 Co-op server", list_server=None, status_file=None, list_key=None, world_range=True,
+          server_looks=True):
+    relay = Relay(password, log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True), name=name, world_range=world_range,
+                  server_looks=server_looks)
     stop = threading.Event()
     if list_server:   # player counts are read without a lock: a stale count for a minute is fine
         threading.Thread(target=keep_listed, args=(list_server, name, port, relay, stop, list_key), daemon=True).start()
@@ -483,6 +644,8 @@ def main():
     ap.add_argument("--status-file", help="write who's in the room to this JSON file every few seconds")
     ap.add_argument("--no-world-range", action="store_true",
                     help="send every world packet whole to everyone (default: each player gets the NPCs near them)")
+    ap.add_argument("--no-server-looks", action="store_true",
+                    help="keep no looks and send none again (default: newcomers and new followers get the kept looks at once)")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--password")
     g.add_argument("--password-file")
@@ -493,7 +656,8 @@ def main():
     if a.public and not a.list_server:
         sys.exit("--public needs --list-server URL (the online room list)")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))   # service stop: still leave the online list
-    serve(a.port, password, a.bind, a.name, a.list_server if a.public else None, a.status_file, a.list_key, not a.no_world_range)
+    serve(a.port, password, a.bind, a.name, a.list_server if a.public else None, a.status_file, a.list_key, not a.no_world_range,
+          not a.no_server_looks)
 
 
 if __name__ == "__main__":

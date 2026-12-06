@@ -416,5 +416,156 @@ class WorldRangeTest(unittest.TestCase):
         self.assertIn("Host's NPCs and wagons to Guest: 1 of 2", lines[0])
 
 
+
+def full_state(following, x=0.0):
+    """A State packet laid out field by field as Protocol.WriteState writes it (0.9.0-beta.9: every field)."""
+    return (R.header(R.STATE, 0, R.BROADCAST)
+            + struct.pack("<IiBI", 1, 0, 0, 0) + struct.pack("<fff", x, 0.0, 10.0) + struct.pack("<f", 0.0)
+            + struct.pack("<fff", 0, 0, 0) + struct.pack("<I", 0) + struct.pack("<fff", 0, 0, 0) + struct.pack("<f", 0.0)
+            + struct.pack("<BHbI", following, 0, -1, 7)                                    # Following, VehicleId, Seat, Weapon
+            + struct.pack("<HB", 0, 0) + struct.pack("<fff", 0, 0, 0) + struct.pack("<II", 0, 0)   # Pose, Shots, AimAt, Scenario, Carrying
+            + bytes((0, 0, 0, 200, 0, 0)))                                                 # CarryKind, Wet, Dirt, Health, RidingWith, VehicleOwner
+
+
+def look_packet(model, pieces=1, look_id=None):
+    """An Appearance (look_id None) or EntityLook packet as the games write them (Protocol.WriteLook)."""
+    body = struct.pack("<IB", model, pieces) + b"".join(struct.pack("<IIIIIBBB", 100 + i, 2, 3, 4, 5, 1, 0, 0) for i in range(pieces))
+    if look_id is None:
+        return R.header(R.APPEARANCE, 0, R.BROADCAST) + body
+    return R.header(R.ENTITY_LOOK, 0, R.BROADCAST) + struct.pack("<H", look_id) + body
+
+
+def stamped(pkt, sender):
+    return pkt[:5] + bytes((sender,)) + pkt[6:]
+
+
+def is_look(pkt):
+    return pkt[4] in (R.APPEARANCE, R.ENTITY_LOOK)
+
+
+def look_id(pkt):
+    return struct.unpack_from("<H", pkt, 7)[0]
+
+
+class ServerLooksTest(unittest.TestCase):
+    """The kept looks (LookCache): the same cases as tests/ServerLooksTests.cs."""
+    HOST, GUEST = 1, 2
+    H, G, C = ("1.1.1.1", 5000), ("2.2.2.2", 5000), ("3.3.3.3", 5000)
+
+    def setUp(self):
+        self.clock = Clock()
+        self.log = []
+        self.r = R.Relay("pw", clock=self.clock, log=self.log.append)
+
+    def join(self, r, name, addr):
+        out = r.handle(hello(name), addr)
+        return r.handle(auth(out[0][0][7:]), addr)
+
+    def looks_to(self, out, addr):
+        return [p for p, a in out if a == addr and is_look(p)]
+
+    def keep_alive(self):
+        self.r.handle(full_state(0), self.H)
+        self.r.handle(full_state(self.HOST), self.G)   # the guest stays in the host's area
+
+    def lines(self):
+        return [m for m in self.log if m.startswith("server looks")]
+
+    def test_following_offset(self):
+        self.assertEqual(len(full_state(3)), 105, "as long as a real one (tests/ServerLooksTests.cs: Protocol.State is 105 bytes)")
+        self.assertEqual(full_state(3)[R.STATE_FOLLOWING_AT], 3)
+        self.assertEqual(state_packet(0)[R.STATE_FOLLOWING_AT], 0, "the world range tests' state: own area")
+
+    def test_newcomer_and_follower(self):
+        r, H, G = self.r, self.H, self.G
+        self.join(r, "Host", H)
+        r.handle(look_packet(0xAAAA, 3), H)
+        r.handle(look_packet(0xBBBB, look_id=0), H)
+        r.handle(look_packet(0x5555, look_id=5), H)
+        r.handle(look_packet(0x6666, look_id=6), H)
+        r.handle(look_packet(0x5556, look_id=5), H)   # NPC 5 changed clothes: the latest is kept
+
+        out = self.join(r, "Guest", G)
+        mine = [p for p, a in out if a == G]
+        self.assertEqual([p[4] for p in mine], [R.WELCOME, R.ROSTER, R.APPEARANCE, R.ENTITY_LOOK], "Welcome and Roster first")
+        self.assertEqual(mine[2], stamped(look_packet(0xAAAA, 3), self.HOST), "the host's look, byte for byte, sender stamped")
+        self.assertEqual(mine[3], stamped(look_packet(0xBBBB, look_id=0), self.HOST), "and its horse tack")
+        self.assertEqual(self.looks_to(out, H), [], "nothing of its own back to the host")
+
+        out = r.handle(full_state(self.HOST), G)
+        self.assertEqual([p[4] for p, a in out if a == H], [R.STATE], "the state still goes")
+        replay = self.looks_to(out, G)
+        self.assertEqual([look_id(p) for p in replay], [5, 6, 0], "the owner's looks, newest first")
+        self.assertEqual(replay[0], stamped(look_packet(0x5556, look_id=5), self.HOST), "NPC 5's latest look")
+        self.assertEqual(self.looks_to(r.handle(full_state(self.HOST), G), G), [], "same owner: nothing")
+        self.assertEqual(self.looks_to(r.handle(full_state(0), G), G), [], "own area: nothing")
+        self.assertEqual(len(self.looks_to(r.handle(full_state(self.HOST), G), G)), 3, "following again: again")
+        self.assertEqual(self.looks_to(r.handle(full_state(self.GUEST), G), G), [])
+        self.assertEqual(self.looks_to(r.handle(full_state(9), G), G), [], "a player with no looks: nothing")
+
+        self.clock.t += 1
+        r.expire()
+        self.assertEqual(self.lines(), ["server looks: sent 8 cached looks to Guest (now in Host's area)"])
+        r.handle(full_state(0), G)
+        r.handle(full_state(self.HOST), G)
+        self.clock.t += 1
+        r.expire()
+        self.assertEqual(len(self.lines()), 1, "rate-limited")
+        self.clock.t += R.LOOKS_LOG_S - 1
+        self.keep_alive()
+        r.expire()
+        self.assertEqual(self.lines()[1:], ["server looks: sent 3 cached looks to Guest (now in Host's area)"])
+
+    def test_cap_and_pacing(self):
+        c = R.LookCache()
+        for i in range(R.LOOKS_PER_SENDER + 50):
+            c.on_look(self.HOST, stamped(look_packet(0x7777, look_id=1000 + i), self.HOST))
+        self.assertEqual(c.count_of(self.HOST), R.LOOKS_PER_SENDER, "capped, the oldest out")
+        self.assertTrue(c.on_state(self.GUEST, full_state(self.HOST)))
+        first = c.drain(self.GUEST, 0)
+        self.assertEqual(len(first), R.LOOKS_PER_S)
+        self.assertEqual(look_id(first[0]), 1000 + R.LOOKS_PER_SENDER + 49, "newest first")
+        self.assertEqual(len(c.drain(self.GUEST, 0.5)), R.LOOKS_PER_S // 2, "half a second: half as many")
+        total, seconds = len(first) + R.LOOKS_PER_S // 2, 0
+        while self.GUEST in c.waiting() and seconds < 100:
+            seconds += 1
+            total += len(c.drain(self.GUEST, 0.5 + seconds))
+        self.assertEqual(total, R.LOOKS_PER_SENDER)
+        self.assertEqual(seconds, (R.LOOKS_PER_SENDER - R.LOOKS_PER_S * 3 // 2 + R.LOOKS_PER_S - 1) // R.LOOKS_PER_S)
+
+    def test_big_replay_through_the_sweeps_and_forget(self):
+        r, H, G = self.r, self.H, self.G
+        self.join(r, "Host", H)
+        self.join(r, "Guest", G)
+        for i in range(R.LOOKS_PER_SENDER + 50):
+            r.handle(look_packet(0x7777, look_id=1000 + i), H)
+        out = r.handle(full_state(self.HOST), G)
+        got = len(self.looks_to(out, G))
+        self.assertEqual(got, R.LOOKS_PER_S, "the first second's worth with the state")
+        for _ in range(20):
+            self.clock.t += 1
+            self.keep_alive()
+            got += len(self.looks_to(r.expire(), G))
+        self.assertEqual(got, R.LOOKS_PER_SENDER, "the rest with the once-a-second sweeps")
+
+        r.handle(full_state(0), G)
+        r.handle(full_state(self.HOST), G)   # a new replay under way
+        r.handle(R.header(R.BYE, 0, 0), H)
+        self.clock.t += 1
+        self.assertEqual(self.looks_to(r.expire(), G), [], "the owner left: the rest is dropped")
+        out = self.join(r, "Third", self.C)
+        self.assertEqual(self.looks_to(out, self.C), [], "nothing kept of a player who left (even under the same id)")
+
+    def test_switch_off(self):
+        off = R.Relay("pw", clock=self.clock, log=lambda m: None, server_looks=False)
+        self.assertIsNone(off.looks)
+        self.join(off, "Host", self.H)
+        off.handle(look_packet(0xAAAA), self.H)
+        off.handle(look_packet(0x5555, look_id=5), self.H)
+        out = self.join(off, "Guest", self.G)
+        self.assertEqual([p[4] for p, a in out if a == self.G], [R.WELCOME, R.ROSTER], "--no-server-looks: as before")
+        self.assertEqual(self.looks_to(off.handle(full_state(self.HOST), self.G), self.G), [])
+
+
 if __name__ == "__main__":
     unittest.main()

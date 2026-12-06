@@ -191,3 +191,8 @@ horse-load test was cut short; the rest of the list below is unplayed, and none 
 10. Next build, the per-player range (src/Net/WorldScope.cs, from docs/REDM-COMPARISON.md): host with two guests,
    one in town and one 400-500 m out; no copies popping at the edge, nothing missing in a mission or cutscene,
    and the host's log has "server: world range: ..." lines. With WorldRange=No everything is as before.
+11. Next build, the server's kept looks (src/Net/LookCache.cs, from docs/REDM-COMPARISON.md): a guest joining a
+   host who rides a saddled horse in town sees the host's clothes and saddle and the NPCs' clothes within a
+   second or two; a guest who rides away into their own area and back gets the NPCs' clothes again at once
+   (also against an official 0.9.1 host); the host's log has "server: server looks: sent N cached looks to ...
+   (joined)" and "(now in ...'s area)" lines. No NPC in the wrong clothes. With ServerLooks=No it is as before.

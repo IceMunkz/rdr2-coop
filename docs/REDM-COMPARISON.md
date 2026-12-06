@@ -67,7 +67,7 @@ here:
 
 In rough order of value against effort. None of these needs the engine netcode.
 
-1. **A server that remembers.** Let the built-in server and `relay.py` keep the latest look and name per entity and
+1. **A server that remembers.** *Built (next test build): `src/Net/LookCache.cs` and `LookCache` in `server/relay.py`, for looks (players' clothes, horse tack, NPC looks); names not yet.* Let the built-in server and `relay.py` keep the latest look and name per entity and
    per player (they already relay those messages), and replay them to a newcomer or re-follower at once. That's
    OneSync's server-side copy of state in miniature. It ends the "resend everything when followers change" class of
    bug. It only touches the server and stays wire-compatible, because it replays messages the official build
