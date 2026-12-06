@@ -52,7 +52,7 @@ namespace RDR2Coop.Mod
                 uint hash = MISC.GET_HASH_KEY(model);
                 if (!Peds.Load(hash)) { CoopScript.Log($"cutscene test: model {model} won't load"); continue; }
                 int ped = STREAMING.IS_MODEL_A_VEHICLE(hash) ? VEHICLE.CREATE_VEHICLE(hash, me.Position + me.ForwardVector * 8f, me.Heading, false, false, false, false)
-                                                              : Peds.Spawn(hash, me.Position + me.ForwardVector * 3f, me.Heading);
+                                                              : Peds.Spawn(SpawnKind.TestSpawn, hash, me.Position + me.ForwardVector * 3f, me.Heading);
                 if (ped == 0) continue;
                 _made.Add(ped);
                 ANIMSCENE.SET_ANIM_SCENE_ENTITY(_scene, part, ped, 0);

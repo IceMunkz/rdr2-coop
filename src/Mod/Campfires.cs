@@ -166,7 +166,7 @@ namespace RDR2Coop.Mod
                     continue;
                 }
                 if (c.Obj != 0 && !ENTITY.DOES_ENTITY_EXIST(c.Obj)) { _spawned.Remove(c.Obj); c.Obj = 0; c.PendingSpawn = true; }
-                if (!c.PendingSpawn || MissionProbe.InMissionScene || Cutscenes.Playing) continue;
+                if (!c.PendingSpawn || !Peds.May(SpawnKind.Campfire, new SpawnSituation { StoryScene = MissionProbe.InMissionScene, CutscenePlaying = Cutscenes.Playing })) continue;
                 var st = stateOf(id);
                 if (st == null || !CampfireMsg.WithinRange(st.Value.Position, c.Pos)) continue;
                 if (!CampfireMsg.NearEnoughToShow(myPos, c.Pos)) continue;

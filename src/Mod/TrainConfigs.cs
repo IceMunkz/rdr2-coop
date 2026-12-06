@@ -134,10 +134,10 @@ namespace RDR2Coop.Mod
             return true;
         }
 
-        // Builds a mission train (models loaded first); 0 on failure.
-        public static int Create(uint config, RDR2.Math.Vector3 at, bool direction, bool passengers)
+        // Builds a mission train (models loaded first); 0 on failure. kind: what it is for the spawn rules (a copy, a test).
+        public static int Create(SpawnKind kind, uint config, RDR2.Math.Vector3 at, bool direction, bool passengers)
         {
-            if (!Peds.Gate.Open || !LoadCars(config)) return 0;
+            if (!Peds.May(kind, new SpawnSituation { GateClosed = !Peds.Gate.Open }) || !LoadCars(config)) return 0;
             int train = VEHICLE._CREATE_MISSION_TRAIN(config, at, direction, passengers, true, false);
             if (train == 0) CoopScript.Log($"train config {config:X8}: _CREATE_MISSION_TRAIN returned nothing at {at}");
             return train;

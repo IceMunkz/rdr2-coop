@@ -122,6 +122,10 @@ namespace RDR2Coop.Mod
         /// world; nothing of ours is suppressed, cleared or hidden here then (the crowd rule in CoopScript decides).</summary>
         public static bool Bubbles;
 
+        /// <summary>Our part for the spawn rules (src/Net/SpawnRules.cs): a mirror ticks only for a follower (strict follow)
+        /// or for a linked player's world in bubbles; the area owner clears its mirror.</summary>
+        static SpawnRole Role => Bubbles ? SpawnRole.Bubble : SpawnRole.Follower;
+
         /// <summary>Everything this mirror made (copies, their vehicles, stand-in drivers, trains): our own world never
         /// sends these on (bubbles).</summary>
         public IEnumerable<int> MadeHandles() =>
@@ -131,11 +135,14 @@ namespace RDR2Coop.Mod
         {
             _link = link;
             _ownerId = owner;
-            if (!Bubbles) SuppressAmbient();
+            // Our own ambient life: none while we follow another game's area (SpawnRules.OwnAmbient); in bubbles the crowd
+            // rule decides (BubbleCrowd).
+            bool ownAmbient = Peds.May(SpawnKind.OwnAmbient, new SpawnSituation { Role = Role });
+            if (!ownAmbient) SuppressAmbient();
             // Sampled first: the clear keeps an ambient person one of these states is about to adopt (below).
             var states = _buffer.Sample(now);
             _lastStates = states;
-            if (!Bubbles && now - _lastClearMs > 1000)
+            if (!ownAmbient && now - _lastClearMs > 1000)
             {
                 _lastClearMs = now;
                 ClearLocalPeds(puppets.Values, states);
@@ -155,7 +162,7 @@ namespace RDR2Coop.Mod
             LogStats(now);
 
             // Trains: none of our own while we show someone else's area.
-            if (!_trainsOff && !Bubbles) { VEHICLE.SET_RANDOM_TRAINS(false); VEHICLE.DELETE_ALL_TRAINS(); _trainsOff = true; }
+            if (!_trainsOff && !Peds.May(SpawnKind.OwnTrains, new SpawnSituation { Role = Role })) { VEHICLE.SET_RANDOM_TRAINS(false); VEHICLE.DELETE_ALL_TRAINS(); _trainsOff = true; }
             foreach (int old in _oldTrains.ToList()) { int h = old; if (Peds.Exists(h)) DeleteTrain(ref h); if (!Peds.Exists(old)) _oldTrains.Remove(old); }
             var tseen = new HashSet<ushort>();
             foreach (var t in _buffer.LatestTrains())
@@ -337,8 +344,9 @@ namespace RDR2Coop.Mod
                     ped = Adopt(e);   // a matching ambient ped of ours: bound, not deleted + spawned
                     if (ped == 0)
                     {
-                        if (!ModelReady(e.Model, now) || !_spawns.Take()) return;   // no budget left this frame: next frame
-                        ped = Peds.Spawn(e.Model, CoopScript.ToGame(e.Position), e.Heading);
+                        // No budget left this frame: next frame (the world gate is Peds.Spawn's to ask, as before).
+                        if (!ModelReady(e.Model, now) || !Peds.May(SpawnKind.NpcCopy, new SpawnSituation { Role = Role, BudgetSpent = !_spawns.Take() })) return;
+                        ped = Peds.Spawn(SpawnKind.NpcCopy, e.Model, CoopScript.ToGame(e.Position), e.Heading);
                         if (ped == 0)
                         {
                             if (_retry.Failed(e.Model, now, 5000))
@@ -557,7 +565,7 @@ namespace RDR2Coop.Mod
                 // guest's game did before going down, JTG 3 Dec; and it set fires out of nowhere).
                 if ((v.Flags & VehicleFlags.Destroyed) != 0) return;
                 if (!STREAMING.IS_MODEL_A_VEHICLE(v.Model)) { _missingModels.Add(v.Model); return; }
-                if (!Peds.Gate.Open || !ModelReady(v.Model, now)) return;
+                if (!Peds.May(SpawnKind.VehicleCopy, new SpawnSituation { GateClosed = !Peds.Gate.Open, Role = Role }) || !ModelReady(v.Model, now)) return;
                 var at = CoopScript.ToGame(v.Position);
                 if ((v.Flags & VehicleFlags.Boat) == 0) at = OnGround(at);   // our ground, not the owner's height (a wagon appeared 42 m up, 30 Oct)
                 int veh = VEHICLE.CREATE_VEHICLE(v.Model, at, v.Rotation.Z, false, false, false, false);
@@ -740,7 +748,7 @@ namespace RDR2Coop.Mod
             // Give a player's puppet a second to take the reins before a stand-in does.
             if (mv.DriverlessSinceMs < 0) mv.DriverlessSinceMs = now;
             if (now - mv.DriverlessSinceMs < 1000) return 0;
-            int ped = Peds.Spawn(ENTITY.GET_ENTITY_MODEL(PLAYER.PLAYER_PED_ID()), Peds.Position(mv.Veh), 0f);
+            int ped = Peds.Spawn(SpawnKind.StandIn, ENTITY.GET_ENTITY_MODEL(PLAYER.PLAYER_PED_ID()), Peds.Position(mv.Veh), 0f);
             if (ped == 0) return 0;
             ENTITY.SET_ENTITY_VISIBLE(ped, false);
             ENTITY.SET_ENTITY_INVINCIBLE(ped, true);
@@ -783,8 +791,8 @@ namespace RDR2Coop.Mod
             if (!_trains.TryGetValue(t.Id, out var mt) || mt.Config != t.Config || !Peds.Exists(mt.Train))
             {
                 if (mt != null) RemoveTrain(t.Id);
-                if (_missingModels.Contains(t.Config)) return;
-                int train = TrainConfigs.Create(t.Config, CoopScript.ToGame(t.Position), t.Direction, false);
+                if (_missingModels.Contains(t.Config) || !Peds.May(SpawnKind.TrainCopy, new SpawnSituation { Role = Role })) return;
+                int train = TrainConfigs.Create(SpawnKind.TrainCopy, t.Config, CoopScript.ToGame(t.Position), t.Direction, false);
                 if (train == 0)
                 {
                     _missingModels.Add(t.Config);
@@ -1090,7 +1098,8 @@ namespace RDR2Coop.Mod
                     if (Peds.Position(h).DistanceTo(mePos) > ClearRadius) continue;
                     if (ENTITY.IS_ENTITY_A_MISSION_ENTITY(h))
                     {
-                        if (Sync.OwnMissionsAsGuest || Peds.Ours.Contains(h)) continue;   // never the mod's own peds (wagon drivers, carried bodies, partners' horses)
+                        if (Peds.Ours.Contains(h)) continue;   // never the mod's own peds (wagon drivers, carried bodies, partners' horses)
+                        if (Peds.May(SpawnKind.OwnScriptPeople, new SpawnSituation { Role = Role, OwnMissionsAsGuest = Sync.OwnMissionsAsGuest })) continue;
                         // Removed, not hidden: one of ours that fights us or dislikes/hates us (hidden people still shoot and
                         // grab: a hideout's Del Lobos pinned a guest, robbers and ambushers (dislike, 4) the author, invisible,
                         // 31 Oct). The rest stay hidden: removing a horse race's 12 riders made its script put them straight back

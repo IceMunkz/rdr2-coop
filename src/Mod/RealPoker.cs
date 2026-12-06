@@ -291,6 +291,7 @@ namespace RDR2Coop.Mod
             _models.Add(m);
             STREAMING.REQUEST_MODEL(m, false);
             if (!STREAMING.HAS_MODEL_LOADED(m)) return 0;
+            if (!Peds.May(SpawnKind.PokerCards, default(SpawnSituation))) return 0;   // no rule today (src/Net/SpawnRules.cs): always yes
             int obj = OBJECT.CREATE_OBJECT(m, at, false, false, false, false, true);
             if (obj == 0) return 0;
             ENTITY.SET_ENTITY_HEADING(obj, heading);

@@ -15,6 +15,14 @@ the server's relay.py together with the mod.
   packets like any other. The server log says once a minute how much it left out ("world range: ...").
   Turn it off with WorldRange=No under [Coop] (built-in server) or --no-world-range (relay.py).
   Not played in game yet.
+- One rule for which game may create what, and when (RedM's idea: OneSync's entity lockdown modes). The checks
+  that were spread over a dozen files (the world gate during a story swap or loading screen, copies only for a
+  follower or a bubble, a few new copies a frame, no campfire or bottles in a story scene, our own people and
+  trains held back while following or near a higher-priority player, a guest's own mission intros stopped) now
+  all ask src/Net/SpawnRules.cs, which has the whole table at the top. Nothing behaves differently: there is no
+  switch because there is nothing to turn off. New in the log: "spawn rules: no NpcCopy (world gate closed)"
+  when something isn't made, at most once per kind per 10 s (our own ambient people and trains while following:
+  once while it lasts). Not played in game yet.
 
 ## 0.9.1-beta.8-community.1-test2 (community test build, unofficial, 6 Dec 2026) - protocol 14
 Now on BigCheeseThe3st's 0.9.1-beta.8 (his beta.7 and beta.8 below: partners can't be bumped over, a message

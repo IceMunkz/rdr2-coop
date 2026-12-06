@@ -2,6 +2,7 @@
 // NPCs: spawning, steering towards network positions, and a damage trap that
 // reports hits instead of letting the local game decide who dies.
 using System.Collections.Generic;
+using System.Diagnostics;
 using RDR2;
 using RDR2.Math;
 using RDR2.Native;
@@ -36,9 +37,24 @@ namespace RDR2Coop.Mod
         // the mod makes asks it first.
         public static readonly WorldGate Gate = new WorldGate();
 
-        public static int Spawn(uint model, Vector3 at, float heading)
+        // The one rule for what the mod makes and what our own game may spawn (src/Net/SpawnRules.cs: the table). Every
+        // guard asks here; a refusal goes to the log ("spawn rules: no NpcCopy (world gate closed)"), once per kind per
+        // 10 s, a standing one (our ambient people while following) once while it lasts.
+        static readonly SpawnRefusals Refusals = new SpawnRefusals();
+        static readonly Stopwatch RuleClock = Stopwatch.StartNew();
+
+        public static bool May(SpawnKind kind, SpawnSituation s)
         {
-            if (!Gate.Open || !STREAMING.IS_MODEL_A_PED(model) || !Load(model)) return 0;
+            var v = SpawnRules.May(kind, s);
+            if (v.Allowed) return true;
+            string line = Refusals.Note(kind, v.Reason, RuleClock.ElapsedMilliseconds);
+            if (line != null) CoopScript.Log(line);
+            return false;
+        }
+
+        public static int Spawn(SpawnKind kind, uint model, Vector3 at, float heading)
+        {
+            if (!May(kind, new SpawnSituation { GateClosed = !Gate.Open }) || !STREAMING.IS_MODEL_A_PED(model) || !Load(model)) return 0;
             int ped = PED.CREATE_PED(model, at, heading, false, false, false, false);
             STREAMING.SET_MODEL_AS_NO_LONGER_NEEDED(model);
             if (ped == 0) return 0;
