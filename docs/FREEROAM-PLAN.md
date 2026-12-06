@@ -191,3 +191,8 @@ horse-load test was cut short; the rest of the list below is unplayed, and none 
 10. Next build, the per-player range (src/Net/WorldScope.cs, from docs/REDM-COMPARISON.md): host with two guests,
    one in town and one 400-500 m out; no copies popping at the edge, nothing missing in a mission or cutscene,
    and the host's log has "server: world range: ..." lines. With WorldRange=No everything is as before.
+11. Next build, the frame budget (src/Net/FrameBudget.cs, idea 5 of docs/REDM-COMPARISON.md): a guest riding into
+   Saint Denis or Valentine behind the host, and watching a gunfight from 80-150 m. Far copies walk and ride
+   smoothly (no stutter, no standing still, no sliding), near ones and fighters react as before, hits on copies
+   still count, a story mission's cutscene is unchanged, and the guest's log has "frame budget: ..." lines once a
+   minute. With FrameBudget=No everything is as before.

@@ -83,7 +83,7 @@ In rough order of value against effort. None of these needs the engine netcode.
 4. **A population grid.** Pick one population owner per map cell (deterministic, by the same rule on every game),
    instead of suppression bubbles around players. Others block ambient spawns in that cell. This replaces
    `BubbleCrowd`'s volumes and doubles hiding with one rule. Medium effort.
-5. **Fewer, cheaper natives per tick.** RedM's lesson by contrast: replication shouldn't cost native calls. Budget our
+5. **Fewer, cheaper natives per tick.** *Built (next test build): `src/Net/FrameBudget.cs`, used by `MirrorWorld` (bubble mirrors too); far copies steered every 2nd or 4th frame, a cap a frame, `[Gameplay] FrameBudget`.* RedM's lesson by contrast: replication shouldn't cost native calls. Budget our
    per-frame native work (spawning is paced already; extend that to steering, look reads and scans) and keep the
    world gate and scene quiet guards on everything that creates or steers.
 6. **Server-side rules for creating things** (RedM's lockdown modes): a clear rule for which game may create a

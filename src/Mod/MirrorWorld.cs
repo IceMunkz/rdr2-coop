@@ -45,6 +45,7 @@ namespace RDR2Coop.Mod
             public long TalkSentMs;                         // our last greeting or taunt to it went out then
             public int Deaths;                              // died here on its own while alive for the owner (#50) ...
             public long FirstDeathMs;                       // ... this many times since then (CopyHealth.Died)
+            public float Distance = float.MaxValue;         // the owner's spot for it from our player, this frame (FrameBudget)
         }
 
         sealed class MirrorVehicle
@@ -91,6 +92,10 @@ namespace RDR2Coop.Mod
         readonly Dictionary<ushort, Mirror> _mirrors = new Dictionary<ushort, Mirror>();
         long _hitLogMs, _deadLogMs;   // diagnostics (0.9.0): one line a second at most
         readonly SpawnBudget _spawns = new SpawnBudget();   // new copies a frame (#51)
+        // Which copies are steered this frame: near ones every frame, far ones every 2nd or 4th ([Gameplay] FrameBudget).
+        readonly FrameBudget _budget = new FrameBudget();
+        readonly List<BudgetItem> _budgetItems = new List<BudgetItem>();
+        long _budgetLogMs;
         const int KillWaitMs = 3000;  // a copy we killed stays down this long for the owner's game to catch up
         readonly HashSet<uint> _missingModels = new HashSet<uint>();   // not in this game's files: never tried again
         readonly RetryBook _retry = new RetryBook();                     // refused or slow for now: tried again after a wait
@@ -176,10 +181,18 @@ namespace RDR2Coop.Mod
             // copies are made a frame (SpawnBudget: a whole town at once froze or crashed guests' games, #51).
             _spawns.NewFrame();
             var mePos = Peds.Position(myPed);
-            foreach (var e in states.OrderBy(s => s.MountId == 0 ? 0 : 1).ThenBy(s => CoopScript.ToGame(s.Position).DistanceTo(mePos)))
+            var order = states.Select(s => (e: s, d: CoopScript.ToGame(s.Position).DistanceTo(mePos)))
+                              .OrderBy(x => x.e.MountId == 0 ? 0 : 1).ThenBy(x => x.d).ToList();
+            // Which copies are steered this frame (src/Net/FrameBudget.cs). Off in story scenes, cutscenes, fades and
+            // loading screens: everything every frame then, as before.
+            _budgetItems.Clear();
+            foreach (var x in order) _budgetItems.Add(new BudgetItem { Id = x.e.Id, Distance = x.d, Urgent = Urgent(x.e) });
+            _budget.Plan(_budgetItems, Sync.FrameBudget && !MissionProbe.InMissionScene && !SceneQuiet.Now);
+            foreach (var x in order)
             {
-                seen.Add(e.Id);
-                Update(e, puppets, now);
+                seen.Add(x.e.Id);
+                if (_mirrors.TryGetValue(x.e.Id, out var near)) near.Distance = x.d;
+                Update(x.e, puppets, now, _budget.Full(x.e.Id));
             }
             foreach (var id in _mirrors.Keys.Where(id => !seen.Contains(id)).ToList())
                 if (!_mirrors.TryGetValue(id, out var sm) || !Cutscenes.Scripted.Contains(sm.Ped)) Remove(id);
@@ -215,7 +228,7 @@ namespace RDR2Coop.Mod
                     }
                 }
                 else kv.Value.KnockoutLogged = false;
-                int damage = TakeDamage(kv.Value, me, out int bone);
+                int damage = TakeDamage(kv.Value, me, out int bone, out int health);
                 if (damage > 0)
                 {
                     link.SendHit(owner, kv.Key, (short)Math.Min(damage, Hit.MaxDamage), bone, Peds.CurrentWeapon(me));   // more is dropped as a bad packet
@@ -227,17 +240,23 @@ namespace RDR2Coop.Mod
                 // Never below CopyHealth.FloorPct: held at 1 health, anything here killed it while the real one lived (#50).
                 int want = CopyHealth.Trap(kv.Value.HealthPct, Peds.TrapHealth);
                 kv.Value.Baseline = want;
-                if (ENTITY.GET_ENTITY_HEALTH(kv.Value.Ped) != want) ENTITY.SET_ENTITY_HEALTH(kv.Value.Ped, want, 0);
+                if (health != want) ENTITY.SET_ENTITY_HEALTH(kv.Value.Ped, want, 0);   // the health TakeDamage read (one read a copy, not two)
             }
         }
 
+        // Steered every frame wherever it is (FrameBudget): fights, a mission's people (on the owner's map, its allies),
+        // the owner's horse, anyone on a rope or tied up.
+        static bool Urgent(EntityState e) =>
+            (e.Flags & (EntityFlags.Hostile | EntityFlags.Shooting | EntityFlags.Blipped | EntityFlags.Protected | EntityFlags.PlayerHorse)) != 0
+            || e.Aim != 0 || e.Action == EntityAction.Fighting || e.Action == EntityAction.Lassoed || e.Action == EntityAction.Hogtied;
+
         // A copy's health drop against its baseline, if our player caused it (damage from anything
         // else is the owner's to tell us about). Reads like Peds.TakeTrapped, but the baseline moves
-        // with the owner's HealthPct instead of snapping back to full.
-        static unsafe int TakeDamage(Mirror m, int byPed, out int bone)
+        // with the owner's HealthPct instead of snapping back to full. health: what the game says it has now.
+        static unsafe int TakeDamage(Mirror m, int byPed, out int bone, out int health)
         {
             bone = 0;
-            int health = ENTITY.GET_ENTITY_HEALTH(m.Ped);
+            health = ENTITY.GET_ENTITY_HEALTH(m.Ped);
             int damage = m.Baseline - health;
             if (damage <= 0) return 0;
             bool byUs = ENTITY.HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(m.Ped, byPed, true, true);
@@ -296,7 +315,9 @@ namespace RDR2Coop.Mod
             return PED.GET_PED_SOURCE_OF_DEATH(ped) == me || ENTITY.HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(ped, me, true, true);
         }
 
-        void Update(EntityState e, IDictionary<byte, Puppet> puppets, long now)
+        // full: this copy's turn for steering and acting out this frame (FrameBudget); making it, its looks and its death
+        // are handled every frame either way.
+        void Update(EntityState e, IDictionary<byte, Puppet> puppets, long now, bool full)
         {
             if (Cutscenes.Active && Cutscenes.SuppressedMirrorIds.Contains(e.Id))
             {
@@ -427,6 +448,11 @@ namespace RDR2Coop.Mod
                 else if (Revive(m)) return;
                 Remove(e.Id); return;   // died here but not in the owner's game, and won't get up: respawn next tick
             }
+
+            // Not this copy's frame (FrameBudget: far, nothing going on): it carries on with its last task (the walk
+            // towards the owner's spot, a scenario) and is steered again within a few frames. What we do to it (a
+            // hogtie, a rope, a tackle) is read then; those happen near us, where copies are steered every frame.
+            if (!full) return;
 
             // We hogtied this copy: the owner's game ties up the real one; the
             // copy stays tied up here meanwhile.
@@ -705,6 +731,15 @@ namespace RDR2Coop.Mod
 
         void LogStats(long now)
         {
+            if (now - _budgetLogMs >= 60000)
+            {
+                // Once a minute: how many copies were steered a frame (FrameBudget), so testers' logs show what it saved.
+                _budgetLogMs = now;
+                if (Sync.FrameBudget && _budget.Frames > 0 && _budget.Items > 0)
+                    CoopScript.Log($"frame budget{(Bubbles ? $" (player {_ownerId}'s world)" : "")}: {_budget.Items} copies, {_budget.Average:0.0} full updates a frame on average " +
+                                   $"(most {_budget.MostInOneFrame} in one frame, cap {FrameBudget.CapFor(_budget.Items)}; near ones and fights every frame)");
+                _budget.Report();
+            }
             if (now - _lastStatsMs < 10000) return;
             _lastStatsMs = now;
             if (_gapCount > 0 || _snaps > 0)
@@ -956,6 +991,7 @@ namespace RDR2Coop.Mod
         // (a copy is a real ped, just an obedient one), and the owner is told so the real NPC
         // answers there too. A copy facing us is the visible answer while the owner's word travels.
         long _talkScanMs;
+        const float TalkNear = 40f;
         void TalkScan(long now)
         {
             if (!Sync.Talk || Bubbles || now - _talkScanMs < 250) return;
@@ -965,6 +1001,9 @@ namespace RDR2Coop.Mod
             foreach (var kv in _mirrors)
             {
                 var m = kv.Value;
+                // FrameBudget: no game calls for copies whose owner's spot is far off (a copy in view runs to catch up
+                // from up to 32 m behind it, Peds.Steer; beyond that it's moved there): towns made ~4 calls a copy here.
+                if (Sync.FrameBudget && m.Distance > TalkNear) continue;
                 if (!Peds.Exists(m.Ped) || Cutscenes.Scripted.Contains(m.Ped) || ENTITY.IS_ENTITY_DEAD(m.Ped) || !PED.IS_PED_HUMAN(m.Ped)) continue;
                 if (Peds.Position(m.Ped).DistanceTo(mePos) > 5f) continue;
                 ActionKind kind;
@@ -1386,6 +1425,7 @@ namespace RDR2Coop.Mod
             foreach (int old in _oldTrains) { int h = old; if (Peds.Exists(h)) DeleteTrain(ref h); }
             _oldTrains.Clear();
             _lastStates = new List<EntityState>();
+            _budget.Clear();
             if (_trainsOff) { VEHICLE.SET_RANDOM_TRAINS(true); _trainsOff = false; }
             _buffer.Clear();
         }

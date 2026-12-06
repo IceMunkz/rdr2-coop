@@ -15,6 +15,16 @@ the server's relay.py together with the mod.
   packets like any other. The server log says once a minute how much it left out ("world range: ...").
   Turn it off with WorldRange=No under [Coop] (built-in server) or --no-world-range (relay.py).
   Not played in game yet.
+- Fewer game calls a frame for the copies of another player's NPCs (RedM's lesson; OneSync also updates far
+  entities less often). Several crashes were too many game calls in one frame. Copies within 50 m, and any in a
+  fight, on the owner's map, a mission ally or the owner's horse, are steered every frame as before; from 50 to
+  100 m every 2nd frame, beyond every 4th, spread over the frames. At most 48 copies are steered in one frame, and
+  none waits more than 8 frames. A copy skipped for a frame carries on with what it was doing (its walk, its
+  scenario); hits on copies are still read every frame, and new copies, deaths and looks are handled every frame.
+  Nothing is skipped during story scenes, cutscenes, fades or loading screens. The greeting check no longer asks
+  the game about copies more than 40 m off. Also in bubbles. (Always on, as it changes nothing: each copy's health
+  is read once a frame instead of twice.) The log says once a minute how many copies were steered a frame ("frame budget: ..."). Turn it off with
+  FrameBudget=No under [Gameplay]. Not played in game yet.
 
 ## 0.9.1-beta.8-community.1-test2 (community test build, unofficial, 6 Dec 2026) - protocol 14
 Now on BigCheeseThe3st's 0.9.1-beta.8 (his beta.7 and beta.8 below: partners can't be bumped over, a message
