@@ -7,6 +7,12 @@
 // on a sphere round that player, moved with them, so our own spawning goes on elsewhere (untested in game: hence the
 // switch). Trains: while any linked player outranks us, our game runs no random trains and removes its own
 // off-screen, empty ones; theirs show as copies.
+// [Gameplay] PopulationGrid=Yes (src/Net/PopulationGrid.cs), while every player in the session has it on: instead of
+// the circles, the map is cut into 160 m squares, each with one owner worked out alike on every game (the nearest
+// player, the host first in a tie, with a margin at the edges); our game puts the same spawn/avoid/scenario block on
+// each square near us (200 m) that another player owns, at most 8, reused as the squares change, and retires its
+// own off-screen ambient people standing in them. The squares we own spawn as normal, even next to the host. If the
+// game gives no volume, the circles run again for the rest of the session. Trains are as above either way.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -26,7 +32,21 @@ namespace RDR2Coop.Mod
         readonly HashSet<int> _stuckTrains = new HashSet<int>();
         long _lastRetireMs, _lastTrainMs, _lastMoveMs, _retireLogMs;
 
-        public void Tick(byte myId, Vec3 myPos, byte host, IDictionary<byte, OtherPlayer> linked, ICollection<int> keep, IList<Vec3> players, long now)
+        // The population grid's blocks: one volume per square another player owns, moved to the next such square
+        // rather than made again (the game's volume pool is small: src/Mod/EntityScan.cs).
+        sealed class Slot { public GridCell Cell; public int Volume; public ulong Block; public float Z; }
+        readonly PopulationGrid _grid = new PopulationGrid();
+        readonly List<Slot> _slots = new List<Slot>();
+        readonly List<GridChange> _changes = new List<GridChange>();
+        List<GridCell> _blocked = new List<GridCell>();
+        bool _gridOn, _gridFailed;
+        long _lastGridMs, _gridLogMs;
+        int _changesUnlogged;
+        readonly List<string> _changeSamples = new List<string>();
+        string _blockedLogged = "";
+
+        /// <summary>grid: [Gameplay] PopulationGrid on here and in every other game in the session.</summary>
+        public void Tick(byte myId, Vec3 myPos, byte host, IDictionary<byte, OtherPlayer> linked, ICollection<int> keep, IList<Vec3> players, bool grid, long now)
         {
             var higher = linked.Where(kv => !kv.Value.Away && Bubbles.Outranks(kv.Key, myId, host)).ToDictionary(kv => kv.Key, kv => kv.Value);
 
@@ -38,7 +58,17 @@ namespace RDR2Coop.Mod
             }
             else if (_trainsOff) { VEHICLE.SET_RANDOM_TRAINS(true); _trainsOff = false; CoopScript.Log("bubbles: our random trains back on"); }
 
-            // Spawning (SpawnRules.OwnAmbient; BubbleVolumes: a block round each higher player instead).
+            // Spawning: the population grid, or the circles.
+            grid = grid && !_gridFailed;
+            if (grid != _gridOn)
+            {
+                if (grid) { foreach (var id in _volumes.Keys.ToList()) RemoveVolume(id); _lastGridMs = 0; }
+                else ClearGrid();
+                _gridOn = grid;
+                CoopScript.Log(grid ? $"population grid: on ({PopulationGrid.CellSize:0} m squares, one game spawns in each)" : "population grid: off, circles round higher-priority players instead");
+            }
+            if (grid) { GridTick(myId, myPos, host, linked, keep, players, now); return; }
+            // Or the circles (SpawnRules.OwnAmbient; BubbleVolumes: a block round each higher player instead).
             if (Volumes) VolumesTick(higher, now);
             else if (!Peds.May(SpawnKind.OwnAmbient, new SpawnSituation { Role = SpawnRole.Bubble, OutrankedNear = Bubbles.BlockSpawning(myId, myPos, host, linked) }))
                 MirrorWorld.SuppressAmbient();   // every frame
@@ -46,6 +76,14 @@ namespace RDR2Coop.Mod
             _lastRetireMs = now;
             var centres = higher.Values.Where(o => Vec3.Distance(o.Position, myPos) <= Bubbles.SpawnBlock + VolumeRadius).Select(o => o.Position).ToList();
             if (centres.Count == 0) return;
+            int retired = Retire(keep, players, at => centres.Any(c => Vec3.Distance(c, at) <= (Volumes ? VolumeRadius : Bubbles.SpawnBlock)));   // only where their crowd stands in
+            if (retired > 0 && now - _retireLogMs > 30000) { _retireLogMs = now; CoopScript.Log($"bubbles: retired {retired} of our own ambient people off screen near a higher-priority player"); }
+        }
+
+        // Our own off-screen ambient people where another game's crowd stands in (where: by position), deleted;
+        // never one on screen, fighting, fleeing, tied, dead, a card player, a mission's, or within 50 m of anyone.
+        static int Retire(ICollection<int> keep, IList<Vec3> players, Func<Vec3, bool> where)
+        {
             int retired = 0;
             var me = Game.Player.Character;
             foreach (int h in EntityScan.Peds(new[] { me.Position }, Bubbles.SpawnBlock))
@@ -56,11 +94,127 @@ namespace RDR2Coop.Mod
                 if (PED._GET_VEHICLE_DRAFT_HORSE_IS_ATTACHED_TO(h) != 0 || MissionRoles.Known(h) || Cutscenes.HostParts.Contains(h) || Cutscenes.IsSceneEntity(h)) continue;
                 var at = CoopScript.ToNet(Peds.Position(h));
                 if (players.Any(p => Vec3.Distance(p, at) < 50f)) continue;
-                if (!centres.Any(c => Vec3.Distance(c, at) <= (Volumes ? VolumeRadius : Bubbles.SpawnBlock))) continue;   // only where their crowd stands in
+                if (!where(at)) continue;
                 Peds.Delete(h);
                 retired++;
             }
-            if (retired > 0 && now - _retireLogMs > 30000) { _retireLogMs = now; CoopScript.Log($"bubbles: retired {retired} of our own ambient people off screen near a higher-priority player"); }
+            return retired;
+        }
+
+        // The population grid: owners round us four times a second, a block on each square another player owns.
+        void GridTick(byte myId, Vec3 myPos, byte host, IDictionary<byte, OtherPlayer> linked, ICollection<int> keep, IList<Vec3> players, long now)
+        {
+            if (now - _lastGridMs >= 250)
+            {
+                _lastGridMs = now;
+                var at = new Dictionary<byte, Vec3> { [myId] = myPos };
+                foreach (var kv in linked) if (!kv.Value.Away && kv.Key != myId) at[kv.Key] = kv.Value.Position;
+                _changes.Clear();
+                _blocked = _grid.Update(myId, at, host, _changes);
+                GridVolumes(myPos);
+                if (_gridFailed) return;   // the game gave no volume: the circles from the next tick
+                GridLog(myId, myPos, now);
+            }
+            if (_blocked.Count == 0 || now - _lastRetireMs < 1000) return;
+            _lastRetireMs = now;
+            var blocked = new HashSet<GridCell>(_blocked);
+            int retired = Retire(keep, players, at => blocked.Contains(PopulationGrid.CellOf(at)));
+            if (retired > 0 && now - _retireLogMs > 30000) { _retireLogMs = now; CoopScript.Log($"population grid: retired {retired} of our own ambient people off screen in squares another game spawns"); }
+        }
+
+        void GridVolumes(Vec3 myPos)
+        {
+            var want = new HashSet<GridCell>(_blocked);
+            foreach (var s in _slots.Where(s => !VOLUME.DOES_VOLUME_EXIST(s.Volume)).ToList()) RemoveSlot(s);   // what's left of one the game dropped
+            var free = _slots.Where(s => !want.Contains(s.Cell)).ToList();
+            var have = new HashSet<GridCell>(_slots.Where(s => want.Contains(s.Cell)).Select(s => s.Cell));
+            float d = 2 * PopulationGrid.VolumeRadius;
+            foreach (var cell in _blocked)
+            {
+                if (have.Contains(cell)) continue;
+                var at = CoopScript.ToGame(PopulationGrid.Centre(cell, myPos.Z));
+                if (free.Count > 0)
+                {
+                    // Moved to the new square, its blocks put on again there (a block may keep the place it was made at).
+                    var s = free[0];
+                    free.RemoveAt(0);
+                    Unblock(s);
+                    VOLUME.SET_VOLUME_COORDS(s.Volume, at);
+                    s.Cell = cell; s.Z = myPos.Z;
+                    Block(s);
+                    continue;
+                }
+                int vol;
+                try { vol = VOLUME.CREATE_VOLUME_SPHERE(at, new Vector3(0f, 0f, 0f), new Vector3(d, d, d)); }
+                catch (System.Runtime.InteropServices.SEHException) { vol = 0; }
+                if (vol == 0)
+                {
+                    CoopScript.Log("population grid: the game gave no spawn block volume: circles round players instead for this session");
+                    _gridFailed = true;
+                    return;   // the blocks go when Tick sees the grid off
+                }
+                var slot = new Slot { Cell = cell, Volume = vol, Z = myPos.Z };
+                Block(slot);
+                _slots.Add(slot);
+            }
+            foreach (var s in free) RemoveSlot(s);
+            // Squares are flat; the spheres follow our player's height (a hill, a valley).
+            foreach (var s in _slots)
+                if (Math.Abs(s.Z - myPos.Z) > 20f) { VOLUME.SET_VOLUME_COORDS(s.Volume, CoopScript.ToGame(PopulationGrid.Centre(s.Cell, myPos.Z))); s.Z = myPos.Z; }
+        }
+
+        static void Block(Slot s)
+        {
+            POPULATION._ADD_AMBIENT_SPAWN_RESTRICTION(s.Volume, 0, 0, 0, uint.MaxValue, uint.MaxValue, 0);
+            POPULATION._ADD_AMBIENT_AVOIDANCE_RESTRICTION(s.Volume, 0, 0, 0, uint.MaxValue, uint.MaxValue, 2);
+            s.Block = PED._ADD_SCENARIO_BLOCKING_VOLUME(s.Volume, false, 15);
+        }
+
+        static void Unblock(Slot s)
+        {
+            if (s.Block != 0) PED.REMOVE_SCENARIO_BLOCKING_AREA(s.Block, false);
+            s.Block = 0;
+            if (VOLUME.DOES_VOLUME_EXIST(s.Volume))
+            {
+                POPULATION._REMOVE_AMBIENT_SPAWN_RESTRICTION(s.Volume);
+                POPULATION._REMOVE_AMBIENT_AVOIDANCE_RESTRICTION(s.Volume);
+            }
+        }
+
+        void RemoveSlot(Slot s)
+        {
+            Unblock(s);
+            if (VOLUME.DOES_VOLUME_EXIST(s.Volume)) VOLUME.DELETE_VOLUME(s.Volume);
+            _slots.Remove(s);
+        }
+
+        // Every grid block gone, the owners forgotten (decided afresh next time).
+        void ClearGrid()
+        {
+            foreach (var s in _slots.ToList()) RemoveSlot(s);
+            _grid.Clear();
+            _blocked = new List<GridCell>();
+            _blockedLogged = "";
+            _changesUnlogged = 0;
+            _changeSamples.Clear();
+        }
+
+        // Squares changing owner, and what we block, at most every 10 s.
+        void GridLog(byte myId, Vec3 myPos, long now)
+        {
+            foreach (var c in _changes)
+            {
+                _changesUnlogged++;
+                if (_changeSamples.Count < 6) _changeSamples.Add($"{c.Cell} {c.From}->{c.To}");
+            }
+            string blocked = string.Join(" ", _blocked.Select(c => $"{c}:{_grid.OwnerOf(c)}"));
+            if ((_changesUnlogged == 0 && blocked == _blockedLogged) || now - _gridLogMs < 10000) return;
+            _gridLogMs = now;
+            CoopScript.Log($"population grid: {_changesUnlogged} square(s) changed owner" + (_changeSamples.Count > 0 ? " (" + string.Join(", ", _changeSamples) + (_changesUnlogged > _changeSamples.Count ? ", ..." : "") + ")" : "") +
+                           $"; we are player {myId} in square {PopulationGrid.CellOf(myPos)}, blocking {_blocked.Count}" + (_blocked.Count > 0 ? " (square:owner) " + blocked : ""));
+            _blockedLogged = blocked;
+            _changesUnlogged = 0;
+            _changeSamples.Clear();
         }
 
         void VolumesTick(Dictionary<byte, OtherPlayer> higher, long now)
@@ -134,6 +288,9 @@ namespace RDR2Coop.Mod
         public void Clear()
         {
             foreach (var id in _volumes.Keys.ToList()) RemoveVolume(id);
+            if (_gridOn) CoopScript.Log("population grid: off (bubbles off)");
+            ClearGrid();
+            _gridOn = false;
             if (_trainsOff) { VEHICLE.SET_RANDOM_TRAINS(true); _trainsOff = false; }
         }
     }

@@ -207,3 +207,9 @@ horse-load test was cut short; the rest of the list below is unplayed, and none 
    smoothly (no stutter, no standing still, no sliding), near ones and fighters react as before, hits on copies
    still count, a story mission's cutscene is unchanged, and the guest's log has "frame budget: ..." lines once a
    minute. With FrameBudget=No everything is as before.
+14. Next build, the population grid (src/Net/PopulationGrid.cs, [Gameplay] Bubbles=Yes and PopulationGrid=Yes on
+   every game): host and guest in Valentine, then 150-300 m apart on the plains. Each log says "population grid:
+   every player has it on", then "on"; the "changed owner" lines name the same squares and owners on both games;
+   no doubled passers-by and no empty patch between the players; the guest's side has its own people again. With
+   one game on PopulationGrid=No, both logs say "not for now ... circles instead". In a host story mission: "not
+   for now, the host's story mission".

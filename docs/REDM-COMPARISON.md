@@ -80,7 +80,7 @@ In rough order of value against effort. None of these needs the engine netcode.
    flip-flop margins in `Authority.cs`). OneSync migrates single entities. We already do it for brawls
    (`Migration.cs`). Extending that to "the player fighting or riding next to it owns it" would cut steering
    artifacts on the things players touch most. That's a big change, so test it on its own build.
-4. **A population grid.** Pick one population owner per map cell (deterministic, by the same rule on every game),
+4. **A population grid.** *Built (next test build, [Gameplay] PopulationGrid, off by default): `src/Net/PopulationGrid.cs` and `src/Mod/BubbleCrowd.cs`.* Pick one population owner per map cell (deterministic, by the same rule on every game),
    instead of suppression bubbles around players. Others block ambient spawns in that cell. This replaces
    `BubbleCrowd`'s volumes and doubles hiding with one rule. Medium effort.
 5. **Fewer, cheaper natives per tick.** *Built (next test build): `src/Net/FrameBudget.cs`, used by `MirrorWorld` (bubble mirrors too); far copies steered every 2nd or 4th frame, a cap a frame, `[Gameplay] FrameBudget`.* RedM's lesson by contrast: replication shouldn't cost native calls. Budget our

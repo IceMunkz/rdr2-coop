@@ -141,7 +141,11 @@ namespace RDR2Coop.Net
         // (src/Net/Campfire.cs, src/Mod/Campfires.cs). Erekle2909's fork first sent them on 27, which upstream uses for slow motion.
         Campfire = 53,
         // A player put a pelt, carcass, or NPC onto a partner's stand-in horse (#15, src/Mod/HorseStow.cs); Erekle2909's fork sent it on 27.
-        HorseStow = 54 }
+        HorseStow = 54,
+        // "grid 160 40" every 3 s from a game with [Gameplay] PopulationGrid=Yes: the population grid runs only when every
+        // player says so (src/Net/PopulationGrid.cs). Official 0.9.1 ignores it, never sends it, and so keeps the grid off.
+        // Not 55: the dropped story-co-op builds (community.5) sent their build on it.
+        PopulationGrid = 56 }
 
     public struct NoticeMsg
     {
