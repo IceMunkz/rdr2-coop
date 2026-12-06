@@ -15,6 +15,20 @@ the server's relay.py together with the mod.
   packets like any other. The server log says once a minute how much it left out ("world range: ...").
   Turn it off with WorldRange=No under [Coop] (built-in server) or --no-world-range (relay.py).
   Not played in game yet.
+- Population grid for bubbles (RedM's idea: OneSync gives each map cell one "population owner", so passers-by are
+  spawned once). With [Gameplay] Bubbles=Yes, a game used to stop spawning ambient people, animals and traffic
+  within 200 m of a linked player ahead of it (the host, then the lowest id). With [Gameplay] PopulationGrid=Yes
+  the map is cut into 160 m squares instead, and each square near the players gets one owner, worked out the same
+  way on every game from the players' positions: the nearest player (0 m for whoever stands in it), the host
+  first and then the lowest id in a tie, and the current owner keeps it until another player is 40 m nearer, so
+  it doesn't flip at the edges. Each game blocks spawning (the game's own spawn, avoidance and scenario blocks,
+  as the BubbleVolumes test used) in the squares within 200 m that another player owns, at most 8, and retires
+  its own off-screen passers-by standing there; it spawns as normal in its own squares, even next to the host.
+  Everyone needs the same setting: games with it on say so every 3 s (a new notice, 55, that official 0.9.1
+  games ignore), and the grid runs only while every other player in the session has said so; otherwise, and in
+  the host's story missions, the circles run as before. The log says "population grid: ..." when it starts or
+  stops and, at most every 10 s, which squares changed owner and which ones we block. Off by default
+  (PopulationGrid=No: nothing changes). Not played in game yet.
 
 ## 0.9.1-beta.8-community.1-test2 (community test build, unofficial, 6 Dec 2026) - protocol 14
 Now on BigCheeseThe3st's 0.9.1-beta.8 (his beta.7 and beta.8 below: partners can't be bumped over, a message

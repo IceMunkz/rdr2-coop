@@ -20,6 +20,7 @@ static class NetTests
         Run("NPC copies: trap health floor, fresh spawn after repeated deaths (#50)", CopyHealthRules);
         Run("world gate: no spawning while the story swaps or a loading screen is up (Erekle2909)", () => WorldGateTests.Run(Check));
         Run("world range: the server sends each player only the NPCs near them (RedM's focus zone)", () => WorldScopeTests.Run(Check));
+        Run("population grid: one owner per 160 m square, the same on every game (RedM's population owner)", () => PopulationGridTests.Run(Check));
         Run("new NPC copies: a few a frame, a few models loading (#51)", SpawnBudgetRules);
         Run("state packet round trip", StateRoundTrip);
         Run("garbage and truncated packets are ignored", RejectsGarbage);

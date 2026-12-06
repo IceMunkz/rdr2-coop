@@ -191,3 +191,9 @@ horse-load test was cut short; the rest of the list below is unplayed, and none 
 10. Next build, the per-player range (src/Net/WorldScope.cs, from docs/REDM-COMPARISON.md): host with two guests,
    one in town and one 400-500 m out; no copies popping at the edge, nothing missing in a mission or cutscene,
    and the host's log has "server: world range: ..." lines. With WorldRange=No everything is as before.
+11. Next build, the population grid (src/Net/PopulationGrid.cs, [Gameplay] Bubbles=Yes and PopulationGrid=Yes on
+   every game): host and guest in Valentine, then 150-300 m apart on the plains. Each log says "population grid:
+   every player has it on", then "on"; the "changed owner" lines name the same squares and owners on both games;
+   no doubled passers-by and no empty patch between the players; the guest's side has its own people again. With
+   one game on PopulationGrid=No, both logs say "not for now ... circles instead". In a host story mission: "not
+   for now, the host's story mission".

@@ -80,6 +80,10 @@ namespace RDR2Coop.Mod
         bool _bubbleMode;
         readonly DoublesSync _doubles = new DoublesSync();
         readonly BubbleCrowd _crowd = new BubbleCrowd();
+        // Population grid ([Gameplay] PopulationGrid, src/Net/PopulationGrid.cs): who else has it on, from their notices.
+        readonly GridAnnounce _gridPeers = new GridAnnounce();
+        long _gridAnnounceMs;
+        bool _gridEveryone;
         byte _owner;                 // whose game runs our area (our own id when ours)
         string _status = "";
         uint _appearAs;
@@ -410,6 +414,7 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.MissionStep) { _assist.OnObjectives(from, MissionMarkers.Parse(n.Text, MissionAssist.DefaultRadius), _link); return; }   // the host's mission markers
                 if (n.Kind == NoticeKind.Score) { _scoreboard.OnNotice(from, n.Text, _link, _owner, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.EntityKeys) { _doubles.OnNotice(from, n.Text); return; }
+                if (n.Kind == NoticeKind.PopulationGrid) { _gridPeers.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.WorldShare) { _hostWorld.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Cutscene) { _cutscenes.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Pause) { SlowMo.OnPause(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
@@ -775,6 +780,12 @@ namespace RDR2Coop.Mod
                 if (bubble) { if (Cutscenes.Active) _cutscenes.Stop("bubbles switched on"); _mirror.Clear(); } else ClearBubbleMirrors();
                 _bubbleMode = bubble;
                 MirrorWorld.Bubbles = bubble;
+            }
+            // Population grid: we say we have it on, every 3 s, whether or not bubbles run for us right now.
+            if (Sync.Bubbles && Sync.PopulationGrid && now - _gridAnnounceMs >= GridAnnounce.AnnounceEveryMs)
+            {
+                _gridAnnounceMs = now;
+                _link.SendNotice(Protocol.Broadcast, NoticeKind.PopulationGrid, GridAnnounce.Text);
             }
             if (bubble)
             {
@@ -1170,8 +1181,22 @@ namespace RDR2Coop.Mod
             var linkedOthers = others.Where(kv => live.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
             int horse = Game.Player.ActiveHorse?.Handle ?? 0, mount = me.IsOnMount && me.CurrentMount != null ? me.CurrentMount.Handle : 0;
             var keep = new HashSet<int>(puppets.Values.SelectMany(p => new[] { p.Handle, p.HorseHandle })) { me.Handle, horse, mount, PED._GET_LAST_MOUNT(me.Handle) };
+            // The population grid runs only while every other player in the session says it has it on (an official
+            // 0.9.1 game never does): one game's squares and another's circles would leave places spawned twice or not
+            // at all. Not in the host's story missions either: a guest in strict follow spawns nothing of its own, so
+            // the squares nearest it would stay empty; the circles (the host never blocks) run then, as before.
+            var rosterOthers = _link.Roster.Where(p => p.Id != myId).Select(p => p.Id).ToList();
+            bool hostMission = _link.IAmHost ? MissionProbe.StoryMission
+                : _remotes.TryGetValue(_link.HostId, out var hr) && hr.HasLast && (hr.Last.Flags & StateFlags.InMission) != 0;
+            bool gridEveryone = Sync.PopulationGrid && _gridPeers.Everyone(rosterOthers, now);
+            bool grid = gridEveryone && !hostMission;
+            if (Sync.PopulationGrid && grid != _gridEveryone)
+                Log(grid ? "population grid: every player has it on"
+                    : !gridEveryone ? $"population grid: not for now, {_link.NameOf(_gridPeers.Missing(rosterOthers, now))} hasn't got [Gameplay] PopulationGrid=Yes (or runs an older build): circles instead"
+                    : "population grid: not for now, the host's story mission: circles instead");
+            _gridEveryone = grid;
             Trace("tick: crowd (bubbles)");
-            _crowd.Tick(myId, myPos, _link.HostId, linkedOthers, keep, new List<Vec3>(positions) { myPos }, now);
+            _crowd.Tick(myId, myPos, _link.HostId, linkedOthers, keep, new List<Vec3>(positions) { myPos }, grid, now);
         }
 
         int VehicleFor(PlayerState st, byte remoteId, byte owner, byte myId)
