@@ -202,3 +202,8 @@ horse-load test was cut short; the rest of the list below is unplayed, and none 
    second or two; a guest who rides away into their own area and back gets the NPCs' clothes again at once
    (also against an official 0.9.1 host); the host's log has "server: server looks: sent N cached looks to ...
    (joined)" and "(now in ...'s area)" lines. No NPC in the wrong clothes. With ServerLooks=No it is as before.
+13. Next build, the frame budget (src/Net/FrameBudget.cs, idea 5 of docs/REDM-COMPARISON.md): a guest riding into
+   Saint Denis or Valentine behind the host, and watching a gunfight from 80-150 m. Far copies walk and ride
+   smoothly (no stutter, no standing still, no sliding), near ones and fighters react as before, hits on copies
+   still count, a story mission's cutscene is unchanged, and the guest's log has "frame budget: ..." lines once a
+   minute. With FrameBudget=No everything is as before.
