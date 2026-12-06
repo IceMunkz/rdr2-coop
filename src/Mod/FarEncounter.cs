@@ -32,7 +32,7 @@ namespace RDR2Coop.Mod
         public void OnPlan(byte from, string text, ServerLink link, long now)
         {
             var f = Fields(text);
-            if (Busy || Activities.Busy || !f.ContainsKey("id")) { Report(link, from, f.TryGetValue("id", out var i) ? i : "", "failed", false, false); return; }
+            if (Busy || !Peds.May(SpawnKind.Encounter, new SpawnSituation { ActivityBusy = Activities.Busy }) || !f.ContainsKey("id")) { Report(link, from, f.TryGetValue("id", out var i) ? i : "", "failed", false, false); return; }
             var me = Game.Player.Character;
             if (!TrySpawn(f, me, out string why))
             {
@@ -125,7 +125,7 @@ namespace RDR2Coop.Mod
             for (int i = 0; i <= crew; i++)
             {
                 var spot = at + new Vector3(i * 2.5f - crew * 1.25f, i % 2 * 2f, 0f);
-                int ped = Peds.Spawn(model, spot, me.Heading);
+                int ped = Peds.Spawn(SpawnKind.Encounter, model, spot, me.Heading);
                 if (ped == 0) { why = "couldn't spawn"; return i > 0; }
                 _peds.Add(ped);
                 if (i == 0) { _leader = ped; if (outfit != 0) Looks.EquipOutfit(ped, outfit); }
@@ -137,7 +137,7 @@ namespace RDR2Coop.Mod
                 foreach (uint w in new[] { longGun, hand })
                     if (w != 0 && WEAPON.IS_WEAPON_VALID(w))
                         WEAPON.GIVE_WEAPON_TO_PED(ped, w, 200, true, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
-                int mount = Peds.Spawn(horse, spot + new Vector3(0f, 0f, 0.5f), me.Heading);
+                int mount = Peds.Spawn(SpawnKind.Encounter, horse, spot + new Vector3(0f, 0f, 0.5f), me.Heading);
                 if (mount != 0) { _peds.Add(mount); PED.SET_PED_ONTO_MOUNT(ped, mount, -1, true); }
                 TASK.TASK_COMBAT_PED(ped, me.Handle, 0, 16);
                 int blip = MAP.BLIP_ADD_FOR_ENTITY(MISC.GET_HASH_KEY("BLIP_STYLE_ENEMY"), ped);

@@ -191,3 +191,9 @@ horse-load test was cut short; the rest of the list below is unplayed, and none 
 10. Next build, the per-player range (src/Net/WorldScope.cs, from docs/REDM-COMPARISON.md): host with two guests,
    one in town and one 400-500 m out; no copies popping at the edge, nothing missing in a mission or cutscene,
    and the host's log has "server: world range: ..." lines. With WorldRange=No everything is as before.
+11. Next build, the spawn rules (src/Net/SpawnRules.cs, from docs/REDM-COMPARISON.md): nothing should look
+   different. As a guest following the host into a town: copies, wagons and trains appear as before, our own
+   people and trains stay away, and the log has "spawn rules: no OwnAmbient (following another game's area)" once
+   (not every 10 s) and "spawn rules: no NpcCopy (this frame's spawn budget is used)" at most every 10 s; a guest
+   rejoining shows "spawn rules: ... (world gate closed)" only if something asked during the swap. In bubbles near
+   the host: "no OwnTrains (a higher-priority game is linked)". A campfire set during a story scene waits for it.

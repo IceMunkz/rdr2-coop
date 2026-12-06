@@ -30,17 +30,18 @@ namespace RDR2Coop.Mod
         {
             var higher = linked.Where(kv => !kv.Value.Away && Bubbles.Outranks(kv.Key, myId, host)).ToDictionary(kv => kv.Key, kv => kv.Value);
 
-            // Trains: the highest linked game runs them.
-            if (higher.Count > 0)
+            // Trains: the highest linked game runs them (SpawnRules.OwnTrains).
+            if (!Peds.May(SpawnKind.OwnTrains, new SpawnSituation { Role = SpawnRole.Bubble, OutrankedLinked = higher.Count > 0 }))
             {
                 if (!_trainsOff) { VEHICLE.SET_RANDOM_TRAINS(false); _trainsOff = true; CoopScript.Log("bubbles: our random trains off (a linked game outranks us; its trains show here)"); }
                 if (now - _lastTrainMs > 5000) { _lastTrainMs = now; RetireTrains(keep, players); }
             }
             else if (_trainsOff) { VEHICLE.SET_RANDOM_TRAINS(true); _trainsOff = false; CoopScript.Log("bubbles: our random trains back on"); }
 
-            // Spawning.
+            // Spawning (SpawnRules.OwnAmbient; BubbleVolumes: a block round each higher player instead).
             if (Volumes) VolumesTick(higher, now);
-            else if (Bubbles.BlockSpawning(myId, myPos, host, linked)) MirrorWorld.SuppressAmbient();   // every frame
+            else if (!Peds.May(SpawnKind.OwnAmbient, new SpawnSituation { Role = SpawnRole.Bubble, OutrankedNear = Bubbles.BlockSpawning(myId, myPos, host, linked) }))
+                MirrorWorld.SuppressAmbient();   // every frame
             if (higher.Count == 0 || now - _lastRetireMs < 1000) return;
             _lastRetireMs = now;
             var centres = higher.Values.Where(o => Vec3.Distance(o.Position, myPos) <= Bubbles.SpawnBlock + VolumeRadius).Select(o => o.Position).ToList();

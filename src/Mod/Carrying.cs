@@ -197,7 +197,7 @@ namespace RDR2Coop.Mod
             if (++_made > 3) { Stop($"copies of {m:X8} keep vanishing"); return; }
             if (_on == Carry.Horse) HorseStow.ConsumeSentEntity(_carrier, m);
             var at = Peds.Position(_carrier);
-            _copy = ped ? Peds.Spawn(m, at, 0f) : OBJECT.CREATE_OBJECT(m, at, false, false, true, false, true);
+            _copy = ped ? Peds.Spawn(SpawnKind.CarriedCopy, m, at, 0f) : OBJECT.CREATE_OBJECT(m, at, false, false, true, false, true);
             if (!ped) STREAMING.SET_MODEL_AS_NO_LONGER_NEEDED(m);
             _requested = false;
             if (_copy == 0) { Stop($"couldn't make a copy of {m:X8}"); return; }

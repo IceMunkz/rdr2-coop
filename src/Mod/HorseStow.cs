@@ -299,7 +299,7 @@ namespace RDR2Coop.Mod
                 }
             }
             var at = Peds.Position(item.Horse);
-            int e = ped ? Peds.Spawn(m, at, 0f) : OBJECT.CREATE_OBJECT(m, at, false, false, true, false, true);
+            int e = ped ? Peds.Spawn(SpawnKind.CarriedCopy, m, at, 0f) : OBJECT.CREATE_OBJECT(m, at, false, false, true, false, true);
             if (!ped) STREAMING.SET_MODEL_AS_NO_LONGER_NEEDED(m);
             item.Requested = false;
             if (e == 0) { CoopScript.Log($"horse stow: couldn't spawn {m:X8}"); return false; }

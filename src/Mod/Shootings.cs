@@ -47,7 +47,7 @@ namespace RDR2Coop.Mod
             if (shoot == null || !shoot.Running) { Clear(); return; }
             if (_gone || now - _checkedMs < CheckMs) return;
             _checkedMs = now;
-            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || Activities.Busy)
+            if (!Peds.May(SpawnKind.Bottles, new SpawnSituation { StoryMission = MissionProbe.StoryMission, StoryScene = MissionProbe.InMissionScene, ActivityBusy = Activities.Busy }))
             {
                 Clear();
                 _gone = true;   // not again this contest: a bottle made now would stand where we may not be

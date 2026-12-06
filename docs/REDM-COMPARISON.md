@@ -86,7 +86,7 @@ In rough order of value against effort. None of these needs the engine netcode.
 5. **Fewer, cheaper natives per tick.** RedM's lesson by contrast: replication shouldn't cost native calls. Budget our
    per-frame native work (spawning is paced already; extend that to steering, look reads and scans) and keep the
    world gate and scene quiet guards on everything that creates or steers.
-6. **Server-side rules for creating things** (RedM's lockdown modes): a clear rule for which game may create a
+6. **Server-side rules for creating things** (RedM's lockdown modes). *Built (next test build): `src/Net/SpawnRules.cs`, decided in each game (no server change), same behaviour as before, with the table at its top.* A clear rule for which game may create a
    networked entity in which situation, enforced in one place instead of scattered conventions.
 
 ## 5. Bottom line

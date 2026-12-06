@@ -688,7 +688,12 @@ namespace RDR2Coop.Mod
             _missionProbe.Tick(now);
             _missionRoles.Tick(now);
             _missionRec?.Tick(now, h => _remotes.Values.Any(r => r.Puppet != null && r.Puppet.Handle == h) ? "partner" : null);
-            _missionBlock.Tick(!Sync.OwnMissionsAsGuest && _link != null && _link.State == LinkState.Connected && !_link.IAmHost, now);
+            // A guest's own story missions don't start (SpawnRules.MissionIntro): only the host's story runs.
+            _missionBlock.Tick(!Peds.May(SpawnKind.MissionIntro, new SpawnSituation
+            {
+                Guest = _link != null && _link.State == LinkState.Connected && !_link.IAmHost,
+                OwnMissionsAsGuest = Sync.OwnMissionsAsGuest,
+            }), now);
             OwnMissionWarning(now);
             _tables.Tick(_link, now);
             Activities.Tick(_link, now);   // after the tables: its Busy counts theirs
@@ -1377,7 +1382,7 @@ namespace RDR2Coop.Mod
             {
                 // Testing aid: a passenger train at our feet (stand on the rails), rolling at 8 m/s.
                 var me = Game.Player.Character;
-                int train = TrainConfigs.Create(TrainConfigs.Default, me.Position, true, true);
+                int train = TrainConfigs.Create(SpawnKind.TestSpawn, TrainConfigs.Default, me.Position, true, true);
                 if (train == 0) { Say("Co-op: no train - see RDR2Coop.log"); return; }
                 VEHICLE.SET_TRAIN_SPEED(train, 8f);
                 VEHICLE.SET_TRAIN_CRUISE_SPEED(train, 8f);
